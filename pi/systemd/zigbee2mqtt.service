@@ -1,0 +1,17 @@
+[Unit]
+Description=Zigbee2MQTT — passerelle Salon (Docker, remplace TYZG1)
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/zigbee2mqtt
+Environment=ZIGBEE_DATA=/opt/zigbee2mqtt/data
+ExecStart=/opt/salon/zigbee-start-docker.sh
+ExecStop=/usr/bin/docker compose -f /opt/zigbee2mqtt/docker-compose.yml stop
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,102 @@
+{
+  "latitude": 46.6921,
+  "longitude": 6.7085,
+  "timezone": "Europe/Zurich",
+  "calendars": [
+    {
+      "id": "perso",
+      "name": "Perso",
+      "label": "perso",
+      "url": ""
+    },
+    {
+      "id": "famille",
+      "name": "Famille",
+      "label": "famille",
+      "url": ""
+    }
+  ],
+  "partyListUrl": "https://events.zonko.ch/liste/hEUiiY2ZfghasNezViXSwMgav4",
+  "nestDeviceName": "Salon Benjamin",
+  "spotifyClientId": "",
+  "spotifyClientSecret": "",
+  "spotifyRefreshToken": "",
+  "spotifyNestDeviceId": "",
+  "spotifyPlaylistUri": "",
+  "idleSeconds": 60,
+  "nightDimHour": 21,
+  "morningHour": 7,
+  "nightDimBrightness": 0.45,
+  "dndBrightness": 0.18,
+  "dayBrightness": 1.0,
+  "dataRefreshMinutes": 2,
+  "deviceSyncMinutes": 2,
+  "climateRefreshMinutes": 10,
+  "musicPollSeconds": 4,
+  "blackoutPeekSeconds": 12,
+  "showDayStrip": true,
+  "showMusic": true,
+  "showWeather": true,
+  "showCalendar": true,
+  "showClimate": true,
+  "showHome": true,
+  "showParty": true,
+  "showLsMatches": true,
+  "showClockSeconds": true,
+  "briefEnabled": true,
+  "autoShowMorningBrief": true,
+  "restShowClimate": true,
+  "restShowWeather": true,
+  "restShowNextEvent": true,
+  "presencePlace": "",
+  "presenceUpdatedAt": "",
+  "presenceMode": "live",
+  "schoolAddress": "Rue de Genève 63, 1004 Lausanne",
+  "workAddress": "Avenue des Bergières 42, 1004 Lausanne",
+  "homeLabel": "Bercher",
+  "commuteMarginMinutes": 10,
+  "briefMorningEndHour": 11,
+  "tuya": {
+    "accessId": "",
+    "accessSecret": "",
+    "endpoint": "https://openapi-weaz.tuyaeu.com"
+  },
+  "adguardMonitorEnabled": true,
+  "adguardHost": "192.168.0.40",
+  "adguardHttpPort": 3000,
+  "adguardSecondaryHost": "192.168.0.17",
+  "adguardSecondaryHttpPort": 80,
+  "adguardUsername": "",
+  "adguardPassword": "",
+  "adguardCheckSeconds": 15,
+  "alertEmail": "",
+  "smtpHost": "",
+  "smtpPort": 587,
+  "smtpUser": "",
+  "smtpPassword": "",
+  "smtpFrom": "",
+  "emailOnAdguardDown": true,
+  "emailOnProtectionOff": true,
+  "devices": [
+    {
+      "id": "lampe",
+      "name": "Lampe",
+      "kind": "light",
+      "provider": "tuya",
+      "tuyaDeviceId": "bf734ebc3d4ac6174ecumv"
+    },
+    {
+      "id": "salon",
+      "name": "Salon",
+      "kind": "light",
+      "provider": "http"
+    },
+    {
+      "id": "temp-salon",
+      "name": "Temp salon",
+      "kind": "sensor",
+      "provider": "tuya",
+      "tuyaDeviceId": "bff7439f850905cf77mwla"
+    }
+  ]
+}

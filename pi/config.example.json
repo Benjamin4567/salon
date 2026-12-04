@@ -1,0 +1,58 @@
+{
+  "latitude": 46.6921,
+  "longitude": 6.7085,
+  "timezone": "Europe/Zurich",
+  "calendars": [
+    {
+      "id": "perso",
+      "name": "Perso",
+      "label": "perso",
+      "url": ""
+    },
+    {
+      "id": "famille",
+      "name": "Famille",
+      "label": "famille",
+      "url": ""
+    }
+  ],
+  "partyListUrl": "",
+  "nestDeviceName": "Salon Benjamin",
+  "spotifyClientId": "",
+  "spotifyClientSecret": "",
+  "spotifyRefreshToken": "",
+  "spotifyNestDeviceId": "",
+  "spotifyPlaylistUri": "",
+  "idleSeconds": 60,
+  "nightDimHour": 21,
+  "morningHour": 7,
+  "nightDimBrightness": 0.45,
+  "dndBrightness": 0.18,
+  "dayBrightness": 1.0,
+  "dataRefreshMinutes": 2,
+  "deviceSyncMinutes": 2,
+  "climateRefreshMinutes": 10,
+  "musicPollSeconds": 4,
+  "blackoutPeekSeconds": 12,
+  "showDayStrip": true,
+  "showMusic": true,
+  "showWeather": true,
+  "showCalendar": true,
+  "showClimate": true,
+  "showHome": true,
+  "showParty": true,
+  "showLsMatches": true,
+  "showClockSeconds": true,
+  "briefEnabled": true,
+  "autoShowMorningBrief": true,
+  "restShowClimate": true,
+  "restShowWeather": true,
+  "restShowNextEvent": true,
+  "presenceMode": "live",
+  "tuya": {
+    "accessId": "",
+    "accessSecret": "",
+    "endpoint": "https://openapi-weaz.tuyaeu.com"
+  },
+  "devices": []
+}

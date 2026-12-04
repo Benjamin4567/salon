@@ -1,0 +1,21 @@
+# Zigbee2MQTT — Salon (remplace TYZG1)
+# Le port série est mis à jour auto quand la clé USB est détectée.
+homeassistant: false
+permit_join: false
+mqtt:
+  base_topic: zigbee2mqtt
+  # network_mode: host → mosquitto sur localhost
+  server: mqtt://127.0.0.1:1883
+serial:
+  port: /dev/ttyACM0
+  adapter: auto
+frontend:
+  enabled: true
+  port: 8091
+advanced:
+  log_level: info
+  network_key: GENERATE
+  pan_id: GENERATE
+  channel: 11
+device_options: {}
+devices: {}

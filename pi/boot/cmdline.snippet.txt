@@ -1,0 +1,7 @@
+# Fichier UNIQUE, tout sur une seule ligne (fusionné par install).
+# Objectif : zéro texte à l’écran, splash Plymouth plein écran.
+# Exemple une fois fusionné :
+# quiet splash logo.nologo vt.global_cursor_default=0 loglevel=0 plymouth.ignore-serial-consoles systemd.show_status=false rd.systemd.show_status=false console=tty3 video=DSI-1:800x1280@60,rotate=90 root=PARTUUID=xxxx rootfstype=ext4 fsck.repair=yes rootwait
+#
+# Si l'écran est sur CAM/DISP1 et n'apparaît pas, essaie DSI-2 à la place de DSI-1.
+video=DSI-1:800x1280@60,rotate=90

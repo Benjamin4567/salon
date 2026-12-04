@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Lausanne-Sport</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #0a0e16; overflow: hidden; }
+    #bar {
+      height: 52px; display: flex; align-items: center; gap: 12px;
+      padding: 0 14px; background: #121822; border-bottom: 1px solid rgba(255,255,255,0.08);
+      font-family: system-ui, sans-serif;
+    }
+    button {
+      border: 0; border-radius: 999px; padding: 10px 16px; font-size: 15px; font-weight: 600;
+      background: linear-gradient(135deg, #edd0a8, #d4ae7a); color: #1a140c; cursor: pointer;
+    }
+    button:active { filter: brightness(0.95); }
+    #url { color: #9aa8ba; font-size: 13px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    iframe { border: 0; width: 100%; height: calc(100% - 52px); background: #fff; }
+  </style>
+</head>
+<body>
+  <div id="bar">
+    <button type="button" id="back">← Salon</button>
+    <div id="url">https://www.lausanne-sport.ch/</div>
+  </div>
+  <iframe
+    id="site"
+    src="https://www.lausanne-sport.ch/"
+    allow="fullscreen"
+    referrerpolicy="no-referrer-when-downgrade"
+  ></iframe>
+  <script>
+    document.getElementById('back').onclick = function () {
+      fetch('http://127.0.0.1:8099/home').catch(function () {});
+      setTimeout(function () { location.href = 'about:blank'; }, 200);
+    };
+  </script>
+</body>
+</html>

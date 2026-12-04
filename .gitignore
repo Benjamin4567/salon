@@ -1,0 +1,58 @@
+# Flutter
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+coverage/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local kiosk config (may contain calendar secrets)
+/config.json
+/var/
+*.ics
+
+# Flutter-pi bundles
+/dist/
+
+backups/
+
+# Ad-hoc SSH tooling (not needed for build/push)
+scripts/node_modules/
+scripts/package-lock.json
+scripts/_wait-*.log
+scripts/_wait-*.err
+scripts/_tmp-*
+scripts/.push-pi-stamp
+scripts/ssh-askpass.cmd
+scripts/ssh-askpass.sh
+
+# Secrets / local env
+.env
+.env.*
+*.pem
+*.key
+secrets/
+
+# Android remote local
+android-remote/local.properties
+android-remote/.gradle/
+android-remote/**/build/
+android-remote/**/release/
+android-remote/app/release/
+
+# Large / generated
+*.apk
+*.aab
+agent-transcripts/
+

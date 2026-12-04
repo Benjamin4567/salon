@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Salon
+Description=Boot splash animé Salon — plein écran, silencieux
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/salon
+ScriptFile=/usr/share/plymouth/themes/salon/salon.script

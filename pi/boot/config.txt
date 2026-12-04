@@ -1,0 +1,28 @@
+# Salon — Raspberry Pi 5 + Waveshare 10.1-DSI-TOUCH-A
+# Copier ces lignes dans /boot/firmware/config.txt (ou les fusionner).
+# Ne pas laisser display_auto_detect=1 : ça entre en conflit avec l'overlay.
+
+[all]
+disable_overscan=1
+disable_splash=1
+arm_boost=1
+
+# L'écran n'est pas auto-détecté. On le déclare explicitement.
+display_auto_detect=0
+
+# KMS + GPU (obligatoire pour flutter-pi)
+dtoverlay=vc4-kms-v3d
+max_framebuffers=2
+disable_fw_kms_setup=1
+
+# --- Waveshare 10.1-DSI-TOUCH-A (800x1280 natif, 2 lanes) ---
+# DSI1 Use
+dtoverlay=vc4-kms-dsi-waveshare-panel-v2,10_1_inch_a
+# DSI0 Use
+# dtoverlay=vc4-kms-dsi-waveshare-panel-v2,10_1_inch_a,dsi0
+
+# Si le tactile est inversé une fois l'UI en paysage, décommente UNE
+# de ces variantes (et commente la ligne DSI1 ci-dessus) :
+# dtoverlay=vc4-kms-dsi-waveshare-panel-v2,10_1_inch_a,swapxy
+# dtoverlay=vc4-kms-dsi-waveshare-panel-v2,10_1_inch_a,swapxy,invx
+# dtoverlay=vc4-kms-dsi-waveshare-panel-v2,10_1_inch_a,swapxy,invy

@@ -1,0 +1,1395 @@
+import 'package:flutter/material.dart';
+
+import '../services/nest_music_service.dart';
+import '../theme.dart';
+import 'chrome.dart';
+
+/// Page plein écran Spotify → Nest + navigateur de playlists.
+class MusicPage extends StatefulWidget {
+  const MusicPage({
+    super.key,
+    required this.playback,
+    required this.busy,
+    required this.nestName,
+    required this.configured,
+    required this.hasPlaylist,
+    required this.onPlayPause,
+    required this.onPrevious,
+    required this.onNext,
+    required this.onStop,
+    required this.onStart,
+    required this.onVolumeDown,
+    required this.onVolumeUp,
+    required this.onVolumeChanged,
+    required this.onVolumeCommit,
+    required this.loadPlaylists,
+    required this.loadTracks,
+    required this.onPlayPlaylist,
+    required this.onPlayTrack,
+    this.onDiagnose,
+  });
+
+  final NestPlayback? playback;
+  final bool busy;
+  final String nestName;
+  final bool configured;
+  final bool hasPlaylist;
+  final VoidCallback onPlayPause;
+  final VoidCallback onPrevious;
+  final VoidCallback onNext;
+  final VoidCallback onStop;
+  final VoidCallback onStart;
+  final VoidCallback onVolumeDown;
+  final VoidCallback onVolumeUp;
+  final ValueChanged<double> onVolumeChanged;
+  final ValueChanged<double> onVolumeCommit;
+  final Future<List<SpotifyPlaylist>> Function() loadPlaylists;
+  final Future<List<SpotifyTrack>> Function(SpotifyPlaylist playlist)
+      loadTracks;
+  final Future<void> Function(SpotifyPlaylist playlist) onPlayPlaylist;
+  final Future<void> Function(SpotifyPlaylist playlist, SpotifyTrack track)
+      onPlayTrack;
+  final VoidCallback? onDiagnose;
+
+  @override
+  State<MusicPage> createState() => _MusicPageState();
+}
+
+class _MusicPageState extends State<MusicPage> {
+  List<SpotifyPlaylist> _playlists = const [];
+  List<SpotifyTrack> _tracks = const [];
+  SpotifyPlaylist? _open;
+  bool _loadingPlaylists = false;
+  bool _loadingTracks = false;
+  String? _libraryError;
+  bool _loadedOnce = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.configured) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadPlaylists());
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant MusicPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.configured && !_loadedOnce && !oldWidget.configured) {
+      _loadPlaylists();
+    }
+  }
+
+  Future<void> _loadPlaylists() async {
+    if (!widget.configured) return;
+    setState(() {
+      _loadingPlaylists = true;
+      _libraryError = null;
+    });
+    try {
+      final list = await widget.loadPlaylists();
+      if (!mounted) return;
+      setState(() {
+        _playlists = list;
+        _loadedOnce = true;
+        _open = null;
+        _tracks = const [];
+        _loadingPlaylists = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _libraryError = '$e'.replaceFirst('Bad state: ', '');
+        _loadingPlaylists = false;
+      });
+    }
+  }
+
+  Future<void> _openPlaylist(SpotifyPlaylist pl) async {
+    setState(() {
+      _open = pl;
+      _loadingTracks = true;
+      _libraryError = null;
+      _tracks = const [];
+    });
+    // Spotify refuse /items sur les playlists seulement suivies (pas à toi).
+    if (!pl.isLikedSongs && !pl.canBrowse) {
+      if (!mounted) return;
+      setState(() {
+        _loadingTracks = false;
+        _libraryError =
+            'Playlist suivie : Spotify bloque la liste des titres. '
+            'Tu peux quand même la lancer en entier.';
+      });
+      return;
+    }
+    try {
+      final tracks = await widget.loadTracks(pl);
+      if (!mounted) return;
+      setState(() {
+        _tracks = tracks;
+        _loadingTracks = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _libraryError = '$e'.replaceFirst('Bad state: ', '');
+        _loadingTracks = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.playback;
+    final hasTrack = p?.hasTrack == true;
+    final playing = p?.playing == true;
+    final vol = p?.volume ?? 0.5;
+    final volPct = (vol * 100).round();
+    final art = p?.albumArtUrl;
+    final err = p?.error;
+
+    return GlassCard(
+      glow: true,
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Musique',
+                  style: TextStyle(
+                    fontFamily: SalonTheme.displayFont,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w300,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              _StatusPill(
+                label: !widget.configured
+                    ? 'Spotify à configurer'
+                    : (p?.onNest == true
+                        ? widget.nestName
+                        : (p?.deviceName ?? widget.nestName)),
+                ok: widget.configured && err == null,
+                warn: widget.configured && p != null && !p.onNest && hasTrack,
+              ),
+              if (widget.busy) ...[
+                const SizedBox(width: 10),
+                const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ],
+            ],
+          ),
+          if (err != null && err.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              err,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: SalonTheme.danger, fontSize: 12),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Lecteur
+                Expanded(
+                  flex: 5,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Center(
+                          child: AspectRatio(
+                            aspectRatio: 1,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(20),
+                              child: art != null && art.isNotEmpty
+                                  ? Image.network(
+                                      art,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) =>
+                                          const _ArtPlaceholder(),
+                                    )
+                                  : const _ArtPlaceholder(),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        hasTrack
+                            ? (p!.title ?? 'Sans titre')
+                            : (widget.configured
+                                ? 'Rien en cours'
+                                : 'Spotify non connecté'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFamily: SalonTheme.displayFont,
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w300,
+                        ),
+                      ),
+                      Text(
+                        hasTrack
+                            ? (p!.artist ?? '')
+                            : 'Lance d’abord le Nest à la voix',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.5),
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      _ProgressBar(
+                        ratio: p?.progressRatio ?? 0,
+                        progressMs: p?.progressMs,
+                        durationMs: p?.durationMs,
+                        active: hasTrack,
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          _BigCtrl(
+                            icon: Icons.skip_previous_rounded,
+                            onTap: hasTrack ? widget.onPrevious : null,
+                          ),
+                          const SizedBox(width: 8),
+                          _BigCtrl(
+                            icon: playing
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                            onTap: hasTrack || playing
+                                ? widget.onPlayPause
+                                : widget.onStart,
+                            emphasize: true,
+                            size: 56,
+                          ),
+                          const SizedBox(width: 8),
+                          _BigCtrl(
+                            icon: Icons.skip_next_rounded,
+                            onTap: hasTrack ? widget.onNext : null,
+                          ),
+                          const SizedBox(width: 8),
+                          _BigCtrl(
+                            icon: Icons.stop_rounded,
+                            onTap:
+                                hasTrack || playing ? widget.onStop : null,
+                          ),
+                          const Spacer(),
+                          _ActionChip(
+                            icon: Icons.cast_rounded,
+                            label: 'Nest',
+                            onTap: widget.onStart,
+                          ),
+                        ],
+                      ),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.volume_down_rounded,
+                            color: Colors.white.withValues(alpha: 0.5),
+                            size: 18,
+                          ),
+                          Expanded(
+                            child: SliderTheme(
+                              data: SliderTheme.of(context).copyWith(
+                                trackHeight: 3,
+                                thumbShape: const RoundSliderThumbShape(
+                                  enabledThumbRadius: 7,
+                                ),
+                                overlayShape: const RoundSliderOverlayShape(
+                                  overlayRadius: 12,
+                                ),
+                                activeTrackColor: SalonTheme.sand,
+                                inactiveTrackColor:
+                                    Colors.white.withValues(alpha: 0.12),
+                                thumbColor: Colors.white,
+                              ),
+                              child: Slider(
+                                value: vol.clamp(0.0, 1.0),
+                                onChanged: widget.busy
+                                    ? null
+                                    : widget.onVolumeChanged,
+                                onChangeEnd: widget.busy
+                                    ? null
+                                    : widget.onVolumeCommit,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '$volPct%',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.65),
+                              fontWeight: FontWeight.w600,
+                              fontSize: 12,
+                            ),
+                          ),
+                          if (widget.onDiagnose != null)
+                            IconButton(
+                              onPressed:
+                                  widget.busy ? null : widget.onDiagnose,
+                              icon: const Icon(
+                                Icons.health_and_safety_rounded,
+                                size: 18,
+                              ),
+                              color: Colors.white54,
+                              tooltip: 'Diagnostiquer',
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 16),
+                // Bibliothèque
+                Expanded(
+                  flex: 6,
+                  child: _LibraryPanel(
+                    configured: widget.configured,
+                    busy: widget.busy,
+                    playlists: _playlists,
+                    tracks: _tracks,
+                    open: _open,
+                    loadingPlaylists: _loadingPlaylists,
+                    loadingTracks: _loadingTracks,
+                    error: _libraryError,
+                    onRefresh: _loadPlaylists,
+                    onBack: () => setState(() {
+                      _open = null;
+                      _tracks = const [];
+                      _libraryError = null;
+                    }),
+                    onOpenPlaylist: _openPlaylist,
+                    onPlayPlaylist: (pl) => widget.onPlayPlaylist(pl),
+                    onPlayTrack: (pl, t) => widget.onPlayTrack(pl, t),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LibraryPanel extends StatelessWidget {
+  const _LibraryPanel({
+    required this.configured,
+    required this.busy,
+    required this.playlists,
+    required this.tracks,
+    required this.open,
+    required this.loadingPlaylists,
+    required this.loadingTracks,
+    required this.error,
+    required this.onRefresh,
+    required this.onBack,
+    required this.onOpenPlaylist,
+    required this.onPlayPlaylist,
+    required this.onPlayTrack,
+  });
+
+  final bool configured;
+  final bool busy;
+  final List<SpotifyPlaylist> playlists;
+  final List<SpotifyTrack> tracks;
+  final SpotifyPlaylist? open;
+  final bool loadingPlaylists;
+  final bool loadingTracks;
+  final String? error;
+  final VoidCallback onRefresh;
+  final VoidCallback onBack;
+  final ValueChanged<SpotifyPlaylist> onOpenPlaylist;
+  final Future<void> Function(SpotifyPlaylist) onPlayPlaylist;
+  final Future<void> Function(SpotifyPlaylist, SpotifyTrack) onPlayTrack;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.22),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (open != null)
+                IconButton(
+                  onPressed: onBack,
+                  icon: const Icon(Icons.arrow_back_rounded, size: 20),
+                  color: Colors.white70,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                ),
+              Expanded(
+                child: Text(
+                  open?.name ?? 'Mes playlists',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+              if (open != null)
+                IconButton(
+                  onPressed: busy ? null : () => onPlayPlaylist(open!),
+                  icon: const Icon(Icons.play_circle_fill_rounded, size: 26),
+                  color: SalonTheme.sand,
+                  tooltip: 'Tout lire',
+                ),
+              IconButton(
+                onPressed: loadingPlaylists ? null : onRefresh,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                color: Colors.white54,
+                tooltip: 'Actualiser',
+              ),
+            ],
+          ),
+          if (error != null) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                error!,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: SalonTheme.danger,
+                  fontSize: 11,
+                  height: 1.3,
+                ),
+              ),
+            ),
+          ],
+          if (!configured)
+            Expanded(
+              child: Center(
+                child: Text(
+                  'Connecte Spotify sur http://salon.local:8080',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.45),
+                  ),
+                ),
+              ),
+            )
+          else if (open == null) ...[
+            if (loadingPlaylists)
+              const Expanded(
+                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+              )
+            else
+              Expanded(
+                child: playlists.isEmpty
+                    ? Center(
+                        child: Text(
+                          'Aucune playlist',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.45),
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: playlists.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 6),
+                        itemBuilder: (context, i) {
+                          final pl = playlists[i];
+                          return _PlaylistTile(
+                            playlist: pl,
+                            onOpen: () => onOpenPlaylist(pl),
+                            onPlay: busy ? null : () => onPlayPlaylist(pl),
+                          );
+                        },
+                      ),
+              ),
+          ] else ...[
+            if (loadingTracks)
+              const Expanded(
+                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+              )
+            else
+              Expanded(
+                child: tracks.isEmpty
+                    ? Center(
+                        child: Text(
+                          'Playlist vide',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.45),
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: tracks.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 4),
+                        itemBuilder: (context, i) {
+                          final t = tracks[i];
+                          return _TrackTile(
+                            track: t,
+                            index: i + 1,
+                            onPlay: busy
+                                ? null
+                                : () => onPlayTrack(open!, t),
+                          );
+                        },
+                      ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PlaylistTile extends StatelessWidget {
+  const _PlaylistTile({
+    required this.playlist,
+    required this.onOpen,
+    required this.onPlay,
+  });
+
+  final SpotifyPlaylist playlist;
+  final VoidCallback onOpen;
+  final VoidCallback? onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.05),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onOpen,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 6, 8),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: playlist.isLikedSongs
+                      ? ColoredBox(
+                          color: SalonTheme.accent.withValues(alpha: 0.35),
+                          child: const Icon(
+                            Icons.favorite_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          ),
+                        )
+                      : (playlist.imageUrl != null
+                          ? Image.network(
+                              playlist.imageUrl!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => ColoredBox(
+                                color: Colors.white.withValues(alpha: 0.08),
+                                child: const Icon(
+                                  Icons.queue_music_rounded,
+                                  color: Colors.white54,
+                                ),
+                              ),
+                            )
+                          : ColoredBox(
+                              color: Colors.white.withValues(alpha: 0.08),
+                              child: const Icon(
+                                Icons.queue_music_rounded,
+                                color: Colors.white54,
+                              ),
+                            )),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      playlist.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    ),
+                    Text(
+                      playlist.isLikedSongs
+                          ? 'Bibliothèque'
+                          : (playlist.canBrowse
+                              ? '${playlist.trackCount} titres'
+                              : 'Suivie — lecture seule'),
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.45),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                onPressed: onPlay,
+                icon: const Icon(Icons.play_arrow_rounded),
+                color: SalonTheme.sand,
+                tooltip: 'Lire sur Nest',
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: Colors.white.withValues(alpha: 0.35),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TrackTile extends StatelessWidget {
+  const _TrackTile({
+    required this.track,
+    required this.index,
+    required this.onPlay,
+  });
+
+  final SpotifyTrack track;
+  final int index;
+  final VoidCallback? onPlay;
+
+  String _fmt(int ms) {
+    final s = (ms / 1000).floor();
+    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onPlay,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 28,
+                child: Text(
+                  '$index',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.35),
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              if (track.albumArtUrl != null) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: Image.network(
+                    track.albumArtUrl!,
+                    width: 36,
+                    height: 36,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox(
+                      width: 36,
+                      height: 36,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      track.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    ),
+                    Text(
+                      track.artists,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.45),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                _fmt(track.durationMs),
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.35),
+                  fontSize: 11,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.play_arrow_rounded,
+                color: SalonTheme.sand.withValues(alpha: 0.85),
+                size: 22,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ArtPlaceholder extends StatelessWidget {
+  const _ArtPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            SalonTheme.sand.withValues(alpha: 0.25),
+            const Color(0xFF1A2436),
+          ],
+        ),
+      ),
+      child: Center(
+        child: Icon(
+          Icons.music_note_rounded,
+          size: 64,
+          color: Colors.white.withValues(alpha: 0.35),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({
+    required this.label,
+    required this.ok,
+    this.warn = false,
+  });
+
+  final String label;
+  final bool ok;
+  final bool warn;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = !ok
+        ? SalonTheme.danger
+        : (warn ? const Color(0xFFFFB347) : SalonTheme.sand);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            warn
+                ? Icons.cast_connected_rounded
+                : (ok ? Icons.speaker_rounded : Icons.warning_amber_rounded),
+            size: 14,
+            color: color,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProgressBar extends StatelessWidget {
+  const _ProgressBar({
+    required this.ratio,
+    required this.progressMs,
+    required this.durationMs,
+    required this.active,
+  });
+
+  final double ratio;
+  final int? progressMs;
+  final int? durationMs;
+  final bool active;
+
+  String _fmt(int? ms) {
+    if (ms == null) return '–:––';
+    final s = (ms / 1000).floor();
+    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(99),
+          child: LinearProgressIndicator(
+            value: active ? ratio : 0,
+            minHeight: 4,
+            backgroundColor: Colors.white.withValues(alpha: 0.1),
+            color: SalonTheme.sand,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Text(
+              _fmt(progressMs),
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.4),
+                fontSize: 10,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              _fmt(durationMs),
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.4),
+                fontSize: 10,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _BigCtrl extends StatelessWidget {
+  const _BigCtrl({
+    required this.icon,
+    this.onTap,
+    this.emphasize = false,
+    this.size = 48,
+  });
+
+  final IconData icon;
+  final VoidCallback? onTap;
+  final bool emphasize;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return Material(
+      color: emphasize
+          ? SalonTheme.sand.withValues(alpha: enabled ? 0.22 : 0.08)
+          : Colors.white.withValues(alpha: enabled ? 0.08 : 0.03),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Icon(
+            icon,
+            size: emphasize ? 30 : 24,
+            color: enabled
+                ? (emphasize ? SalonTheme.sand : Colors.white)
+                : Colors.white24,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionChip extends StatelessWidget {
+  const _ActionChip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: SalonTheme.accent.withValues(alpha: 0.18),
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: const Color(0xFFB3D0FF)),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Color(0xFFB3D0FF),
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Overlay plein écran (dans la page) pendant un chargement.
+class MusicLoadingOverlay extends StatelessWidget {
+  const MusicLoadingOverlay({super.key, required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned.fill(
+      child: AbsorbPointer(
+        child: ColoredBox(
+          color: Colors.black.withValues(alpha: 0.55),
+          child: Center(
+            child: MusicLoadingCard(message: message),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class MusicLoadingCard extends StatelessWidget {
+  const MusicLoadingCard({super.key, required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xFF151922),
+      elevation: 12,
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(28, 22, 28, 22),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(
+              width: 36,
+              height: 36,
+              child: CircularProgressIndicator(
+                strokeWidth: 3,
+                color: SalonTheme.sand,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Guide l’utilisateur pour activer le Nest dans Spotify Connect.
+Future<bool> showNestActivationWaitDialog(
+  BuildContext context, {
+  required String nestName,
+  String? detail,
+  required Future<bool> Function() waitUntilVisible,
+}) async {
+  if (!context.mounted) return false;
+
+  var cancelled = false;
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    useRootNavigator: true,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: const Color(0xFF151922),
+      title: Text(
+        'Active « $nestName »',
+        style: const TextStyle(color: Colors.white),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Le Nest est réveillé, mais Spotify ne le voit pas encore.\n\n'
+            'Dis près du Nest :\n'
+            '« Ok Google, joue Spotify »\n\n'
+            'Ou caste depuis l’app Spotify téléphone vers « $nestName ».',
+            style: const TextStyle(
+              color: SalonTheme.muted,
+              height: 1.35,
+            ),
+          ),
+          if ((detail ?? '').trim().isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              detail!.trim(),
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.4),
+                fontSize: 12,
+              ),
+            ),
+          ],
+          const SizedBox(height: 18),
+          const Row(
+            children: [
+              SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: SalonTheme.sand,
+                ),
+              ),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'En attente du Nest dans Spotify…',
+                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            cancelled = true;
+            Navigator.pop(ctx);
+          },
+          child: const Text('Annuler'),
+        ),
+      ],
+    ),
+  );
+
+  final ok = await waitUntilVisible();
+  if (context.mounted && !cancelled) {
+    Navigator.of(context, rootNavigator: true).pop();
+  }
+  if (cancelled) return false;
+  return ok;
+}
+
+/// Demande sur quel Nest / enceinte diffuser.
+Future<NestSpeaker?> showNestSpeakerPicker(
+  BuildContext context, {
+  required Future<List<NestSpeaker>> Function() loadSpeakers,
+  String? preferredName,
+}) async {
+  if (!context.mounted) return null;
+
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    useRootNavigator: true,
+    builder: (ctx) => const PopScope(
+      canPop: false,
+      child: Center(
+        child: MusicLoadingCard(message: 'Recherche des Nest…'),
+      ),
+    ),
+  );
+
+  List<NestSpeaker> speakers = const [];
+  String? loadError;
+  try {
+    speakers = await loadSpeakers();
+  } catch (e) {
+    loadError = '$e'.replaceFirst('Bad state: ', '');
+  } finally {
+    if (context.mounted) {
+      Navigator.of(context, rootNavigator: true).pop();
+    }
+  }
+  if (!context.mounted) return null;
+
+  if (loadError != null) {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF151922),
+        title: const Text(
+          'Appareils Nest',
+          style: TextStyle(color: Colors.white),
+        ),
+        content: Text(
+          loadError!,
+          style: const TextStyle(color: SalonTheme.danger),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+    return null;
+  }
+
+  if (speakers.isEmpty) {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF151922),
+        title: const Text(
+          'Aucun Nest trouvé',
+          style: TextStyle(color: Colors.white),
+        ),
+        content: const Text(
+          'Aucun Google Nest / Chromecast sur le Wi‑Fi.\n'
+          'Vérifie qu’il est allumé, puis réessaie.',
+          style: TextStyle(color: SalonTheme.muted, height: 1.35),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+    return null;
+  }
+
+  final pref = (preferredName ?? '').trim().toLowerCase();
+  return showDialog<NestSpeaker>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: const Color(0xFF151922),
+      title: const Text(
+        'Où écouter ?',
+        style: TextStyle(color: Colors.white),
+      ),
+      content: SizedBox(
+        width: 420,
+        child: ListView.separated(
+          shrinkWrap: true,
+          itemCount: speakers.length,
+          separatorBuilder: (_, __) => Divider(
+            height: 1,
+            color: Colors.white.withValues(alpha: 0.08),
+          ),
+          itemBuilder: (context, i) {
+            final s = speakers[i];
+            final selected = pref.isNotEmpty &&
+                s.name.toLowerCase().contains(pref);
+            return ListTile(
+              leading: Icon(
+                Icons.speaker_group_rounded,
+                color: selected ? SalonTheme.sand : Colors.white70,
+              ),
+              title: Text(
+                s.name,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                ),
+              ),
+              subtitle: Text(
+                s.subtitle,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.45),
+                  fontSize: 12,
+                ),
+              ),
+              trailing: s.active
+                  ? const Text(
+                      'actif',
+                      style: TextStyle(
+                        color: SalonTheme.sand,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    )
+                  : null,
+              onTap: () => Navigator.pop(ctx, s),
+            );
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Annuler'),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Popup modal (dialog) pendant une action async.
+Future<T?> showMusicLoadingPopup<T>(
+  BuildContext context, {
+  required String message,
+  required Future<T> Function() action,
+  void Function(String error)? onError,
+}) async {
+  if (!context.mounted) return null;
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    useRootNavigator: true,
+    builder: (ctx) => PopScope(
+      canPop: false,
+      child: Center(child: MusicLoadingCard(message: message)),
+    ),
+  );
+  try {
+    final result = await action();
+    return result;
+  } catch (e) {
+    onError?.call('$e'.replaceFirst('Bad state: ', ''));
+    return null;
+  } finally {
+    if (context.mounted) {
+      Navigator.of(context, rootNavigator: true).pop();
+    }
+  }
+}
+
+Future<void> showMusicDiagnoseDialog(
+  BuildContext context,
+  Future<Map<String, dynamic>> Function() diagnose,
+) async {
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => const AlertDialog(
+      backgroundColor: Color(0xFF151922),
+      content: SizedBox(
+        height: 80,
+        child: Center(child: CircularProgressIndicator()),
+      ),
+    ),
+  );
+  try {
+    final data = await diagnose();
+    if (!context.mounted) return;
+    Navigator.of(context, rootNavigator: true).pop();
+    final wake = data['wake'];
+    final token = data['token'];
+    final devices = data['devices'];
+    final lines = <String>[
+      'Nest : ${data['nestName']}',
+      'Token : $token',
+      if (data['rememberedDeviceId'] != null &&
+          '${data['rememberedDeviceId']}'.isNotEmpty)
+        'Id mémorisé : ${data['rememberedDeviceId']}',
+      if (wake is Map)
+        'Réveil Cast : ${wake['ok'] == true ? 'OK' : wake['error']}',
+      if (devices is List)
+        'Appareils Spotify : ${devices.length}'
+      else if (data['devicesError'] != null)
+        'Appareils : ${data['devicesError']}',
+    ];
+    if (devices is List) {
+      for (final d in devices.take(6)) {
+        if (d is Map) {
+          lines.add(
+            ' · ${d['name']} (${d['type']}'
+            '${d['is_active'] == true ? ', actif' : ''})',
+          );
+        }
+      }
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF151922),
+        title: const Text(
+          'Diagnostic musique',
+          style: TextStyle(color: Colors.white),
+        ),
+        content: SingleChildScrollView(
+          child: Text(
+            lines.join('\n'),
+            style: const TextStyle(color: SalonTheme.muted, height: 1.4),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  } catch (e) {
+    if (!context.mounted) return;
+    Navigator.of(context, rootNavigator: true).pop();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF151922),
+        title: const Text('Diagnostic', style: TextStyle(color: Colors.white)),
+        content:
+            Text('$e', style: const TextStyle(color: SalonTheme.danger)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+}

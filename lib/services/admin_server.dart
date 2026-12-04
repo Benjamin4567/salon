@@ -1,0 +1,2261 @@
+﻿import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart' show rootBundle;
+
+import '../models.dart';
+import 'adguard_health_service.dart';
+import 'app_version.dart';
+import 'brief_store.dart';
+import 'config_controller.dart';
+import 'home_service.dart';
+import 'nest_music_service.dart';
+import 'ota_update_service.dart';
+import 'climate_history_store.dart';
+import 'heating_report_service.dart';
+import 'password_hasher.dart';
+import 'photo_library_store.dart';
+import 'chevet_apk_store.dart';
+import 'qr_svg.dart';
+import 'remote_apk_store.dart';
+import 'runtime_controller.dart';
+import 'security_store.dart';
+import 'totp.dart';
+import 'tuya_local_service.dart';
+import 'tuya_service.dart';
+import 'wifi_service.dart';
+
+/// Petit site de réglages sur le LAN (ex. http://salon.local:8080).
+class AdminServer {
+  AdminServer(
+    this.controller, {
+    required this.security,
+    RuntimeController? runtime,
+    int? port,
+    WifiService? wifi,
+  })  : runtime = runtime ?? RuntimeController(),
+        port = port ??
+            int.tryParse(
+              Platform.environment['SALON_ADMIN_PORT'] ?? '',
+            ) ??
+            8080,
+        wifi = wifi ?? WifiService();
+
+  final ConfigController controller;
+  final SecurityStore security;
+  final RuntimeController runtime;
+  final WifiService wifi;
+  final int port;
+
+  HttpServer? _server;
+  String? _cachedPortalHtml;
+
+  static const _sessionCookie = 'salon_session';
+  static const _sessionTtl = Duration(hours: 8);
+  static const _mfaPendingTtl = Duration(minutes: 5);
+
+  Future<String> _portalHtml() async {
+    return _cachedPortalHtml ??=
+        await rootBundle.loadString('assets/admin/portal.html');
+  }
+
+  final Map<String, DateTime> _sessions = {};
+  final Map<String, _MfaPending> _mfaPending = {};
+  final Map<String, List<DateTime>> _loginFails = {};
+  String? _totpSetupDraft;
+  final Random _rng = Random.secure();
+
+  /// Spotify n'accepte le HTTP que pour 127.0.0.1 / localhost (pas l'IP LAN).
+  String get _spotifyRedirectUri =>
+      'http://127.0.0.1:$port/api/spotify/callback';
+
+  Future<void> start() async {
+    if (_server != null) return;
+    final server = await HttpServer.bind(InternetAddress.anyIPv4, port);
+    _server = server;
+    server.listen(_handle);
+  }
+
+  Future<void> stop() async {
+    await _server?.close(force: true);
+    _server = null;
+  }
+
+  void _cors(HttpRequest request) {
+    // Pas de CORS large : le portail et les apps utilisent same-origin / Basic.
+    request.response.headers
+      ..set('Access-Control-Allow-Methods', 'GET, PUT, POST, DELETE, OPTIONS')
+      ..set(
+        'Access-Control-Allow-Headers',
+        'Content-Type, Authorization, x-filename, X-Filename',
+      )
+      ..set('X-Content-Type-Options', 'nosniff')
+      ..set('Referrer-Policy', 'no-referrer')
+      ..set('Cache-Control', 'no-store');
+  }
+
+  String? _clientIp(HttpRequest request) =>
+      request.connectionInfo?.remoteAddress.address;
+
+  bool _rateLimited(HttpRequest request) {
+    final ip = _clientIp(request) ?? 'unknown';
+    final now = DateTime.now();
+    final list = (_loginFails[ip] ?? [])
+        .where((t) => now.difference(t) < const Duration(minutes: 5))
+        .toList();
+    _loginFails[ip] = list;
+    return list.length >= 5;
+  }
+
+  void _recordLoginFail(HttpRequest request) {
+    final ip = _clientIp(request) ?? 'unknown';
+    final list = _loginFails[ip] ?? [];
+    list.add(DateTime.now());
+    _loginFails[ip] = list;
+  }
+
+  void _clearLoginFails(HttpRequest request) {
+    final ip = _clientIp(request);
+    if (ip != null) _loginFails.remove(ip);
+  }
+
+  String? _sessionToken(HttpRequest request) {
+    for (final c in request.cookies) {
+      if (c.name == _sessionCookie) {
+        final v = c.value.trim();
+        return v.isEmpty ? null : v;
+      }
+    }
+    return null;
+  }
+
+  bool _hasValidSession(HttpRequest request) {
+    final token = _sessionToken(request);
+    if (token == null) return false;
+    final exp = _sessions[token];
+    if (exp == null) return false;
+    if (DateTime.now().isAfter(exp)) {
+      _sessions.remove(token);
+      return false;
+    }
+    return true;
+  }
+
+  /// Basic auth (apps Android / scripts) : user + mdp, sans TOTP.
+  bool _hasBasicAuth(HttpRequest request) {
+    final header = request.headers.value(HttpHeaders.authorizationHeader);
+    if (header == null || !header.startsWith('Basic ')) return false;
+    try {
+      final decoded = utf8.decode(base64.decode(header.substring(6).trim()));
+      final sep = decoded.indexOf(':');
+      if (sep < 0) return false;
+      final user = decoded.substring(0, sep);
+      final pass = decoded.substring(sep + 1);
+      return security.verifyPassword(user, pass);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool _authorized(HttpRequest request) =>
+      _hasValidSession(request) || _hasBasicAuth(request);
+
+  /// n8n / scripts sur le même Pi (loopback + bridge Docker 172.16–31).
+  /// Le LAN 192.168.x reste protégé (session / Basic / MFA).
+  bool _isTrustedLocal(HttpRequest request) {
+    final ip = request.connectionInfo?.remoteAddress;
+    if (ip == null) return false;
+    if (ip.isLoopback) return true;
+    final a = ip.address;
+    if (a.startsWith('172.')) {
+      final parts = a.split('.');
+      if (parts.length >= 2) {
+        final second = int.tryParse(parts[1]) ?? -1;
+        if (second >= 16 && second <= 31) return true;
+      }
+    }
+    return false;
+  }
+
+  String _mintSession() {
+    final bytes = List<int>.generate(24, (_) => _rng.nextInt(256));
+    final token = base64Url.encode(bytes);
+    _sessions[token] = DateTime.now().add(_sessionTtl);
+    return token;
+  }
+
+  String _mintMfaPending(String user) {
+    final bytes = List<int>.generate(18, (_) => _rng.nextInt(256));
+    final token = base64Url.encode(bytes);
+    _mfaPending[token] = _MfaPending(
+      user: user,
+      expires: DateTime.now().add(_mfaPendingTtl),
+    );
+    return token;
+  }
+
+  void _setSessionCookie(HttpRequest request, String token) {
+    request.response.cookies.add(
+      Cookie(_sessionCookie, token)
+        ..httpOnly = true
+        ..path = '/'
+        ..sameSite = SameSite.strict
+        ..maxAge = _sessionTtl.inSeconds,
+    );
+  }
+
+  void _clearSessionCookie(HttpRequest request) {
+    request.response.cookies.add(
+      Cookie(_sessionCookie, '')
+        ..httpOnly = true
+        ..path = '/'
+        ..sameSite = SameSite.strict
+        ..maxAge = 0,
+    );
+  }
+
+  bool _wantsHtml(HttpRequest request) {
+    final path = request.uri.path;
+    if (path == '/' ||
+        path == '/index.html' ||
+        path == '/login' ||
+        path == '/login/mfa' ||
+        path == '/setup') {
+      return true;
+    }
+    final accept = request.headers.value(HttpHeaders.acceptHeader) ?? '';
+    return accept.contains('text/html');
+  }
+
+  void _unauthorized(HttpRequest request) {
+    if (request.method == 'GET' && _wantsHtml(request)) {
+      final dest = security.state.setupComplete ? '/login' : '/setup';
+      request.response
+        ..statusCode = HttpStatus.found
+        ..headers.set(HttpHeaders.locationHeader, dest)
+        ..close();
+      return;
+    }
+    request.response
+      ..statusCode = HttpStatus.unauthorized
+      ..headers.contentType = ContentType.json
+      ..write(jsonEncode({'ok': false, 'error': 'Authentification requise'}))
+      ..close();
+  }
+
+  Future<void> _handleLoginPost(HttpRequest request) async {
+    if (_rateLimited(request)) {
+      request.response
+        ..statusCode = HttpStatus.tooManyRequests
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode({
+          'ok': false,
+          'error': 'Trop de tentatives — réessaie dans 5 minutes',
+        }))
+        ..close();
+      return;
+    }
+    final raw = await utf8.decoder.bind(request).join();
+    var user = '';
+    var pass = '';
+    final ct = request.headers.contentType?.mimeType ?? '';
+    final wantsJson = ct.contains('json');
+    if (wantsJson) {
+      final map = jsonDecode(raw.isEmpty ? '{}' : raw) as Map<String, dynamic>;
+      user = (map['username'] ?? map['user'] ?? '').toString().trim();
+      pass = (map['password'] ?? map['pass'] ?? '').toString();
+    } else {
+      final params = Uri.splitQueryString(raw, encoding: utf8);
+      user = (params['username'] ?? params['user'] ?? '').trim();
+      pass = params['password'] ?? params['pass'] ?? '';
+    }
+
+    if (!security.verifyPassword(user, pass)) {
+      _recordLoginFail(request);
+      if (wantsJson) {
+        request.response
+          ..statusCode = HttpStatus.unauthorized
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode({'ok': false, 'error': 'Identifiants incorrects'}))
+          ..close();
+        return;
+      }
+      request.response
+        ..statusCode = HttpStatus.found
+        ..headers.set(HttpHeaders.locationHeader, '/login?e=1')
+        ..close();
+      return;
+    }
+
+    _clearLoginFails(request);
+
+    // Setup incomplet → session provisoire vers /setup
+    if (!security.state.setupComplete || !security.state.hasTotp) {
+      final token = _mintSession();
+      _setSessionCookie(request, token);
+      if (wantsJson) {
+        _json(request, {'ok': true, 'needsSetup': true});
+        return;
+      }
+      request.response
+        ..statusCode = HttpStatus.found
+        ..headers.set(HttpHeaders.locationHeader, '/setup')
+        ..close();
+      return;
+    }
+
+    final pending = _mintMfaPending(user);
+    if (wantsJson) {
+      _json(request, {'ok': true, 'needsMfa': true, 'mfaToken': pending});
+      return;
+    }
+    request.response
+      ..statusCode = HttpStatus.found
+      ..headers.set(HttpHeaders.locationHeader, '/login/mfa?t=$pending')
+      ..close();
+  }
+
+  Future<void> _handleMfaPost(HttpRequest request) async {
+    if (_rateLimited(request)) {
+      request.response
+        ..statusCode = HttpStatus.tooManyRequests
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode({
+          'ok': false,
+          'error': 'Trop de tentatives — réessaie dans 5 minutes',
+        }))
+        ..close();
+      return;
+    }
+    final raw = await utf8.decoder.bind(request).join();
+    final ct = request.headers.contentType?.mimeType ?? '';
+    final wantsJson = ct.contains('json');
+    String mfaToken = '';
+    String code = '';
+    if (wantsJson) {
+      final map = jsonDecode(raw.isEmpty ? '{}' : raw) as Map<String, dynamic>;
+      mfaToken = (map['mfaToken'] ?? map['t'] ?? '').toString();
+      code = (map['code'] ?? map['totp'] ?? '').toString();
+    } else {
+      final params = Uri.splitQueryString(raw, encoding: utf8);
+      mfaToken = params['mfaToken'] ?? params['t'] ?? '';
+      code = params['code'] ?? params['totp'] ?? '';
+    }
+
+    final pending = _mfaPending[mfaToken];
+    if (pending == null || DateTime.now().isAfter(pending.expires)) {
+      _mfaPending.remove(mfaToken);
+      _recordLoginFail(request);
+      if (wantsJson) {
+        request.response
+          ..statusCode = HttpStatus.unauthorized
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode({'ok': false, 'error': 'Session MFA expirée'}))
+          ..close();
+        return;
+      }
+      request.response
+        ..statusCode = HttpStatus.found
+        ..headers.set(HttpHeaders.locationHeader, '/login?e=1')
+        ..close();
+      return;
+    }
+
+    if (!Totp.verify(security.state.totpSecret, code)) {
+      _recordLoginFail(request);
+      if (wantsJson) {
+        request.response
+          ..statusCode = HttpStatus.unauthorized
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode({'ok': false, 'error': 'Code incorrect'}))
+          ..close();
+        return;
+      }
+      request.response
+        ..statusCode = HttpStatus.found
+        ..headers.set(
+          HttpHeaders.locationHeader,
+          '/login/mfa?t=$mfaToken&e=1',
+        )
+        ..close();
+      return;
+    }
+
+    _mfaPending.remove(mfaToken);
+    _clearLoginFails(request);
+    final token = _mintSession();
+    _setSessionCookie(request, token);
+    if (wantsJson) {
+      _json(request, {'ok': true});
+      return;
+    }
+    request.response
+      ..statusCode = HttpStatus.found
+      ..headers.set(HttpHeaders.locationHeader, '/')
+      ..close();
+  }
+
+  Future<void> _handle(HttpRequest request) async {
+    try {
+      _cors(request);
+      if (request.method == 'OPTIONS') {
+        request.response
+          ..statusCode = HttpStatus.noContent
+          ..close();
+        return;
+      }
+
+      final path = request.uri.path;
+
+      if (request.method == 'GET' && path == '/login') {
+        if (!security.state.setupComplete) {
+          request.response
+            ..statusCode = HttpStatus.found
+            ..headers.set(HttpHeaders.locationHeader, '/setup')
+            ..close();
+          return;
+        }
+        final err = request.uri.queryParameters['e'] == '1';
+        _html(request, _loginHtml(error: err));
+        return;
+      }
+      if (request.method == 'GET' && path == '/login/mfa') {
+        final t = request.uri.queryParameters['t'] ?? '';
+        final err = request.uri.queryParameters['e'] == '1';
+        _html(request, _mfaHtml(mfaToken: t, error: err));
+        return;
+      }
+      if (request.method == 'POST' && path == '/login') {
+        await _handleLoginPost(request);
+        return;
+      }
+      if (request.method == 'POST' && path == '/login/mfa') {
+        await _handleMfaPost(request);
+        return;
+      }
+      if (request.method == 'GET' && path == '/setup') {
+        if (security.state.setupComplete && !_authorized(request)) {
+          _unauthorized(request);
+          return;
+        }
+        _html(request, _setupHtml());
+        return;
+      }
+      if (request.method == 'POST' && path == '/logout') {
+        final token = _sessionToken(request);
+        if (token != null) _sessions.remove(token);
+        _clearSessionCookie(request);
+        request.response
+          ..statusCode = HttpStatus.found
+          ..headers.set(HttpHeaders.locationHeader, '/login')
+          ..close();
+        return;
+      }
+      if (request.method == 'GET' && path == '/logout') {
+        final token = _sessionToken(request);
+        if (token != null) _sessions.remove(token);
+        _clearSessionCookie(request);
+        request.response
+          ..statusCode = HttpStatus.found
+          ..headers.set(HttpHeaders.locationHeader, '/login')
+          ..close();
+        return;
+      }
+
+      // Spotify callback ; n8n/docker local ; setup MFA initial.
+      // Pas de bypass pour le LAN (192.168.x) → MFA / Basic requis.
+      final skipAuth = path == '/api/spotify/callback' ||
+          _isTrustedLocal(request) ||
+          (!security.state.setupComplete && _isSecurityPath(path));
+      if (!skipAuth && !_authorized(request)) {
+        _unauthorized(request);
+        return;
+      }
+
+      // Setup incomplet : seule la zone sécurité (+ health) est accessible.
+      if (!security.state.setupComplete &&
+          !_isSecurityPath(path) &&
+          path != '/' &&
+          path != '/index.html' &&
+          path != '/setup' &&
+          path != '/api/status' &&
+          path != '/api/info') {
+        if (_wantsHtml(request)) {
+          request.response
+            ..statusCode = HttpStatus.found
+            ..headers.set(HttpHeaders.locationHeader, '/setup')
+            ..close();
+        } else {
+          _json(request, {
+            'ok': false,
+            'error': 'Setup sécurité requis (mot de passe + TOTP)',
+            'needsSetup': true,
+          });
+        }
+        return;
+      }
+
+      if (request.method == 'GET' && (path == '/' || path == '/index.html')) {
+        if (!security.state.setupComplete) {
+          request.response
+            ..statusCode = HttpStatus.found
+            ..headers.set(HttpHeaders.locationHeader, '/setup')
+            ..close();
+          return;
+        }
+        _html(request, await _portalHtml());
+        return;
+      }
+
+      if (await _handleSecurityApi(request, path)) return;
+
+      if (request.method == 'GET' && path == '/api/config') {
+        _json(request, controller.config.toRedactedJson());
+        return;
+      }
+      if (request.method == 'PUT' && path == '/api/config') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = jsonDecode(body) as Map<String, dynamic>;
+        var next = AppConfig.fromJson(map)
+            .withPreservedSecrets(controller.config);
+        if ((map['presencePlace'] == null ||
+                (map['presencePlace'] as String?)?.trim().isEmpty == true) &&
+            controller.config.presencePlace.trim().isNotEmpty) {
+          next = next.copyWith(
+            presencePlace: controller.config.presencePlace,
+            presenceUpdatedAt: controller.config.presenceUpdatedAt,
+            presenceMode: controller.config.presenceMode,
+          );
+        } else if (map['presenceMode'] == null) {
+          next = next.copyWith(presenceMode: controller.config.presenceMode);
+        }
+        await controller.replace(next);
+        _json(request, {'ok': true, 'config': next.toRedactedJson()});
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/info') {
+        await AppVersion.load();
+        _json(request, {
+          'name': 'Salon Benjamin',
+          'host': Platform.localHostname,
+          'port': port,
+          'version': AppVersion.label,
+          'builtAt': AppVersion.builtAt,
+          'remoteApk': await RemoteApkStore.infoJson(),
+        });
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/adguard/health') {
+        final svc = AdGuardHealthService(controller.config);
+        final health = await svc.probe();
+        _json(request, {
+          'ok': health.ok,
+          'enabled': svc.enabled,
+          'alert': health.alert.name,
+          'detail': health.detail,
+          'hostSummary': health.hostSummary,
+          'endpoints': health.endpoints
+              .map(
+                (e) => {
+                  'role': e.role,
+                  'host': e.host,
+                  'httpPort': e.httpPort,
+                  'reachable': e.reachable,
+                  'protectionEnabled': e.protectionEnabled,
+                  'protectionOff': e.protectionOff,
+                  'detail': e.detail,
+                },
+              )
+              .toList(),
+          'checkedAt': health.checkedAt?.toUtc().toIso8601String(),
+        });
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/remote/version') {
+        _json(request, await RemoteApkStore.infoJson());
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/remote/apk') {
+        final file = RemoteApkStore.apkFile;
+        if (!await file.exists()) {
+          request.response.statusCode = HttpStatus.notFound;
+          _json(request, {'ok': false, 'error': 'APK absent — push-remote-apk.ps1'});
+          return;
+        }
+        request.response.headers.contentType =
+            ContentType('application', 'vnd.android.package-archive');
+        request.response.headers.set(
+          'Content-Disposition',
+          'attachment; filename="salon-remote.apk"',
+        );
+        await request.response.addStream(file.openRead());
+        await request.response.close();
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/remote/apk') {
+        final builder = BytesBuilder(copy: false);
+        await for (final chunk in request) {
+          builder.add(chunk);
+        }
+        final bytes = builder.takeBytes();
+        final code = int.tryParse(
+              request.headers.value('x-version-code') ?? '',
+            ) ??
+            0;
+        final name = request.headers.value('x-version-name') ?? 'unknown';
+        if (bytes.length < 1000) {
+          request.response.statusCode = HttpStatus.badRequest;
+          _json(request, {'ok': false, 'error': 'APK trop petit'});
+          return;
+        }
+        await RemoteApkStore.saveApk(
+          bytes,
+          versionCode: code,
+          versionName: name,
+        );
+        _json(request, {
+          'ok': true,
+          'remoteApk': await RemoteApkStore.infoJson(),
+        });
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/chevet/version') {
+        _json(request, await ChevetApkStore.infoJson());
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/chevet/apk') {
+        final file = ChevetApkStore.apkFile;
+        if (!await file.exists()) {
+          request.response.statusCode = HttpStatus.notFound;
+          _json(request, {'ok': false, 'error': 'APK absent — push-chevet-apk.ps1'});
+          return;
+        }
+        request.response.headers.contentType =
+            ContentType('application', 'vnd.android.package-archive');
+        request.response.headers.set(
+          'Content-Disposition',
+          'attachment; filename="salon-chevet.apk"',
+        );
+        await request.response.addStream(file.openRead());
+        await request.response.close();
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/chevet/apk') {
+        final builder = BytesBuilder(copy: false);
+        await for (final chunk in request) {
+          builder.add(chunk);
+        }
+        final bytes = builder.takeBytes();
+        final code = int.tryParse(
+              request.headers.value('x-version-code') ?? '',
+            ) ??
+            0;
+        final name = request.headers.value('x-version-name') ?? 'unknown';
+        if (bytes.length < 1000) {
+          request.response.statusCode = HttpStatus.badRequest;
+          _json(request, {'ok': false, 'error': 'APK trop petit'});
+          return;
+        }
+        await ChevetApkStore.saveApk(
+          bytes,
+          versionCode: code,
+          versionName: name,
+        );
+        _json(request, {
+          'ok': true,
+          'chevetApk': await ChevetApkStore.infoJson(),
+        });
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/photos') {
+        final list = await PhotoLibraryStore.list();
+        _json(request, {
+          'ok': true,
+          'photos': list.map((p) => p.toJson()).toList(),
+        });
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/photos') {
+        final builder = BytesBuilder(copy: false);
+        await for (final chunk in request) {
+          builder.add(chunk);
+        }
+        final bytes = builder.takeBytes();
+        if (bytes.length < 64) {
+          request.response.statusCode = HttpStatus.badRequest;
+          _json(request, {'ok': false, 'error': 'Fichier trop petit'});
+          return;
+        }
+        if (bytes.length > 12 * 1024 * 1024) {
+          request.response.statusCode = HttpStatus.badRequest;
+          _json(request, {'ok': false, 'error': 'Max 12 Mo'});
+          return;
+        }
+        final filename = request.headers.value('x-filename') ??
+            request.headers.value('X-Filename') ??
+            'photo.jpg';
+        final meta =
+            await PhotoLibraryStore.saveBytes(Uint8List.fromList(bytes), filename);
+        _json(request, {'ok': true, 'photo': meta.toJson()});
+        return;
+      }
+      final photoMatch = RegExp(r'^/api/photos/([^/]+)$').firstMatch(path);
+      if (photoMatch != null) {
+        final id = photoMatch.group(1)!;
+        if (request.method == 'GET') {
+          final file = PhotoLibraryStore.fileForId(id);
+          if (file == null || !await file.exists()) {
+            request.response.statusCode = HttpStatus.notFound;
+            _json(request, {'ok': false, 'error': 'Photo introuvable'});
+            return;
+          }
+          final lower = file.path.toLowerCase();
+          final ct = lower.endsWith('.png')
+              ? ContentType('image', 'png')
+              : lower.endsWith('.webp')
+                  ? ContentType('image', 'webp')
+                  : ContentType('image', 'jpeg');
+          request.response.headers.contentType = ct;
+          await request.response.addStream(file.openRead());
+          await request.response.close();
+          return;
+        }
+        if (request.method == 'DELETE') {
+          final ok = await PhotoLibraryStore.delete(id);
+          if (!ok) {
+            request.response.statusCode = HttpStatus.notFound;
+            _json(request, {'ok': false, 'error': 'Photo introuvable'});
+            return;
+          }
+          _json(request, {'ok': true});
+          return;
+        }
+      }
+      if (request.method == 'GET' && path == '/api/climate/history') {
+        final hours =
+            int.tryParse(request.uri.queryParameters['hours'] ?? '') ?? 24;
+        final lookback = Duration(hours: hours.clamp(1, 14 * 24));
+        final store = ClimateHistoryStore();
+        await store.reloadFromDisk();
+        final samples = store.samplesSince(lookback);
+        final stats = store.statsFor(lookback);
+        final spark = store.sparkline(
+          points: hours <= 24 ? 48 : 96,
+          lookback: lookback,
+        );
+        _json(request, {
+          'ok': true,
+          'hours': hours.clamp(1, 14 * 24),
+          'sampleCount': samples.length,
+          'min': stats?.min,
+          'max': stats?.max,
+          'avg': stats?.avg,
+          'sparkline': spark,
+          'samples': [
+            for (final s in samples)
+              {
+                'at': s.at.toUtc().toIso8601String(),
+                'temp': s.temp,
+                if (s.humidity != null) 'humidity': s.humidity,
+              },
+          ],
+        });
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/reports/heating/week.json') {
+        final summary = await HeatingReportService.buildSummary();
+        _json(request, {'ok': true, ...summary.toJson()});
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/reports/heating/week') {
+        final bytes = await HeatingReportService.buildPdfBytes();
+        request.response.headers.contentType = ContentType('application', 'pdf');
+        request.response.headers.set(
+          'Content-Disposition',
+          'attachment; filename="salon-chauffage-semaine.pdf"',
+        );
+        request.response.add(bytes);
+        await request.response.close();
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/status') {
+        _json(request, runtime.toStatusJson());
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/remote/approve') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = body.isEmpty
+            ? <String, dynamic>{}
+            : jsonDecode(body) as Map<String, dynamic>;
+        final id = (map['id'] as String? ?? '').trim();
+        if (id.isEmpty) {
+          request.response.statusCode = HttpStatus.badRequest;
+          _json(request, {'ok': false, 'error': 'id manquant'});
+          return;
+        }
+        final ok = runtime.approvePendingAction(id);
+        if (!ok) {
+          request.response.statusCode = HttpStatus.conflict;
+          _json(request, {
+            'ok': false,
+            'error': 'Demande introuvable ou expirée',
+          });
+          return;
+        }
+        _json(request, {'ok': true, 'status': runtime.toStatusJson()});
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/remote/deny') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = body.isEmpty
+            ? <String, dynamic>{}
+            : jsonDecode(body) as Map<String, dynamic>;
+        final id = (map['id'] as String? ?? '').trim();
+        if (id.isEmpty) {
+          request.response.statusCode = HttpStatus.badRequest;
+          _json(request, {'ok': false, 'error': 'id manquant'});
+          return;
+        }
+        final ok = runtime.denyPendingAction(id);
+        if (!ok) {
+          request.response.statusCode = HttpStatus.conflict;
+          _json(request, {
+            'ok': false,
+            'error': 'Demande introuvable ou expirée',
+          });
+          return;
+        }
+        _json(request, {'ok': true, 'status': runtime.toStatusJson()});
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/presence') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = body.isEmpty
+            ? <String, dynamic>{}
+            : jsonDecode(body) as Map<String, dynamic>;
+        var mode = (map['mode'] as String? ?? 'live').trim().toLowerCase();
+        if (mode != 'live' && mode != 'disabled' && mode != 'fake') {
+          mode = 'live';
+        }
+        var place = (map['place'] as String? ?? '').trim();
+        if (mode == 'disabled') {
+          place = 'Services de localisation désactivés';
+        } else if (place.isEmpty) {
+          throw StateError('place manquant');
+        }
+        final updatedAt = DateTime.now().toUtc().toIso8601String();
+        await controller.replace(
+          controller.config.copyWith(
+            presencePlace: place,
+            presenceUpdatedAt: updatedAt,
+            presenceMode: mode,
+          ),
+        );
+        runtime.publish(
+          presencePlace: place,
+          presenceUpdatedAt: updatedAt,
+          presenceMode: mode,
+        );
+        _json(request, {
+          'ok': true,
+          'place': place,
+          'mode': mode,
+          'updatedAt': updatedAt,
+          'status': runtime.toStatusJson(),
+        });
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/screen/brightness') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = body.isEmpty
+            ? <String, dynamic>{}
+            : jsonDecode(body) as Map<String, dynamic>;
+        final ratio = (map['ratio'] as num?)?.toDouble();
+        if (ratio == null) throw StateError('ratio manquant');
+        await runtime.setBrightness(ratio);
+        _json(request, {'ok': true, 'status': runtime.toStatusJson()});
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/screen/rest') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = body.isEmpty
+            ? <String, dynamic>{}
+            : jsonDecode(body) as Map<String, dynamic>;
+        await runtime.setResting(map['on'] == true);
+        _json(request, {'ok': true, 'status': runtime.toStatusJson()});
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/screen/dnd') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = body.isEmpty
+            ? <String, dynamic>{}
+            : jsonDecode(body) as Map<String, dynamic>;
+        await runtime.setDnd(map['on'] == true);
+        _json(request, {'ok': true, 'status': runtime.toStatusJson()});
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/system/poweroff') {
+        // Répond avant extinction pour que le client reçoive l'ACK.
+        _json(request, {'ok': true, 'message': 'Extinction…'});
+        unawaited(Future<void>.delayed(
+          const Duration(milliseconds: 300),
+          () => runtime.powerOff(),
+        ));
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/system/reboot') {
+        _json(request, {'ok': true, 'message': 'Redémarrage…'});
+        unawaited(Future<void>.delayed(
+          const Duration(milliseconds: 300),
+          () => runtime.reboot(),
+        ));
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/system/restart-app') {
+        _json(request, {'ok': true, 'message': 'Relance app…'});
+        unawaited(Future<void>.delayed(
+          const Duration(milliseconds: 300),
+          () => runtime.restartApp(),
+        ));
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/system/update') {
+        final builder = BytesBuilder(copy: false);
+        await for (final chunk in request) {
+          builder.add(chunk);
+        }
+        final bytes = builder.takeBytes();
+        try {
+          final result = await OtaUpdateService.applyZipBytes(bytes);
+          _json(request, result);
+        } catch (e) {
+          request.response.statusCode = HttpStatus.badRequest;
+          _json(request, {'ok': false, 'error': '$e'});
+        }
+        return;
+      }
+      final deviceSwitch = RegExp(r'^/api/devices/([^/]+)/switch$')
+          .firstMatch(path);
+      if (request.method == 'POST' && deviceSwitch != null) {
+        final id = Uri.decodeComponent(deviceSwitch.group(1)!);
+        final body = await utf8.decoder.bind(request).join();
+        final map = jsonDecode(body) as Map<String, dynamic>;
+        await runtime.setDevice(id, map['on'] == true);
+        _json(request, {'ok': true, 'status': runtime.toStatusJson()});
+        return;
+      }
+      final sceneMatch =
+          RegExp(r'^/api/scenes/(soir|dodo|fete)$').firstMatch(path);
+      if (request.method == 'POST' && sceneMatch != null) {
+        final name = sceneMatch.group(1)!;
+        final scene = HomeScene.values.firstWhere((s) => s.name == name);
+        await runtime.runScene(scene);
+        _json(request, {'ok': true, 'status': runtime.toStatusJson()});
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/music') {
+        _json(request, {
+          'ok': true,
+          'music': runtime.toStatusJson()['music'],
+        });
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/music/play-toggle') {
+        await runtime.musicPlayToggle();
+        _json(request, {'ok': true, 'status': runtime.toStatusJson()});
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/music/next') {
+        await runtime.musicNext();
+        _json(request, {'ok': true, 'status': runtime.toStatusJson()});
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/music/previous') {
+        await runtime.musicPrevious();
+        _json(request, {'ok': true, 'status': runtime.toStatusJson()});
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/music/speakers') {
+        final music = NestMusicService(controller.config);
+        final list = await music.listSpeakers();
+        _json(request, {
+          'ok': true,
+          'speakers': list
+              .map(
+                (s) => {
+                  'name': s.name,
+                  'spotifyId': s.spotifyId,
+                  'host': s.host,
+                  'model': s.model,
+                  'source': s.source,
+                  'active': s.active,
+                },
+              )
+              .toList(),
+        });
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/music/start') {
+        final body = await utf8.decoder.bind(request).join();
+        final map =
+            jsonDecode(body.isEmpty ? '{}' : body) as Map<String, dynamic>;
+        final deviceName = (map['deviceName'] as String?)?.trim();
+        final deviceId = (map['deviceId'] as String?)?.trim();
+        if ((deviceName != null && deviceName.isNotEmpty) ||
+            (deviceId != null && deviceId.isNotEmpty)) {
+          final music = NestMusicService(
+            controller.config,
+            onRememberNestId: (id, {String? name}) async {
+              await controller.replace(
+                controller.config.copyWith(
+                  spotifyNestDeviceId: id,
+                  nestDeviceName: (name ?? '').trim().isNotEmpty
+                      ? name!.trim()
+                      : controller.config.nestDeviceName,
+                ),
+              );
+            },
+          );
+          await music.startMusic(
+            deviceName: deviceName,
+            deviceId: deviceId,
+          );
+        } else {
+          // Sans appareil : le mural demandera le Nest via l’UI.
+          await runtime.musicStart();
+        }
+        _json(request, {'ok': true, 'status': runtime.toStatusJson()});
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/music/stop') {
+        await runtime.musicStop();
+        _json(request, {'ok': true, 'status': runtime.toStatusJson()});
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/music/volume') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = jsonDecode(body.isEmpty ? '{}' : body) as Map<String, dynamic>;
+        final ratio = (map['volume'] as num?)?.toDouble() ??
+            ((map['volumePercent'] as num?)?.toDouble() ?? 50) / 100.0;
+        await runtime.musicVolume(ratio);
+        _json(request, {'ok': true, 'status': runtime.toStatusJson()});
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/brief') {
+        final brief = await BriefStore.load();
+        if (brief == null) {
+          _json(request, {
+            'ok': true,
+            'brief': null,
+            'hint':
+                'POST /api/brief depuis n8n. Contexte = planning manuel '
+                '(réglages Brief matin). Trajet = OSRM/OSM.',
+          });
+          return;
+        }
+        _json(request, {'ok': true, 'brief': brief.toJson()});
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/brief') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = jsonDecode(body.isEmpty ? '{}' : body) as Map<String, dynamic>;
+        final brief = MorningBrief.fromJson(map);
+        await BriefStore.save(brief);
+        _json(request, {'ok': true, 'brief': brief.toJson()});
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/wifi') {
+        _json(request, await wifi.status());
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/wifi/scan') {
+        _json(request, {'networks': await wifi.scan()});
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/wifi/connect') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = jsonDecode(body) as Map<String, dynamic>;
+        final status = await wifi.connect(
+          ssid: (map['ssid'] as String? ?? '').trim(),
+          password: map['password'] as String? ?? '',
+          country: map['country'] as String? ?? 'FR',
+        );
+        _json(request, {'ok': true, 'status': status});
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/wifi/hotspot') {
+        final status = await wifi.startHotspot();
+        _json(request, {'ok': true, 'status': status});
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/tuya/test') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = body.isEmpty
+            ? <String, dynamic>{}
+            : jsonDecode(body) as Map<String, dynamic>;
+        var deviceId = (map['deviceId'] as String?)?.trim() ?? '';
+        if (deviceId.isEmpty) {
+          for (final d in controller.config.devices) {
+            if (d.isTuya && (d.tuyaDeviceId?.isNotEmpty ?? false)) {
+              deviceId = d.tuyaDeviceId!;
+              break;
+            }
+          }
+        }
+        final tuya = TuyaService(controller.config.tuya);
+        final result = await tuya.diagnose(deviceId);
+        _json(request, result);
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/tuya/switch') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = jsonDecode(body) as Map<String, dynamic>;
+        var deviceId = (map['deviceId'] as String?)?.trim() ?? '';
+        final on = map['on'] == true;
+        if (deviceId.isEmpty) {
+          for (final d in controller.config.devices) {
+            if (d.isTuya && (d.tuyaDeviceId?.isNotEmpty ?? false)) {
+              deviceId = d.tuyaDeviceId!;
+              break;
+            }
+          }
+        }
+        if (deviceId.isEmpty) {
+          throw StateError('Aucun device Tuya configure');
+        }
+        final tuya = TuyaService(controller.config.tuya);
+        // Préférer local si une clé est connue pour ce device.
+        DeviceConfig? match;
+        for (final d in controller.config.devices) {
+          if (d.tuyaDeviceId == deviceId) {
+            match = d;
+            break;
+          }
+        }
+        if (match != null && match.hasLocalTuya) {
+          final local = TuyaLocalService();
+          final resolvedIp = await local.setSwitch(match, on);
+          if (resolvedIp != null &&
+              resolvedIp.isNotEmpty &&
+              resolvedIp != (match.tuyaLocalIp ?? '')) {
+            final nextDevices = controller.config.devices.map((d) {
+              if (d.id != match!.id) return d;
+              return d.copyWith(tuyaLocalIp: resolvedIp);
+            }).toList();
+            await controller.replace(
+              controller.config.copyWith(devices: nextDevices),
+            );
+          }
+        } else if (match != null && match.isTuya) {
+          throw StateError(
+            'Clé locale manquante — cloud Tuya désactivé. Relance le scan QR.',
+          );
+        } else {
+          await tuya.setSwitch(
+            deviceId,
+            on,
+            preferredCode: match?.tuyaSwitchCode,
+          );
+        }
+        _json(request, {
+          'ok': true,
+          'deviceId': deviceId,
+          'on': on,
+          'mode': (match != null && match.hasLocalTuya) ? 'local' : 'cloud',
+          'message': on ? 'Lampe allumee' : 'Lampe eteinte',
+        });
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/tuya/local-keys') {
+        final cfg = controller.config;
+        final local = TuyaLocalService();
+        final result = await local.cloudKeys(
+          accessId: cfg.tuya.accessId,
+          accessSecret: cfg.tuya.accessSecret,
+          region: 'eu',
+        );
+        if (result['ok'] != true) {
+          _json(request, result);
+          return;
+        }
+        final found = (result['devices'] as List? ?? const [])
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+        final byId = {
+          for (final d in found)
+            if ((d['id'] ?? '').toString().isNotEmpty)
+              d['id'].toString(): d,
+        };
+        final nextDevices = cfg.devices.map((d) {
+          final tid = d.tuyaDeviceId?.trim() ?? '';
+          final info = byId[tid];
+          if (info == null) return d;
+          final key = (info['localKey'] ?? '').toString().trim();
+          final ip = (info['ip'] ?? '').toString().trim();
+          if (key.isEmpty) return d;
+          return DeviceConfig(
+            id: d.id,
+            name: d.name,
+            kind: d.kind,
+            provider: d.provider,
+            onUrl: d.onUrl,
+            offUrl: d.offUrl,
+            stateUrl: d.stateUrl,
+            tuyaDeviceId: d.tuyaDeviceId,
+            tuyaLocalKey: key,
+            tuyaLocalIp: ip.isEmpty ? d.tuyaLocalIp : ip,
+            tuyaSwitchCode: d.tuyaSwitchCode ?? 'switch_led',
+          );
+        }).toList();
+        final updated = cfg.copyWith(devices: nextDevices);
+        await controller.replace(updated);
+        final withKey =
+            nextDevices.where((d) => (d.tuyaLocalKey ?? '').isNotEmpty).length;
+        final configuredIds = {
+          for (final d in nextDevices)
+            if ((d.tuyaDeviceId ?? '').trim().isNotEmpty)
+              d.tuyaDeviceId!.trim(),
+        };
+        _json(request, {
+          'ok': true,
+          'saved': withKey,
+          'devices': nextDevices.map((d) => d.toJson()).toList(),
+          // Liste complète Smart Life pour l’explorateur du portail
+          'smartLife': found.map((d) {
+            final id = (d['id'] ?? '').toString();
+            return {
+              ...d,
+              'onScreen': configuredIds.contains(id),
+            };
+          }).toList(),
+          'hint': withKey > 0
+              ? 'Clés locales enregistrées — contrôle LAN sans quota cloud.'
+              : 'Aucune clé trouvée. Étends le Trial Tuya puis réessaie.',
+        });
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/spotify/disconnect') {
+        await controller.replace(
+          controller.config.copyWith(
+            spotifyRefreshToken: '',
+            spotifyNestDeviceId: '',
+            spotifyVisiblePlaylistIds: const [],
+          ),
+        );
+        _json(request, {
+          'ok': true,
+          'message':
+              'Compte Spotify déconnecté. Reconnecte avec spotify-connect.ps1',
+        });
+        return;
+      }
+      if (request.method == 'POST' &&
+          path == '/api/spotify/clear-playlist-filter') {
+        await controller.replace(
+          controller.config.copyWith(
+            spotifyVisiblePlaylistIds: const [],
+          ),
+        );
+        _json(request, {
+          'ok': true,
+          'message': 'Filtre playlists réinitialisé (toutes visibles)',
+        });
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/spotify/login') {
+        final cfg = controller.config;
+        if (cfg.spotifyClientId.trim().isEmpty) {
+          throw StateError('Enregistre d abord le Client ID Spotify');
+        }
+        // Spotify n'autorise le redirect HTTP que vers 127.0.0.1 —
+        // si on arrive via salon.local, le callback tombe sur le PC (refus).
+        final reqHost = (request.headers.host ?? '').toLowerCase();
+        final loopback = reqHost.startsWith('127.0.0.1') ||
+            reqHost.startsWith('localhost');
+        if (!loopback) {
+          request.response
+            ..statusCode = HttpStatus.ok
+            ..headers.contentType = ContentType.html
+            ..write('''
+<!doctype html><meta charset="utf-8">
+<title>Spotify — tunnel requis</title>
+<body style="font-family:system-ui;max-width:36rem;margin:3rem auto;line-height:1.5">
+<h1>Connexion Spotify</h1>
+<p>Spotify renvoie toujours vers <code>http://127.0.0.1:8080</code>.
+Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur « connexion refusée ».</p>
+<p><strong>Sur le PC</strong>, lance :</p>
+<pre style="background:#111;color:#eee;padding:12px;border-radius:8px">powershell -ExecutionPolicy Bypass -File .\\scripts\\spotify-connect.ps1</pre>
+<p>Puis connecte Spotify dans la page ouverte en 127.0.0.1.</p>
+<p><a href="/">← Retour portail</a></p>
+</body>''');
+          await request.response.close();
+          return;
+        }
+        // Force le re-consent pour récupérer les scopes playlists.
+        final auth = Uri.https('accounts.spotify.com', '/authorize', {
+          'client_id': cfg.spotifyClientId.trim(),
+          'response_type': 'code',
+          'redirect_uri': _spotifyRedirectUri,
+          'scope':
+              'user-read-playback-state user-modify-playback-state '
+              'user-read-currently-playing playlist-read-private '
+              'playlist-read-collaborative user-library-read',
+          'show_dialog': 'true',
+        });
+        request.response
+          ..statusCode = HttpStatus.movedTemporarily
+          ..headers.set(HttpHeaders.locationHeader, auth.toString())
+          ..close();
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/spotify/diagnose') {
+        final music = NestMusicService(controller.config);
+        final result = await music.diagnose();
+        _json(request, result);
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/spotify/playlists') {
+        final music = NestMusicService(controller.config);
+        final list =
+            await music.fetchPlaylists(applyVisibilityFilter: false);
+        _json(request, {
+          'ok': true,
+          'showLiked': controller.config.spotifyShowLiked,
+          'visibleIds': controller.config.spotifyVisiblePlaylistIds,
+          'playlists': list
+              .where((p) => !p.isLikedSongs)
+              .map((p) => {
+                    'id': p.id,
+                    'name': p.name,
+                    'uri': p.uri,
+                    'imageUrl': p.imageUrl,
+                    'trackCount': p.trackCount,
+                  })
+              .toList(),
+        });
+        return;
+      }
+      if (request.method == 'GET' &&
+          path.startsWith('/api/spotify/playlist/') &&
+          path.endsWith('/tracks')) {
+        final id = path
+            .substring('/api/spotify/playlist/'.length)
+            .replaceAll(RegExp(r'/tracks$'), '');
+        if (id.isEmpty) {
+          _json(request, {'ok': false, 'error': 'id manquant'});
+          return;
+        }
+        final music = NestMusicService(controller.config);
+        final tracks = await music.fetchPlaylistTracks(id);
+        _json(request, {
+          'ok': true,
+          'id': id,
+          'tracks': tracks
+              .map((t) => {
+                    'id': t.id,
+                    'name': t.name,
+                    'uri': t.uri,
+                    'artists': t.artists,
+                    'durationMs': t.durationMs,
+                  })
+              .toList(),
+        });
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/spotify/callback') {
+        final code = request.uri.queryParameters['code'];
+        final err = request.uri.queryParameters['error'];
+        if (err != null) {
+          request.response
+            ..statusCode = HttpStatus.movedTemporarily
+            ..headers.set(
+              HttpHeaders.locationHeader,
+              'http://127.0.0.1:$port/?spotify=err&msg=${Uri.encodeComponent(err)}',
+            )
+            ..close();
+          return;
+        }
+        if (code == null || code.isEmpty) {
+          throw StateError('Code Spotify manquant');
+        }
+        final cfg = controller.config;
+        final basic = base64.encode(
+          utf8.encode(
+            '${cfg.spotifyClientId.trim()}:${cfg.spotifyClientSecret.trim()}',
+          ),
+        );
+        final tokenRes = await HttpClient()
+            .postUrl(Uri.parse('https://accounts.spotify.com/api/token'))
+            .then((req) async {
+          req.headers.set(HttpHeaders.authorizationHeader, 'Basic $basic');
+          req.headers.contentType =
+              ContentType('application', 'x-www-form-urlencoded');
+          req.write(
+            'grant_type=authorization_code&code=${Uri.encodeComponent(code)}'
+            '&redirect_uri=${Uri.encodeComponent(_spotifyRedirectUri)}',
+          );
+          return req.close();
+        });
+        final tokenBody =
+            await tokenRes.transform(utf8.decoder).join();
+        final tokenMap = jsonDecode(tokenBody) as Map<String, dynamic>;
+        if (tokenRes.statusCode >= 300) {
+          throw StateError('Spotify token: $tokenBody');
+        }
+        final refresh = tokenMap['refresh_token'] as String? ?? '';
+        final accessOk = tokenMap['access_token'] != null;
+        if (!accessOk) throw StateError('Spotify: pas de access_token');
+        await controller.replace(
+          cfg.copyWith(
+            spotifyRefreshToken: refresh.isNotEmpty
+                ? refresh
+                : cfg.spotifyRefreshToken,
+            // Nouveau compte → ne pas garder le filtre playlists de l’ancien.
+            spotifyVisiblePlaylistIds: const [],
+          ),
+        );
+        request.response
+          ..statusCode = HttpStatus.movedTemporarily
+          ..headers.set(
+            HttpHeaders.locationHeader,
+            'http://127.0.0.1:$port/?spotify=ok',
+          )
+          ..close();
+        return;
+      }
+
+      if (request.method == 'GET' && path == '/api/files') {
+        await _handleFilesList(request);
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/files/preview') {
+        await _handleFilesPreview(request);
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/files/download') {
+        await _handleFilesDownload(request);
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/files/disk') {
+        await _handleFilesDisk(request);
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/files/mkdir') {
+        await _handleFilesMkdir(request);
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/files/upload') {
+        await _handleFilesUpload(request);
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/files/rename') {
+        await _handleFilesRename(request);
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/files/copy') {
+        await _handleFilesCopy(request);
+        return;
+      }
+      if (request.method == 'DELETE' && path == '/api/files') {
+        await _handleFilesDelete(request);
+        return;
+      }
+
+      request.response
+        ..statusCode = HttpStatus.notFound
+        ..write('Not found')
+        ..close();
+    } catch (error, stack) {
+      request.response
+        ..statusCode = HttpStatus.internalServerError
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode({'ok': false, 'error': '$error', 'stack': '$stack'}))
+        ..close();
+    }
+  }
+
+  String _fsHome() {
+    final home = Platform.environment['HOME']?.trim();
+    if (home != null && home.isNotEmpty) return home;
+    return '/home/salon';
+  }
+
+  /// Nom de fichier/dossier fiable (évite le segment vide des URI de dossiers).
+  String _fsBasename(String path) {
+    final normalized = path.replaceAll('\\', '/');
+    final parts =
+        normalized.split('/').where((s) => s.isNotEmpty).toList(growable: false);
+    if (parts.isEmpty) return path;
+    return parts.last;
+  }
+
+  /// Résout un chemin demandé (absolu ou ~) vers un chemin absolu normalisé.
+  String _resolveFsPath(String? raw) {
+    final home = _fsHome();
+    var input = (raw ?? '').trim();
+    if (input.isEmpty) return home;
+    if (input == '~') return home;
+    if (input.startsWith('~/')) {
+      input = '$home${input.substring(1)}';
+    }
+    final entity = File(input);
+    return entity.absolute.path;
+  }
+
+  Future<void> _handleFilesList(HttpRequest request) async {
+    final target = _resolveFsPath(request.uri.queryParameters['path']);
+    final type = FileSystemEntity.typeSync(target, followLinks: false);
+    if (type == FileSystemEntityType.notFound) {
+      _json(request, {'ok': false, 'error': 'Introuvable: $target'});
+      return;
+    }
+    if (type != FileSystemEntityType.directory) {
+      _json(request, {
+        'ok': false,
+        'error': 'Pas un dossier',
+        'path': target,
+        'isFile': true,
+      });
+      return;
+    }
+
+    final dir = Directory(target);
+    final parent = dir.parent.path;
+    final entries = <Map<String, dynamic>>[];
+    try {
+      await for (final entity in dir.list(followLinks: false)) {
+        // pathSegments.last est souvent "" pour les dossiers (URI se terminant par /).
+        final name = _fsBasename(entity.path);
+        if (name.isEmpty || name == '.' || name == '..') continue;
+        final st = await entity.stat();
+        final isDir = st.type == FileSystemEntityType.directory;
+        final isLink = st.type == FileSystemEntityType.link;
+        entries.add({
+          'name': name,
+          'path': entity.path,
+          'isDir': isDir,
+          'isLink': isLink,
+          'size': isDir ? 0 : st.size,
+          'modified': st.modified.toIso8601String(),
+        });
+      }
+    } on FileSystemException catch (e) {
+      _json(request, {
+        'ok': false,
+        'error': e.message,
+        'path': target,
+        'osError': e.osError?.message,
+      });
+      return;
+    }
+
+    entries.sort((a, b) {
+      final ad = a['isDir'] == true;
+      final bd = b['isDir'] == true;
+      if (ad != bd) return ad ? -1 : 1;
+      return (a['name'] as String)
+          .toLowerCase()
+          .compareTo((b['name'] as String).toLowerCase());
+    });
+
+    final disk = await _diskUsage(target);
+    _json(request, {
+      'ok': true,
+      'path': target,
+      'parent': parent == target ? null : parent,
+      'home': _fsHome(),
+      'entries': entries,
+      'disk': disk,
+      'shortcuts': [
+        {'label': 'Accueil', 'path': _fsHome()},
+        {'label': 'Racine /', 'path': '/'},
+        {'label': 'Salon app', 'path': '/opt/salon'},
+        {'label': 'Config', 'path': '/var/lib/salon'},
+        {'label': 'Photos', 'path': '/var/lib/salon/photos'},
+        {'label': 'Logs', 'path': '/var/log'},
+        {'label': 'Tmp', 'path': '/tmp'},
+      ],
+    });
+  }
+
+  Future<void> _handleFilesPreview(HttpRequest request) async {
+    final target = _resolveFsPath(request.uri.queryParameters['path']);
+    final file = File(target);
+    if (!await file.exists()) {
+      _json(request, {'ok': false, 'error': 'Fichier introuvable'});
+      return;
+    }
+    final st = await file.stat();
+    if (st.type != FileSystemEntityType.file) {
+      _json(request, {'ok': false, 'error': 'Ce n’est pas un fichier'});
+      return;
+    }
+    const maxBytes = 200 * 1024;
+    final length = st.size;
+    final truncated = length > maxBytes;
+    final bytes = await file.openRead(0, truncated ? maxBytes : null).fold<List<int>>(
+      <int>[],
+      (prev, chunk) => prev..addAll(chunk),
+    );
+    String? text;
+    var binary = false;
+    try {
+      text = utf8.decode(bytes, allowMalformed: false);
+      if (text.contains('\u0000')) {
+        binary = true;
+        text = null;
+      }
+    } catch (_) {
+      binary = true;
+      text = null;
+    }
+    _json(request, {
+      'ok': true,
+      'path': target,
+      'name': _fsBasename(target),
+      'size': length,
+      'truncated': truncated,
+      'binary': binary,
+      'text': text,
+      'downloadUrl':
+          '/api/files/download?path=${Uri.encodeQueryComponent(target)}',
+    });
+  }
+
+  Future<void> _handleFilesDownload(HttpRequest request) async {
+    final target = _resolveFsPath(request.uri.queryParameters['path']);
+    final file = File(target);
+    if (!await file.exists()) {
+      request.response
+        ..statusCode = HttpStatus.notFound
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode({'ok': false, 'error': 'Introuvable'}))
+        ..close();
+      return;
+    }
+    final st = await file.stat();
+    if (st.type != FileSystemEntityType.file) {
+      request.response
+        ..statusCode = HttpStatus.badRequest
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode({'ok': false, 'error': 'Pas un fichier'}))
+        ..close();
+      return;
+    }
+    final name = _fsBasename(target);
+    _cors(request);
+    request.response
+      ..statusCode = HttpStatus.ok
+      ..headers.contentType = ContentType.binary
+      ..headers.set(
+        HttpHeaders.contentDisposition,
+        'attachment; filename="${name.replaceAll('"', '_')}"',
+      )
+      ..headers.contentLength = st.size;
+    await request.response.addStream(file.openRead());
+    await request.response.close();
+  }
+
+  bool _fsMutableAllowed(String path) {
+    final p = path;
+    if (p == '/' || p.isEmpty) return false;
+    const blocked = ['/proc', '/sys', '/dev', '/run', '/boot'];
+    for (final b in blocked) {
+      if (p == b || p.startsWith('$b/')) return false;
+    }
+    return true;
+  }
+
+  Future<Map<String, dynamic>> _diskUsage(String path) async {
+    try {
+      final r = await Process.run('df', ['-B1', path]);
+      if (r.exitCode != 0) throw StateError('${r.stderr}');
+      final parts = '${r.stdout}'
+          .trim()
+          .split('\n')
+          .last
+          .split(RegExp(r'\s+'));
+      // Filesystem Size Used Avail Use% Mounted
+      if (parts.length >= 5) {
+        final total = int.tryParse(parts[1]) ?? 0;
+        final used = int.tryParse(parts[2]) ?? 0;
+        final free = int.tryParse(parts[3]) ?? 0;
+        final pct = int.tryParse(parts[4].replaceAll('%', '')) ?? 0;
+        return {
+          'ok': true,
+          'total': total,
+          'used': used,
+          'free': free,
+          'percent': pct,
+          'mount': parts.length > 5 ? parts.sublist(5).join(' ') : path,
+        };
+      }
+    } catch (_) {}
+    return {
+      'ok': false,
+      'total': 0,
+      'used': 0,
+      'free': 0,
+      'percent': 0,
+    };
+  }
+
+  Future<void> _handleFilesDisk(HttpRequest request) async {
+    final target = _resolveFsPath(request.uri.queryParameters['path']);
+    final info = await _diskUsage(target);
+    _json(request, info);
+  }
+
+  Future<Map<String, dynamic>> _readJsonBody(HttpRequest request) async {
+    final body = await utf8.decoder.bind(request).join();
+    if (body.trim().isEmpty) return {};
+    final map = jsonDecode(body);
+    if (map is Map<String, dynamic>) return map;
+    if (map is Map) return Map<String, dynamic>.from(map);
+    return {};
+  }
+
+  Future<void> _handleFilesMkdir(HttpRequest request) async {
+    final map = await _readJsonBody(request);
+    final parent = _resolveFsPath(map['path']?.toString());
+    final name = (map['name']?.toString() ?? '').trim();
+    if (name.isEmpty || name.contains('/') || name.contains('\\') || name == '..') {
+      request.response.statusCode = HttpStatus.badRequest;
+      _json(request, {'ok': false, 'error': 'Nom invalide'});
+      return;
+    }
+    final dest = '$parent${Platform.pathSeparator}$name';
+    if (!_fsMutableAllowed(dest)) {
+      request.response.statusCode = HttpStatus.forbidden;
+      _json(request, {'ok': false, 'error': 'Dossier protégé'});
+      return;
+    }
+    await Directory(dest).create(recursive: false);
+    _json(request, {'ok': true, 'path': dest});
+  }
+
+  Future<void> _handleFilesUpload(HttpRequest request) async {
+    final dirPath = _resolveFsPath(request.uri.queryParameters['path']);
+    if (!_fsMutableAllowed(dirPath)) {
+      request.response.statusCode = HttpStatus.forbidden;
+      _json(request, {'ok': false, 'error': 'Dossier protégé'});
+      return;
+    }
+    if (!await Directory(dirPath).exists()) {
+      request.response.statusCode = HttpStatus.badRequest;
+      _json(request, {'ok': false, 'error': 'Dossier introuvable'});
+      return;
+    }
+    var name = request.headers.value('x-filename') ??
+        request.headers.value('X-Filename') ??
+        'upload.bin';
+    name = name.replaceAll(RegExp(r'[\\/]+'), '').trim();
+    if (name.isEmpty || name == '..') name = 'upload.bin';
+    final dest = File('$dirPath${Platform.pathSeparator}$name');
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in request) {
+      builder.add(chunk);
+      if (builder.length > 80 * 1024 * 1024) {
+        request.response.statusCode = HttpStatus.badRequest;
+        _json(request, {'ok': false, 'error': 'Max 80 Mo'});
+        return;
+      }
+    }
+    await dest.writeAsBytes(builder.takeBytes(), flush: true);
+    _json(request, {'ok': true, 'path': dest.path, 'name': name});
+  }
+
+  Future<void> _handleFilesRename(HttpRequest request) async {
+    final map = await _readJsonBody(request);
+    final from = _resolveFsPath(map['from']?.toString());
+    final to = _resolveFsPath(map['to']?.toString());
+    if (!_fsMutableAllowed(from) || !_fsMutableAllowed(to)) {
+      request.response.statusCode = HttpStatus.forbidden;
+      _json(request, {'ok': false, 'error': 'Chemin protégé'});
+      return;
+    }
+    final type = FileSystemEntity.typeSync(from, followLinks: false);
+    if (type == FileSystemEntityType.notFound) {
+      request.response.statusCode = HttpStatus.notFound;
+      _json(request, {'ok': false, 'error': 'Source introuvable'});
+      return;
+    }
+    if (FileSystemEntity.typeSync(to, followLinks: false) !=
+        FileSystemEntityType.notFound) {
+      request.response.statusCode = HttpStatus.conflict;
+      _json(request, {'ok': false, 'error': 'La destination existe déjà'});
+      return;
+    }
+    if (type == FileSystemEntityType.directory) {
+      await Directory(from).rename(to);
+    } else {
+      await File(from).rename(to);
+    }
+    _json(request, {'ok': true, 'path': to});
+  }
+
+  Future<void> _handleFilesCopy(HttpRequest request) async {
+    final map = await _readJsonBody(request);
+    final from = _resolveFsPath(map['from']?.toString());
+    final to = _resolveFsPath(map['to']?.toString());
+    if (!_fsMutableAllowed(to)) {
+      request.response.statusCode = HttpStatus.forbidden;
+      _json(request, {'ok': false, 'error': 'Destination protégée'});
+      return;
+    }
+    final type = FileSystemEntity.typeSync(from, followLinks: false);
+    if (type == FileSystemEntityType.notFound) {
+      request.response.statusCode = HttpStatus.notFound;
+      _json(request, {'ok': false, 'error': 'Source introuvable'});
+      return;
+    }
+    if (type == FileSystemEntityType.directory) {
+      await _copyDirectory(Directory(from), Directory(to));
+    } else {
+      await File(from).copy(to);
+    }
+    _json(request, {'ok': true, 'path': to});
+  }
+
+  Future<void> _copyDirectory(Directory src, Directory dest) async {
+    if (!await dest.exists()) await dest.create(recursive: true);
+    await for (final entity in src.list(followLinks: false)) {
+      final name = _fsBasename(entity.path);
+      if (name.isEmpty) continue;
+      final next = '${dest.path}${Platform.pathSeparator}$name';
+      if (entity is Directory) {
+        await _copyDirectory(entity, Directory(next));
+      } else if (entity is File) {
+        await entity.copy(next);
+      }
+    }
+  }
+
+  Future<void> _handleFilesDelete(HttpRequest request) async {
+    final target = _resolveFsPath(request.uri.queryParameters['path']);
+    if (!_fsMutableAllowed(target)) {
+      request.response.statusCode = HttpStatus.forbidden;
+      _json(request, {'ok': false, 'error': 'Chemin protégé'});
+      return;
+    }
+    final type = FileSystemEntity.typeSync(target, followLinks: false);
+    if (type == FileSystemEntityType.notFound) {
+      request.response.statusCode = HttpStatus.notFound;
+      _json(request, {'ok': false, 'error': 'Introuvable'});
+      return;
+    }
+    if (type == FileSystemEntityType.directory) {
+      await Directory(target).delete(recursive: true);
+    } else {
+      await File(target).delete();
+    }
+    _json(request, {'ok': true});
+  }
+
+  bool _isSecurityPath(String path) {
+    return path == '/setup' ||
+        path == '/api/security/status' ||
+        path == '/api/security/password' ||
+        path == '/api/security/totp/setup' ||
+        path == '/api/security/totp/confirm' ||
+        path == '/api/security/totp/reset';
+  }
+
+  Future<bool> _handleSecurityApi(HttpRequest request, String path) async {
+    if (request.method == 'GET' && path == '/api/security/status') {
+      final s = security.state;
+      _json(request, {
+        'ok': true,
+        'adminUser': s.adminUser,
+        'hasPassword': s.hasPassword,
+        'hasTotp': s.hasTotp,
+        'setupComplete': s.setupComplete,
+        'weakDefault': !_isStrongPasswordHint(),
+      });
+      return true;
+    }
+
+    if (request.method == 'POST' && path == '/api/security/password') {
+      final body = await utf8.decoder.bind(request).join();
+      final map = jsonDecode(body.isEmpty ? '{}' : body) as Map<String, dynamic>;
+      final current = (map['currentPassword'] as String? ?? '');
+      final nextPass = (map['newPassword'] as String? ?? '');
+      final nextUser = (map['username'] as String? ?? security.state.adminUser)
+          .trim();
+      if (security.state.hasPassword &&
+          security.state.setupComplete &&
+          !security.verifyPassword(security.state.adminUser, current)) {
+        request.response.statusCode = HttpStatus.forbidden;
+        _json(request, {'ok': false, 'error': 'Mot de passe actuel incorrect'});
+        return true;
+      }
+      if (nextPass.length < 12) {
+        request.response.statusCode = HttpStatus.badRequest;
+        _json(request, {
+          'ok': false,
+          'error': 'Mot de passe trop court (min. 12 caractères)',
+        });
+        return true;
+      }
+      if (nextUser.isEmpty) {
+        request.response.statusCode = HttpStatus.badRequest;
+        _json(request, {'ok': false, 'error': 'Utilisateur requis'});
+        return true;
+      }
+      await security.replace(
+        security.state.copyWith(
+          adminUser: nextUser,
+          passwordHash: PasswordHasher.hash(nextPass),
+          setupComplete: security.state.hasTotp,
+        ),
+      );
+      _json(request, {'ok': true, 'setupComplete': security.state.setupComplete});
+      return true;
+    }
+
+    if (request.method == 'POST' && path == '/api/security/totp/setup') {
+      final secret = Totp.generateSecret();
+      _totpSetupDraft = secret;
+      final uri = Totp.otpauthUri(
+        secret: secret,
+        account: security.state.adminUser,
+      );
+      _json(request, {
+        'ok': true,
+        'secret': secret,
+        'otpauth': uri,
+        'qrDataUri': qrDataUri(uri, size: 220),
+      });
+      return true;
+    }
+
+    if (request.method == 'POST' && path == '/api/security/totp/confirm') {
+      final body = await utf8.decoder.bind(request).join();
+      final map = jsonDecode(body.isEmpty ? '{}' : body) as Map<String, dynamic>;
+      final code = (map['code'] as String? ?? '');
+      final draft = _totpSetupDraft;
+      if (draft == null || draft.isEmpty) {
+        request.response.statusCode = HttpStatus.badRequest;
+        _json(request, {
+          'ok': false,
+          'error': 'Lance d’abord /api/security/totp/setup',
+        });
+        return true;
+      }
+      if (!Totp.verify(draft, code)) {
+        request.response.statusCode = HttpStatus.badRequest;
+        _json(request, {'ok': false, 'error': 'Code TOTP incorrect'});
+        return true;
+      }
+      await security.replace(
+        security.state.copyWith(
+          totpSecret: draft,
+          setupComplete: security.state.hasPassword,
+        ),
+      );
+      _totpSetupDraft = null;
+      if (security.state.setupComplete) {
+        final token = _mintSession();
+        _setSessionCookie(request, token);
+      }
+      _json(request, {'ok': true, 'setupComplete': security.state.setupComplete});
+      return true;
+    }
+
+    if (request.method == 'POST' && path == '/api/security/totp/reset') {
+      final body = await utf8.decoder.bind(request).join();
+      final map = jsonDecode(body.isEmpty ? '{}' : body) as Map<String, dynamic>;
+      final pass = map['password'] as String? ?? '';
+      final code = map['code'] as String? ?? '';
+      if (!security.verifyPassword(security.state.adminUser, pass)) {
+        request.response.statusCode = HttpStatus.forbidden;
+        _json(request, {'ok': false, 'error': 'Mot de passe incorrect'});
+        return true;
+      }
+      if (security.state.hasTotp && !Totp.verify(security.state.totpSecret, code)) {
+        request.response.statusCode = HttpStatus.forbidden;
+        _json(request, {'ok': false, 'error': 'Code TOTP incorrect'});
+        return true;
+      }
+      await security.replace(
+        security.state.copyWith(clearTotp: true, setupComplete: false),
+      );
+      _totpSetupDraft = null;
+      _json(request, {'ok': true});
+      return true;
+    }
+
+    return false;
+  }
+
+  bool _isStrongPasswordHint() {
+    // Heuristique : si le hash correspond encore à changeme → faible.
+    return !PasswordHasher.verify('changeme', security.state.passwordHash);
+  }
+
+  void _json(HttpRequest request, Object data) {
+    _cors(request);
+    request.response
+      ..statusCode = HttpStatus.ok
+      ..headers.contentType = ContentType.json
+      ..headers.set('Cache-Control', 'no-store')
+      ..write(jsonEncode(data))
+      ..close();
+  }
+
+  void _html(HttpRequest request, String html) {
+    _cors(request);
+    request.response
+      ..statusCode = HttpStatus.ok
+      ..headers.contentType = ContentType.html
+      ..headers.set('Cache-Control', 'no-store')
+      ..write(html)
+      ..close();
+  }
+}
+
+class _MfaPending {
+  _MfaPending({required this.user, required this.expires});
+  final String user;
+  final DateTime expires;
+}
+
+String _authShellCss() => '''
+  :root { --sand:#68bc71; --text:#e8eaed; --muted:#8b93a3; --danger:#e07070; --bg:#0f1115; --panel:#171a21; --line:#2a303c; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; min-height: 100%;
+    font-family: "IBM Plex Sans", "Segoe UI", sans-serif; color: var(--text);
+    background: var(--bg);
+    display: grid; place-items: center; padding: 24px;
+  }
+  .card {
+    width: min(420px, 100%);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px; padding: 28px 24px 24px;
+  }
+  .mark {
+    width: 36px; height: 36px; margin-bottom: 14px;
+    border: 2px solid var(--sand); border-radius: 8px; position: relative;
+    background: rgba(104,188,113,0.12);
+  }
+  .mark:after {
+    content:""; position:absolute; left:22%; right:22%; top:58%;
+    height:2px; background: var(--sand);
+  }
+  .brand {
+    font-size: 14px; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--text); margin: 0 0 6px; font-weight: 600;
+  }
+  .sub { margin: 0 0 22px; color: var(--muted); font-size: 13px; line-height: 1.4; }
+  label {
+    display: block; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase;
+    color: var(--muted); margin: 0 0 6px;
+  }
+  input {
+    width: 100%; border-radius: 8px; border: 1px solid var(--line);
+    background: #12151b; color: var(--text); padding: 12px 12px;
+    font-size: 15px; margin-bottom: 12px; outline: none;
+    transition: border-color .15s, box-shadow .15s; color-scheme: dark;
+    font-family: inherit;
+  }
+  input:focus {
+    border-color: var(--sand);
+    box-shadow: 0 0 0 2px rgba(104,188,113,0.2);
+  }
+  button {
+    width: 100%; margin-top: 8px; border: 0; border-radius: 8px;
+    padding: 12px 16px; font-size: 14px; font-weight: 600;
+    background: var(--sand); color: #0c120e; cursor: pointer;
+  }
+  button:hover { filter: brightness(1.06); }
+  button.secondary {
+    background: transparent; color: var(--sand);
+    border: 1px solid rgba(104,188,113,0.4); margin-top: 8px;
+  }
+  .err {
+    color: var(--danger); font-size: 13px; margin: 0 0 12px; padding: 10px 12px;
+    border-radius: 8px; background: rgba(224,112,112,0.1);
+    border: 1px solid rgba(224,112,112,0.3);
+  }
+  .hint { color: var(--muted); font-size: 12.5px; line-height: 1.4; margin: 0 0 14px; }
+  code { color: var(--sand); word-break: break-all; font-size: 12px; font-family: "IBM Plex Mono", monospace; }
+  #qrImg { display:block; margin: 12px auto 16px; width: 220px; height: 220px; background:#fff; padding:8px; border-radius:8px; }
+''';
+
+String _loginHtml({bool error = false}) {
+  final errBlock = error
+      ? '<p class="err">Identifiants incorrects. Réessaie.</p>'
+      : '';
+  return '''<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Salon — Connexion</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet"/>
+<style>${_authShellCss()}</style>
+</head>
+<body>
+  <form class="card" method="post" action="/login" autocomplete="username">
+    <div class="mark" aria-hidden="true"></div>
+    <h1 class="brand">Salon</h1>
+    <p class="sub">Connexion sécurisée — mot de passe puis code MFA</p>
+    $errBlock
+    <label for="username">Utilisateur</label>
+    <input id="username" name="username" type="text" value="admin" autocomplete="username" required autofocus/>
+    <label for="password">Mot de passe</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required/>
+    <button type="submit">Continuer</button>
+  </form>
+</body>
+</html>
+''';
+}
+
+String _mfaHtml({required String mfaToken, bool error = false}) {
+  final errBlock =
+      error ? '<p class="err">Code incorrect ou expiré. Réessaie.</p>' : '';
+  final safe = const HtmlEscape().convert(mfaToken);
+  return '''<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Salon — MFA</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet"/>
+<style>${_authShellCss()}</style>
+</head>
+<body>
+  <form class="card" method="post" action="/login/mfa" autocomplete="one-time-code">
+    <div class="mark" aria-hidden="true"></div>
+    <h1 class="brand">Salon</h1>
+    <p class="sub">Entre le code à 6 chiffres de ton application d’authentification</p>
+    $errBlock
+    <input type="hidden" name="t" value="$safe"/>
+    <label for="code">Code MFA</label>
+    <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus/>
+    <button type="submit">Valider</button>
+  </form>
+</body>
+</html>
+''';
+}
+
+String _setupHtml() {
+  return '''<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Salon — Sécurité</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet"/>
+<style>${_authShellCss()}
+  .step { display:none; }
+  .step.on { display:block; }
+  .ok { color:#8fd4a0; font-size:14px; margin:0 0 12px; }
+  #qrImg { display:block; margin: 12px auto 18px; width: 220px; height: 220px; background:#fff; padding:10px; border-radius:12px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="mark" aria-hidden="true"></div>
+    <h1 class="brand">Salon</h1>
+    <p class="sub">Premier verrouillage : mot de passe fort + MFA (Authenticator)</p>
+    <p id="msg" class="err" style="display:none"></p>
+
+    <div id="stepPass" class="step on">
+      <p class="hint">Choisis un utilisateur et un mot de passe d’au moins 12 caractères. Ensuite on ajoute le MFA.</p>
+      <label for="username">Utilisateur</label>
+      <input id="username" type="text" value="admin" autocomplete="username"/>
+      <label for="password">Nouveau mot de passe</label>
+      <input id="password" type="password" autocomplete="new-password"/>
+      <label for="password2">Confirmation</label>
+      <input id="password2" type="password" autocomplete="new-password"/>
+      <button type="button" id="btnPass">Enregistrer le mot de passe</button>
+    </div>
+
+    <div id="stepTotp" class="step">
+      <p class="hint">Scanne le QR avec Google Authenticator / Authy, puis entre le code à 6 chiffres.</p>
+      <img id="qrImg" alt="QR MFA"/>
+      <p class="hint">Secret : <code id="secret"></code></p>
+      <label for="code">Code MFA</label>
+      <input id="code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"/>
+      <button type="button" id="btnTotp">Activer le MFA</button>
+    </div>
+
+    <div id="stepDone" class="step">
+      <p class="ok">Sécurité active. Tu peux ouvrir le portail.</p>
+      <button type="button" onclick="location.href='/'">Ouvrir le portail</button>
+    </div>
+  </div>
+<script>
+async function j(url, body) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    credentials: 'same-origin',
+    body: JSON.stringify(body || {})
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok || data.ok === false) throw new Error(data.error || ('HTTP '+r.status));
+  return data;
+}
+function show(id) {
+  document.querySelectorAll('.step').forEach(e => e.classList.remove('on'));
+  document.getElementById(id).classList.add('on');
+}
+function err(m) {
+  const el = document.getElementById('msg');
+  el.style.display = m ? 'block' : 'none';
+  el.textContent = m || '';
+}
+function showTotp(setup) {
+  document.getElementById('secret').textContent = setup.secret;
+  document.getElementById('qrImg').src = setup.qrDataUri || '';
+  show('stepTotp');
+}
+document.getElementById('btnPass').onclick = async () => {
+  err('');
+  const p = document.getElementById('password').value;
+  const p2 = document.getElementById('password2').value;
+  if (p !== p2) return err('Les mots de passe ne correspondent pas');
+  try {
+    await j('/api/security/password', {
+      username: document.getElementById('username').value.trim(),
+      newPassword: p
+    });
+    showTotp(await j('/api/security/totp/setup', {}));
+  } catch (e) { err(e.message); }
+};
+document.getElementById('btnTotp').onclick = async () => {
+  err('');
+  try {
+    const data = await j('/api/security/totp/confirm', {
+      code: document.getElementById('code').value.trim()
+    });
+    if (data.setupComplete) show('stepDone');
+    else err('Mot de passe ou MFA manquant');
+  } catch (e) { err(e.message); }
+};
+(async () => {
+  try {
+    const r = await fetch('/api/security/status', {credentials:'same-origin'});
+    const s = await r.json();
+    if (s.setupComplete) location.href = '/';
+    else if (s.hasPassword && !s.hasTotp) {
+      showTotp(await j('/api/security/totp/setup', {}));
+    }
+  } catch (_) {}
+})();
+</script>
+</body>
+</html>
+''';
+}

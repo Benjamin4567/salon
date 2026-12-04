@@ -1,0 +1,52 @@
+name: salon
+description: Tableau mural Flutter natif pour Raspberry Pi 5 et écran Waveshare 10.1 DSI.
+publish_to: "none"
+version: 0.3.28+1
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  crypto: ^3.0.6
+  http: ^1.2.2
+  intl: ^0.20.2
+  pdf: ^3.11.1
+  pointycastle: ^4.0.0
+  qr: ^3.0.3
+  mailer: ^7.3.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/config/default.json
+    - assets/wallpapers/sunset.jpg
+    - assets/logos/
+    - assets/version.txt
+    - assets/admin/portal.html
+
+  fonts:
+    - family: Outfit
+      fonts:
+        - asset: assets/fonts/Outfit-ExtraLight.ttf
+          weight: 200
+        - asset: assets/fonts/Outfit-Light.ttf
+          weight: 300
+        - asset: assets/fonts/Outfit-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Outfit-Medium.ttf
+          weight: 500
+    - family: DMSans
+      fonts:
+        - asset: assets/fonts/DMSans-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/DMSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/DMSans-SemiBold.ttf
+          weight: 600

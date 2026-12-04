@@ -1,0 +1,30 @@
+[Unit]
+Description=Salon Flutter dashboard
+# Démarre pendant le splash (pas après) pour une transition fluide
+After=local-fs.target plymouth-start.service
+Wants=network-online.target
+Conflicts=salon-ls.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/salon
+Environment=HOME=/var/lib/salon
+Environment=SALON_CONFIG=/var/lib/salon/config.enc
+Environment=SALON_ADMIN_PORT=8080
+# Clé AES hors data : /etc/salon/master.key (créée auto au 1er boot)
+# Auth portail : hash + TOTP dans /var/lib/salon/security.enc (plus de changeme en clair)
+EnvironmentFile=-/etc/salon/admin.env
+# Rien sur l’écran console
+StandardInput=null
+StandardOutput=null
+StandardError=journal
+ExecStart=/usr/local/bin/flutter-pi --orientation=landscape_left --videomode=800x1280 --dimensions=217,136 /opt/salon
+# Laisse l’app prendre le DRM, puis retire Plymouth sans flash de texte
+ExecStartPost=/bin/sleep 4
+ExecStartPost=-/usr/bin/plymouth quit --retain-splash
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

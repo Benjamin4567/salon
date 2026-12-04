@@ -1,0 +1,12 @@
+[Unit]
+Description=Salon Wi-Fi setup hotspot if offline
+After=NetworkManager.service salon.service
+Wants=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/salon-hotspot.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

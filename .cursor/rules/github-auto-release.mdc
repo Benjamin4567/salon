@@ -1,0 +1,33 @@
+---
+description: Après chaque modification / mise à jour demandée, commit, push et publier une GitHub Release
+alwaysApply: true
+---
+
+# GitHub — publication automatique
+
+Quand Benjamin demande une **modification**, une **mise à jour**, un **fix**, un **ajout de feature**, ou un **déploiement** qui change le code/docs du repo :
+
+1. **Commit** les changements (message clair, auteur Benjamin4567 / e-mail noreply du compte).
+2. **Push** sur `origin/main` (safe.directory NAS si besoin).
+3. **Créer une Release GitHub** tout de suite après le push réussi :
+
+```powershell
+$env:Path = "C:\Program Files\GitHub CLI;" + $env:Path
+# Tag semver ou date : v0.2.1 / vYYYY.MM.DD-N
+gh release create <tag> --title "<titre court>" --notes "<résumé des changements en français, 3-8 puces>" --latest
+```
+
+## Règles
+
+- Repo : `Benjamin4567/salon` (privé OK).
+- Une release **par** demande utilisateur aboutie (pas une release vide).
+- Titre = ce qui a changé (ex. « Veille Frameo swipe/zoom », « Docs GitHub »).
+- Notes en français, listant les points concrets.
+- Si le tag existe déjà, incrémenter (patch +0.0.1 ou suffixe `-2`).
+- Ne **pas** joindre d’APK/secrets dans la release sauf demande explicite.
+- Si push/release échoue (NAS, auth), le signaler et donner la commande à relancer.
+
+## Ne pas faire de release pour
+
+- Simple question / explication sans changement de fichiers
+- Demande explicitement « ne push pas » / « pas de release »

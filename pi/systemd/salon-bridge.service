@@ -1,0 +1,12 @@
+[Unit]
+Description=Salon bridge (bascule Lausanne-Sport / mural)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/salon/salon-bridge.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

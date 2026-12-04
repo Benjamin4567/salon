@@ -1,0 +1,17 @@
+---
+description: Quand on modifie/déploie le Pi, pousser aussi l’APK téléphone OTA
+globs:
+  - lib/**/*
+  - scripts/push-pi.ps1
+  - android-remote/**/*
+alwaysApply: false
+---
+
+# OTA app téléphone
+
+Quand l’utilisateur demande des modifs déployées sur le Pi (`push-pi`), **mettre aussi à jour l’app Android** si pertinent (API remote, UX liée au téléphone, ou après un lot de changements mur) :
+
+1. Incrémenter `versionCode` / `versionName` dans `android-remote/app/build.gradle.kts` (et les `buildConfigField` associés).
+2. Lancer `powershell -ExecutionPolicy Bypass -File .\scripts\push-remote-apk.ps1 <IP>`.
+
+L’app se met à jour **toute seule à l’ouverture** (télécharge + propose l’installateur). Pas besoin de réinstaller depuis Android Studio sauf première install ou changement de signature.
