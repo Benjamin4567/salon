@@ -1,4 +1,4 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 # Build + push l'app Flutter sur le Pi, puis restart.
 # Usage :
 #   powershell -ExecutionPolicy Bypass -File .\scripts\push-pi.ps1
@@ -97,12 +97,12 @@ $applyBody = @(
     'test -f "$SRC/kernel_blob.bin"'
     'run() { printf "%s\n" "${SALON_SUDO_PASS:?set SALON_SUDO_PASS}" | sudo -S "$@" 2>/dev/null; }'
     'run rsync -a --delete --exclude apply.sh "$SRC"/ /opt/salon/'
-    'run mkdir -p /var/lib/salon /var/lib/salon/photos /var/lib/salon/reports /var/lib/salon/chevet /var/lib/salon/remote /etc/salon'
+    'run mkdir -p /var/lib/salon /var/lib/salon/photos /var/lib/salon/reports /etc/salon'
     'run chmod 700 /etc/salon'
     'if [ -f "$SRC/systemd/salon.service" ]; then run cp "$SRC/systemd/salon.service" /etc/systemd/system/salon.service; run systemctl daemon-reload; fi'
     'if [ -f "$SRC/VERSION" ]; then run cp "$SRC/VERSION" /var/lib/salon/VERSION; run cp "$SRC/VERSION" /opt/salon/VERSION; fi'
-    'run chmod +x /opt/salon/wake_spotify_cast.py /opt/salon/heating_report.py /opt/salon/install-heating-report.sh /opt/salon/install-spotify-cast.sh /opt/salon/boot-update.sh /opt/salon/install-n8n.sh /opt/salon/install-ls-browser.sh /opt/salon/ls-kiosk-start.sh /opt/salon/salon-bridge.py /opt/salon/install-adguard.sh /opt/salon/install-zigbee.sh /opt/salon/zigbee-wait-dongle.sh /opt/salon/zigbee-start.sh /opt/salon/zigbee-start-docker.sh /opt/salon/zigbee-update-port.py /opt/salon/zigbee_ctl.py 2>/dev/null || true'
-    'run sed -i "s/\r$//" /opt/salon/wake_spotify_cast.py /opt/salon/heating_report.py /opt/salon/install-heating-report.sh /opt/salon/install-spotify-cast.sh /opt/salon/boot-update.sh /opt/salon/install-n8n.sh /opt/salon/install-ls-browser.sh /opt/salon/ls-kiosk-start.sh /opt/salon/salon-bridge.py /opt/salon/ls-kiosk.html /opt/salon/install-zigbee.sh /opt/salon/zigbee-wait-dongle.sh /opt/salon/zigbee-start.sh /opt/salon/zigbee-start-docker.sh /opt/salon/zigbee-update-port.py /opt/salon/zigbee_ctl.py /opt/salon/zigbee-configuration.yaml /opt/salon/zigbee-docker-compose.yml /opt/salon/zigbee-mosquitto.conf 2>/dev/null || true'
+    'run chmod +x /opt/salon/wake_spotify_cast.py /opt/salon/heating_report.py /opt/salon/install-heating-report.sh /opt/salon/install-spotify-cast.sh /opt/salon/boot-update.sh /opt/salon/install-ls-browser.sh /opt/salon/ls-kiosk-start.sh /opt/salon/salon-bridge.py /opt/salon/install-zigbee.sh /opt/salon/zigbee-wait-dongle.sh /opt/salon/zigbee-start.sh /opt/salon/zigbee-start-docker.sh /opt/salon/zigbee-update-port.py /opt/salon/zigbee_ctl.py 2>/dev/null || true'
+    'run sed -i "s/\r$//" /opt/salon/wake_spotify_cast.py /opt/salon/heating_report.py /opt/salon/install-heating-report.sh /opt/salon/install-spotify-cast.sh /opt/salon/boot-update.sh /opt/salon/install-ls-browser.sh /opt/salon/ls-kiosk-start.sh /opt/salon/salon-bridge.py /opt/salon/ls-kiosk.html /opt/salon/install-zigbee.sh /opt/salon/zigbee-wait-dongle.sh /opt/salon/zigbee-start.sh /opt/salon/zigbee-start-docker.sh /opt/salon/zigbee-update-port.py /opt/salon/zigbee_ctl.py /opt/salon/zigbee-configuration.yaml /opt/salon/zigbee-docker-compose.yml /opt/salon/zigbee-mosquitto.conf 2>/dev/null || true'
     'bash /opt/salon/install-heating-report.sh >/tmp/salon-heating-install.log 2>&1 || true'
     'SALON_SUDO_PASS="$SALON_SUDO_PASS" bash /opt/salon/install-ls-browser.sh >/tmp/salon-ls-install.log 2>&1 || true'
     'run bash /opt/salon/install-zigbee.sh >/tmp/salon-zigbee-install.log 2>&1 || true'

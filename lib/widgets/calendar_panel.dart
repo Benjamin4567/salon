@@ -13,12 +13,16 @@ class CalendarPanel extends StatelessWidget {
     required this.now,
     this.usingDemo = false,
     this.staleLabel,
+    this.errors = const [],
   });
 
   final List<CalendarEvent> events;
   final DateTime now;
   final bool usingDemo;
   final String? staleLabel;
+
+  /// Erreurs iCal lisibles (pas de TimeoutException brut).
+  final List<String> errors;
 
   @override
   Widget build(BuildContext context) {
@@ -116,6 +120,50 @@ class CalendarPanel extends StatelessWidget {
               ),
             ),
           ],
+          if (errors.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            ...errors.take(3).map(
+              (msg) => Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: SalonTheme.surfaceDanger,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: SalonTheme.danger.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.event_busy_rounded,
+                        color: SalonTheme.danger,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          msg,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: SalonTheme.danger,
+                            fontSize: 12,
+                            height: 1.3,
+                            fontFamily: SalonTheme.uiFont,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           const SectionLabel('Agenda'),
           const SizedBox(height: 10),
@@ -130,14 +178,16 @@ class CalendarPanel extends StatelessWidget {
                             !(identical(e, next) ||
                                 (e.title == next.title &&
                                     e.start == next.start &&
-                                    e.label == next.label)))
+                                    e.calendarName == next.calendarName)))
                         .toList();
                 if (events.isEmpty) {
-                  return const Center(
+                  return Center(
                     child: Text(
-                      'Ajoute tes agendas (famille / perso) sur :8080',
+                      errors.isNotEmpty
+                          ? 'Aucun événement (agendas en erreur)'
+                          : 'Ajoute tes agendas sur :8080',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: SalonTheme.muted),
+                      style: const TextStyle(color: SalonTheme.muted),
                     ),
                   );
                 }
@@ -186,7 +236,7 @@ class _EventRow extends StatelessWidget {
     final day = sameDay
         ? 'aujourd’hui'
         : DateFormat('EEE d MMM', 'fr_FR').format(event.start);
-    final tag = _labelStyle(event.label);
+    final calendar = AgendaHelpers.calendarName(event);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -224,20 +274,15 @@ class _EventRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: tag.bg,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  tag.text,
-                  style: TextStyle(
-                    color: tag.fg,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.3,
-                  ),
+              Text(
+                calendar,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: SalonTheme.sandDim,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: 0.3,
                 ),
               ),
               const SizedBox(height: 4),
@@ -252,29 +297,5 @@ class _EventRow extends StatelessWidget {
         ),
       ],
     );
-  }
-
-  static ({String text, Color bg, Color fg}) _labelStyle(String label) {
-    switch (label.toLowerCase()) {
-      case 'famille':
-        return (
-          text: 'famille',
-          bg: const Color(0xFF2E4A28),
-          fg: SalonTheme.tagFamille,
-        );
-      case 'travail':
-        return (
-          text: 'travail',
-          bg: const Color(0xFF2A3140),
-          fg: const Color(0xFF9BB0D0),
-        );
-      case 'perso':
-      default:
-        return (
-          text: label.isEmpty ? 'perso' : label,
-          bg: const Color(0xFF3A3228),
-          fg: SalonTheme.sand,
-        );
-    }
   }
 }

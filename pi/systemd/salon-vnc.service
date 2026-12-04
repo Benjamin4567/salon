@@ -1,0 +1,13 @@
+[Unit]
+Description=Salon screen share landscape (VNC)
+After=salon-vnc-raw.service
+Requires=salon-vnc-raw.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/x11vnc -reflect 127.0.0.1:5901 -rotate -90 -rfbport 5900 -rfbauth /etc/salon/vnc.pass -shared -forever -listen 0.0.0.0
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

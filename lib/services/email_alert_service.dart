@@ -2,9 +2,8 @@ import 'package:mailer/mailer.dart';
 import 'package:mailer/smtp_server.dart';
 
 import '../models.dart';
-import 'adguard_health_service.dart';
 
-/// Envoie des alertes AdGuard par e-mail (SMTP).
+/// Envoie des alertes par e-mail (SMTP).
 class EmailAlertService {
   EmailAlertService(this.config);
 
@@ -21,53 +20,27 @@ class EmailAlertService {
     return to.isNotEmpty && host.isNotEmpty;
   }
 
-  /// Envoie si l’état d’alerte change (anti-spam ~5 min pour la même clé).
-  Future<void> maybeNotifyAdGuard({
-    required AdGuardAlertKind kind,
-    required AdGuardHealth health,
+  /// Envoie une alerte générique par e-mail (anti-spam ~5 min pour la même clé).
+  Future<void> notify({
+    required String key,
+    required String subject,
+    required String text,
   }) async {
     if (!configured) return;
-    if (kind == AdGuardAlertKind.none) {
-      _lastSentKey = null;
-      return;
-    }
-    if (kind == AdGuardAlertKind.down && !config.emailOnAdguardDown) return;
-    if (kind == AdGuardAlertKind.protectionOff &&
-        !config.emailOnProtectionOff) {
-      return;
-    }
-
-    final key = '$kind|${health.detail}';
     final now = DateTime.now();
     if (_lastSentKey == key &&
         _lastSentAt != null &&
         now.difference(_lastSentAt!) < const Duration(minutes: 5)) {
       return;
     }
-
-    final subject = kind == AdGuardAlertKind.down
-        ? '[Salon] AdGuard hors ligne'
-        : '[Salon] Protection AdGuard désactivée';
-    final body = StringBuffer()
-      ..writeln(
-        kind == AdGuardAlertKind.down
-            ? 'Un DNS AdGuard (primaire et/ou secondaire) ne répond plus.'
-            : 'La protection AdGuard est désactivée sur au moins un serveur.',
-      )
-      ..writeln()
-      ..writeln(health.detail)
-      ..writeln()
-      ..writeln('Heure: ${now.toIso8601String()}');
-
     try {
-      await _send(subject: subject, text: body.toString());
+      await _send(subject: subject, text: text);
       _lastSentKey = key;
       _lastSentAt = now;
     } catch (_) {
       // Ne bloque pas le mural si SMTP échoue.
     }
   }
-
   Future<void> _send({required String subject, required String text}) async {
     final host = config.smtpHost.trim();
     final port = config.smtpPort.clamp(1, 65535);

@@ -13,8 +13,54 @@ class LsMatchService {
   static const clubId = '1'; // équipe masculine
   static const pageSize = 20;
 
+  /// Dernier résultat + live + prochains (comme Fribourg).
   Future<List<LsMatch>> fetch() async {
-    return _fetchPage(upcomingOnly: true);
+    final season = await _fetchPage(upcomingOnly: false, size: 40);
+    return _pickRecentAndUpcoming(season);
+  }
+
+  /// Dernier match terminé (48 h) + live + à venir.
+  List<LsMatch> _pickRecentAndUpcoming(
+    List<LsMatch> all, {
+    DateTime? now,
+    int maxUpcoming = 8,
+  }) {
+    final n = now ?? DateTime.now();
+    final recentCutoff = n.subtract(const Duration(hours: 48));
+    final live = all.where((m) => m.isLive).toList();
+    final upcoming = all
+        .where(
+          (m) =>
+              !m.isFinished &&
+              !m.isLive &&
+              !m.date.isBefore(n.subtract(const Duration(hours: 3))),
+        )
+        .take(maxUpcoming)
+        .toList();
+    final recent = all
+        .where((m) => m.isFinished && m.date.isAfter(recentCutoff))
+        .toList();
+    // Si aucun résultat dans les 48 h, garde quand même le dernier terminé.
+    final lastFinished = recent.isNotEmpty
+        ? recent.last
+        : () {
+            final finished = all.where((m) => m.isFinished).toList();
+            return finished.isEmpty ? null : finished.last;
+          }();
+    final out = <LsMatch>[
+      if (lastFinished != null) lastFinished,
+      ...live,
+      ...upcoming,
+    ];
+    final seen = <String>{};
+    final unique = <LsMatch>[];
+    for (final m in out) {
+      final key =
+          m.id ?? '${m.date.toIso8601String()}|${m.homeTeam}|${m.awayTeam}';
+      if (seen.add(key)) unique.add(m);
+    }
+    unique.sort((a, b) => a.date.compareTo(b.date));
+    return unique;
   }
 
   /// Match du jour (à venir, en cours ou terminé) avec score si dispo.
@@ -110,12 +156,18 @@ class LsMatchService {
     final kickoff =
         '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
     final status = (m['status']?.toString() ?? 'NOT STARTED').trim();
-    final isLive = m['isLiveMatch'] == true ||
-        status.toUpperCase().contains('LIVE') ||
-        status.toUpperCase().contains('IN_PLAY') ||
-        status.toUpperCase().contains('1ST') ||
-        status.toUpperCase().contains('2ND') ||
-        status.toUpperCase().contains('HALF');
+    final isHomeLs = home.toLowerCase().contains('lausanne');
+    final homeScore =
+        _score(m['regularTimeHome']) ?? _score(m['halfTimeHome']);
+    final awayScore =
+        _score(m['regularTimeGuest']) ?? _score(m['halfTimeGuest']);
+    // L’API Aico renvoie souvent isLiveMatch=true même pour NOT STARTED /
+    // FINISHED — on ne s’y fie pas. Statut + heuristique score/heure.
+    final isLive = _deriveIsLive(
+      status,
+      date: date,
+      hasScore: homeScore != null && awayScore != null,
+    );
     return LsMatch(
       id: m['id']?.toString(),
       competition: competition,
@@ -125,14 +177,139 @@ class LsMatchService {
       homeTeam: home,
       awayTeam: away,
       status: status,
-      homeScore: _score(m['regularTimeHome']) ?? _score(m['halfTimeHome']),
-      awayScore: _score(m['regularTimeGuest']) ?? _score(m['halfTimeGuest']),
+      homeScore: homeScore,
+      awayScore: awayScore,
       isLive: isLive,
       homeShort: _clubShort(m['homeClub']),
       awayShort: _clubShort(m['guestClub']),
       homeLogoUrl: _clubLogo(m['homeClub']),
       awayLogoUrl: _clubLogo(m['guestClub']),
+      lastOwnScorer: _lastOwnScorer(m, isHomeLs: isHomeLs),
+      cardEvents: _parseCards(m),
+      substitutionEvents: _parseSubs(m),
+      firstHalfStartTime: _parseApiDate(m['firstHalfStartTime']?.toString() ?? ''),
+      firstHalfEndTime: _parseApiDate(m['firstHalfEndTime']?.toString() ?? ''),
+      secondHalfStartTime:
+          _parseApiDate(m['secondHalfStartTime']?.toString() ?? ''),
+      secondHalfEndTime: _parseApiDate(m['secondHalfEndTime']?.toString() ?? ''),
     );
+  }
+
+  static List<LsCardEvent> _parseCards(Map<String, dynamic> m) {
+    final detail = m['soccerMatchDetail'];
+    if (detail is! Map) return const [];
+    final raw = detail['cardEvents'];
+    if (raw is! List) return const [];
+    final out = <LsCardEvent>[];
+    for (final e in raw) {
+      if (e is! Map) continue;
+      final id = e['id']?.toString() ?? '';
+      final player = (e['playerName']?.toString() ?? '').trim();
+      if (id.isEmpty || player.isEmpty) continue;
+      out.add(
+        LsCardEvent(
+          id: id,
+          minute: (e['cardTimeMin']?.toString() ?? '').trim(),
+          type: (e['type']?.toString() ?? 'YC').trim(),
+          playerName: player,
+          teamName: (e['contestantName']?.toString() ?? '').trim(),
+          isHomeClub: e['isHomeClub'] == true,
+          reason: (e['cardReason']?.toString() ?? '').trim(),
+          isCancelled: e['isCancelled'] == true,
+        ),
+      );
+    }
+    return out;
+  }
+
+  static List<LsSubEvent> _parseSubs(Map<String, dynamic> m) {
+    final detail = m['soccerMatchDetail'];
+    if (detail is! Map) return const [];
+    final raw = detail['substitutionEvents'];
+    if (raw is! List) return const [];
+    final out = <LsSubEvent>[];
+    for (final e in raw) {
+      if (e is! Map) continue;
+      final id = e['id']?.toString() ?? '';
+      final on = (e['playerOnName']?.toString() ?? '').trim();
+      final off = (e['playerOffName']?.toString() ?? '').trim();
+      if (id.isEmpty || (on.isEmpty && off.isEmpty)) continue;
+      out.add(
+        LsSubEvent(
+          id: id,
+          minute: (e['substitutionTimeMin']?.toString() ?? '').trim(),
+          playerOn: on,
+          playerOff: off,
+          teamName: (e['contestantName']?.toString() ?? '').trim(),
+          isHomeClub: e['isHomeClub'] == true,
+          reason: (e['subReason']?.toString() ?? '').trim(),
+        ),
+      );
+    }
+    return out;
+  }
+
+  /// Dernier buteur LS depuis soccerMatchDetail.goalEvents.
+  static String? _lastOwnScorer(
+    Map<String, dynamic> m, {
+    required bool isHomeLs,
+  }) {
+    final detail = m['soccerMatchDetail'];
+    if (detail is! Map) return null;
+    final raw = detail['goalEvents'];
+    if (raw is! List || raw.isEmpty) return null;
+    String? last;
+    for (final e in raw) {
+      if (e is! Map) continue;
+      if (e['isCancelled'] == true) continue;
+      final type = (e['type']?.toString() ?? 'G').toUpperCase();
+      if (type == 'OG') continue; // CSC : pas « notre » buteur
+      final isHomeGoal = e['isHomeClub'] == true;
+      final ours = isHomeLs ? isHomeGoal : !isHomeGoal;
+      if (!ours) continue;
+      final name = (e['scorerName']?.toString() ?? '').trim();
+      if (name.isNotEmpty) last = name;
+    }
+    return last;
+  }
+
+  /// Statuts « en cours » (ignore le bool isLiveMatch cassé de l’API).
+  static bool _deriveIsLive(
+    String status, {
+    required DateTime date,
+    required bool hasScore,
+  }) {
+    final s = status.toUpperCase().trim();
+    if (s.contains('FINISHED') ||
+        s.contains('ENDED') ||
+        s.contains('CANCEL') ||
+        s.contains('POSTPON') ||
+        s.contains('ABANDON') ||
+        s.contains('AWARDED')) {
+      return false;
+    }
+    if (s.contains('LIVE') ||
+        s.contains('IN_PLAY') ||
+        s.contains('IN PLAY') ||
+        s.contains('1ST') ||
+        s.contains('2ND') ||
+        s.contains('HALF') ||
+        s.contains('PAUSE') ||
+        s.contains('HT') ||
+        s.contains('ET') ||
+        s.contains('PEN') ||
+        s == 'PLAYING' ||
+        s == 'STARTED') {
+      return true;
+    }
+    // Secours Coupe / API floue : score déjà là, match commencé < ~2h45.
+    if (hasScore) {
+      final elapsed = DateTime.now().difference(date);
+      if (!elapsed.isNegative && elapsed < const Duration(hours: 2, minutes: 45)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   static int? _score(dynamic v) {

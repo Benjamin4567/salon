@@ -32,28 +32,30 @@ class WifiService {
 
     String? ssid;
     String? device;
-    var hotspot = false;
     if (wifiLines.isNotEmpty) {
       final parts = wifiLines.first.split(':');
       final name = parts.isNotEmpty ? parts[0] : '';
       device = parts.length > 2 ? parts[2] : null;
-      hotspot = name == 'SalonHotspot' || name.toLowerCase().contains('hotspot');
-      if (!hotspot) {
-        ssid = name;
-        final g = await _run(
-          ['nmcli', '-t', '-f', '802-11-wireless.ssid', 'connection', 'show', name],
-          allowFail: true,
-        );
-        final line = g.stdout.trim();
-        if (line.contains(':')) {
-          ssid = line.split(':').last;
-        }
-      } else {
-        ssid = 'Salon-Benjamin (hotspot)';
-      }
+      final g = await _run(
+        [
+          'nmcli',
+          '-t',
+          '-f',
+          '802-11-wireless.ssid',
+          'connection',
+          'show',
+          name,
+        ],
+        allowFail: true,
+      );
+      final line = g.stdout.trim();
+      final parsedSsid =
+          line.contains(':') ? line.split(':').last.trim() : '';
+      ssid = parsedSsid.isNotEmpty ? parsedSsid : name;
     }
 
     String? ip;
+    final ethIp = await _ethernetIp();
     final dev = device ?? await _wifiDevice();
     if (dev != null && dev.isNotEmpty) {
       final ipOut = await _run(
@@ -71,18 +73,20 @@ class WifiService {
 
     return {
       'available': true,
-      'connected': wifiLines.isNotEmpty,
+      'connected': wifiLines.isNotEmpty || ethIp != null,
       'ssid': ssid,
-      'ip': ip,
+      'ip': ethIp ?? ip,
+      'wifiIp': ip,
+      'ethernetIp': ethIp,
       'device': device ?? await _wifiDevice(),
-      'mode': hotspot
-          ? 'hotspot'
-          : (wifiLines.isNotEmpty ? 'client' : 'idle'),
-      'message': hotspot
-          ? 'Hotspot actif — connecte ton téléphone à Salon-Benjamin'
-          : (wifiLines.isNotEmpty
-              ? 'Connecté à $ssid'
-              : 'Aucun Wi‑Fi connecté'),
+      'mode': wifiLines.isNotEmpty
+          ? 'client'
+          : (ethIp != null ? 'ethernet' : 'idle'),
+      'message': wifiLines.isNotEmpty
+          ? 'Connecté à $ssid'
+          : (ethIp != null
+              ? 'En ligne via Ethernet ($ethIp)'
+              : 'Aucun réseau'),
     };
   }
 
@@ -140,12 +144,7 @@ class WifiService {
 
     await _run(['rfkill', 'unblock', 'wifi'], allowFail: true);
     await _run(['nmcli', 'radio', 'wifi', 'on'], allowFail: true);
-
-    // Pays réglementaire
     await _run(['iw', 'reg', 'set', country], allowFail: true);
-
-    // Coupe le hotspot de config s'il tourne
-    await _run(['nmcli', 'connection', 'down', 'SalonHotspot'], allowFail: true);
 
     final existing = await _run(
       ['nmcli', '-t', '-f', 'NAME', 'connection', 'show'],
@@ -168,7 +167,6 @@ class WifiService {
     }
     final r = await _run(args, allowFail: true);
     if (r.exitCode != 0) {
-      // Fallback: profil persistant
       final add = await _run([
         'nmcli',
         'connection',
@@ -200,39 +198,42 @@ class WifiService {
       }
     }
 
-    // Persiste aussi dans notre config JSON (sans mot de passe en clair idéalement —
-    // on stocke seulement le SSID pour l'UI)
     return status();
   }
 
-  Future<Map<String, dynamic>> startHotspot({
-    String ssid = 'Salon-Benjamin',
-    String password = 'ChangeMeHotspot',
-  }) async {
-    await _run(['rfkill', 'unblock', 'wifi'], allowFail: true);
-    await _run(['nmcli', 'radio', 'wifi', 'on'], allowFail: true);
-    await _run(['nmcli', 'connection', 'delete', 'SalonHotspot'], allowFail: true);
-    final dev = await _wifiDevice() ?? 'wlan0';
-    final r = await _run([
-      'nmcli',
-      'device',
-      'wifi',
-      'hotspot',
-      'ifname',
-      dev,
-      'con-name',
-      'SalonHotspot',
-      'ssid',
-      ssid,
-      'password',
-      password,
-    ], allowFail: true);
-    if (r.exitCode != 0) {
-      throw StateError(
-        'Hotspot échoué: ${(r.stderr.isNotEmpty ? r.stderr : r.stdout).trim()}',
-      );
+  Future<String?> _ethernetDevice() async {
+    final r = await _run(
+      ['nmcli', '-t', '-f', 'DEVICE,TYPE,STATE', 'device'],
+      allowFail: true,
+    );
+    for (final line in r.stdout.split('\n')) {
+      final p = line.split(':');
+      if (p.length < 3) continue;
+      final type = p[1];
+      final state = p[2];
+      if ((type == 'ethernet' || type == 'eth') &&
+          (state == 'connected' || state.startsWith('connected'))) {
+        return p[0];
+      }
     }
-    return status();
+    return null;
+  }
+
+  Future<String?> _ethernetIp() async {
+    final dev = await _ethernetDevice();
+    if (dev == null) return null;
+    final ipOut = await _run(
+      ['nmcli', '-t', '-f', 'IP4.ADDRESS', 'device', 'show', dev],
+      allowFail: true,
+    );
+    for (final line in ipOut.stdout.split('\n')) {
+      if (line.startsWith('IP4.ADDRESS')) {
+        final v = line.split(':').skip(1).join(':').trim();
+        final ip = v.split('/').first.trim();
+        if (ip.isNotEmpty) return ip;
+      }
+    }
+    return null;
   }
 
   Future<String?> _wifiDevice() async {
@@ -248,7 +249,6 @@ class WifiService {
   }
 
   List<String> _splitNmcli(String line) {
-    // nmcli -t escape : as \\:
     final out = <String>[];
     final buf = StringBuffer();
     var escape = false;
@@ -301,5 +301,4 @@ class WifiService {
   }
 }
 
-/// Petit helper JSON pour debug.
 String wifiDebugEncode(Object o) => const JsonEncoder.withIndent('  ').convert(o);

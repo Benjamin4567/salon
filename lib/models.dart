@@ -10,8 +10,7 @@ class AppConfig {
     required this.devices,
     this.tuya = const TuyaConfig(),
     this.calendarIcalUrl = '',
-    this.partyListUrl = '',
-    this.nestDeviceName = 'Salon Benjamin',
+    this.nestDeviceName = 'Salon',
     this.spotifyClientId = '',
     this.spotifyClientSecret = '',
     this.spotifyRefreshToken = '',
@@ -24,6 +23,10 @@ class AppConfig {
     this.blackoutStartMinute = 0,
     this.blackoutEndHour = 7,
     this.blackoutEndMinute = 0,
+    this.blackoutWeekendStartHour = 23,
+    this.blackoutWeekendStartMinute = 0,
+    this.blackoutWeekendEndHour = 7,
+    this.blackoutWeekendEndMinute = 0,
     this.presencePlace = '',
     this.presenceUpdatedAt = '',
     this.presenceMode = 'live',
@@ -45,25 +48,18 @@ class AppConfig {
     this.vacationMode = false,
     this.commuteMarginMinutes = 10,
     this.briefMorningEndHour = 11,
-    this.showDayStrip = true,
     this.showMusic = true,
     this.showWeather = true,
     this.showCalendar = true,
-    this.showClimate = true,
     this.showHome = true,
-    this.showParty = true,
-    this.showLsMatches = true,
     this.showClockSeconds = true,
-    this.briefEnabled = true,
-    this.autoShowMorningBrief = true,
-    this.restShowClimate = true,
+    this.briefEnabled = false,
+    this.autoShowMorningBrief = false,
+    this.restShowClimate = false,
     this.restShowWeather = true,
     this.restShowNextEvent = true,
-    this.restMode = 'frameo',
-    this.frameoSlideSeconds = 10,
-    this.frameoShuffle = false,
-    this.frameoShowClock = true,
-    this.frameoCrossfadeMs = 900,
+    this.restShowSnow = true,
+    this.restMode = 'classic',
     this.nightDimBrightness = 0.45,
     this.dndBrightness = 0.18,
     this.dayBrightness = 1.0,
@@ -72,22 +68,16 @@ class AppConfig {
     this.climateRefreshMinutes = 10,
     this.musicPollSeconds = 4,
     this.blackoutPeekSeconds = 12,
-    this.adguardMonitorEnabled = true,
-    this.adguardHost = '192.168.0.40',
-    this.adguardHttpPort = 3000,
-    this.adguardSecondaryHost = '192.168.0.17',
-    this.adguardSecondaryHttpPort = 80,
-    this.adguardUsername = '',
-    this.adguardPassword = '',
-    this.adguardCheckSeconds = 15,
     this.alertEmail = '',
     this.smtpHost = '',
     this.smtpPort = 587,
     this.smtpUser = '',
     this.smtpPassword = '',
     this.smtpFrom = '',
-    this.emailOnAdguardDown = true,
-    this.emailOnProtectionOff = true,
+    this.wallpaperId = '',
+    this.ntfyServer = 'https://ntfy.sh',
+    this.ntfyTopic = '',
+    this.announcements = AppConfig.defaultAnnouncements,
   });
 
   final double latitude;
@@ -104,9 +94,8 @@ class AppConfig {
   final String calendarIcalUrl;
 
   /// Lien Zonko public, ex. https://events.zonko.ch/liste/...
-  final String partyListUrl;
 
-  /// Nom Spotify Connect / Nest (ex. « Salon Benjamin »).
+  /// Nom Spotify Connect / Nest (ex. « Salon »).
   final String nestDeviceName;
 
   final String spotifyClientId;
@@ -127,10 +116,16 @@ class AppConfig {
 
   /// Écran totalement éteint (backlight off) entre start et end.
   final bool blackoutEnabled;
+  /// Horaires semaine (lun–ven).
   final int blackoutStartHour;
   final int blackoutStartMinute;
   final int blackoutEndHour;
   final int blackoutEndMinute;
+  /// Horaires week-end (sam–dim).
+  final int blackoutWeekendStartHour;
+  final int blackoutWeekendStartMinute;
+  final int blackoutWeekendEndHour;
+  final int blackoutWeekendEndMinute;
 
   /// Dernier village / lieu envoyé par le téléphone (« Où je suis »).
   final String presencePlace;
@@ -139,7 +134,7 @@ class AppConfig {
   /// live | disabled | fake
   final String presenceMode;
 
-  /// Destinations brief matin (n8n / fallback local).
+  /// Destinations brief matin (fallback local).
   final String schoolAddress;
   final String workAddress;
   final String homeLabel;
@@ -163,33 +158,28 @@ class AppConfig {
   final int briefMorningEndHour;
 
   /// Visibilité des blocs du tableau.
-  final bool showDayStrip;
   final bool showMusic;
   final bool showWeather;
   final bool showCalendar;
-  final bool showClimate;
   final bool showHome;
-  final bool showParty;
-  final bool showLsMatches;
   final bool showClockSeconds;
 
-  /// Brief matin (n8n / fallback).
+  /// Brief matin (fallback).
+  /// Obsolète : forcé à false depuis les réglages (plus d'UI Trajets).
   final bool briefEnabled;
   final bool autoShowMorningBrief;
 
   /// Contenu affiché en mode repos.
+  /// Obsolète : le climat n'est plus affiché sur le mural (champ conservé pour le JSON).
   final bool restShowClimate;
   final bool restShowWeather;
   final bool restShowNextEvent;
 
-  /// Veille : `frameo` (photos) | `classic` (cartes).
-  final String restMode;
+  /// Neige animée (tableau + veille + splash).
+  final bool restShowSnow;
 
-  /// Cadre Frameo (diaporama veille).
-  final int frameoSlideSeconds;
-  final bool frameoShuffle;
-  final bool frameoShowClock;
-  final int frameoCrossfadeMs;
+  /// Veille : toujours `classic` (anciennes configs `frameo` sont coercées).
+  final String restMode;
 
   /// Luminosité auto (0.05–1.0).
   final double nightDimBrightness;
@@ -207,16 +197,6 @@ class AppConfig {
   /// Durée du « peek » tactile pendant un blackout (sec).
   final int blackoutPeekSeconds;
 
-  /// Alerte plein écran si AdGuard (primaire/secondaire) down / protection off.
-  final bool adguardMonitorEnabled;
-  final String adguardHost;
-  final int adguardHttpPort;
-  final String adguardSecondaryHost;
-  final int adguardSecondaryHttpPort;
-  final String adguardUsername;
-  final String adguardPassword;
-  final int adguardCheckSeconds;
-
   /// Alertes e-mail (SMTP).
   final String alertEmail;
   final String smtpHost;
@@ -224,8 +204,14 @@ class AppConfig {
   final String smtpUser;
   final String smtpPassword;
   final String smtpFrom;
-  final bool emailOnAdguardDown;
-  final bool emailOnProtectionOff;
+
+  /// Fond d’écran uploadé (`/var/lib/salon/wallpapers/<id>`), vide = sunset asset.
+  final String wallpaperId;
+
+  /// Serveur ntfy (ex. https://ntfy.sh) + topic famille pour les annonces.
+  final String ntfyServer;
+  final String ntfyTopic;
+  final List<AnnouncementPreset> announcements;
 
   static const defaultWeekdayPlan = [
     'ecole',
@@ -236,6 +222,41 @@ class AppConfig {
     'off',
     'off',
   ];
+
+  static const defaultAnnouncements = <AnnouncementPreset>[
+    AnnouncementPreset(
+      id: 'table',
+      title: 'À table',
+      body: 'À table ! On vous attend.',
+      icon: 'restaurant',
+    ),
+    AnnouncementPreset(
+      id: 'part5',
+      title: 'On part dans 5 min',
+      body: 'On part dans 5 minutes — chaussures et sacs.',
+      icon: 'directions_run',
+    ),
+    AnnouncementPreset(
+      id: 'devoirs',
+      title: 'Silence / devoirs',
+      body: 'Silence — moment devoirs / concentration.',
+      icon: 'school',
+    ),
+    AnnouncementPreset(
+      id: 'descend',
+      title: 'Qui descend ?',
+      body: 'Qui peut descendre un instant ?',
+      icon: 'stairs',
+    ),
+    AnnouncementPreset(
+      id: 'bonnenuit',
+      title: 'Bonne nuit',
+      body: 'Bonne nuit — écrans off, dodo.',
+      icon: 'bedtime',
+    ),
+  ];
+
+  bool get ntfyConfigured => ntfyTopic.trim().isNotEmpty;
 
   /// Contexte du jour selon [weekdayPlan] (1=lun … 7=dim), ou vacances.
   String contextForDate(DateTime date) {
@@ -275,17 +296,46 @@ class AppConfig {
       calendars.any((c) => c.url.trim().isNotEmpty) ||
       calendarIcalUrl.trim().isNotEmpty;
 
-  /// true si [now] est dans la plage d'extinction (gère le passage minuit).
+  /// Week-end élargi : ven–dim (la nuit du vendredi suit déjà l’horaire WE).
+  static bool _isWeekendDay(DateTime d) =>
+      d.weekday == DateTime.friday ||
+      d.weekday == DateTime.saturday ||
+      d.weekday == DateTime.sunday;
+
+  (int start, int end) _blackoutWindowFor(DateTime day) {
+    if (_isWeekendDay(day)) {
+      return (
+        blackoutWeekendStartHour.clamp(0, 23) * 60 +
+            blackoutWeekendStartMinute.clamp(0, 59),
+        blackoutWeekendEndHour.clamp(0, 23) * 60 +
+            blackoutWeekendEndMinute.clamp(0, 59),
+      );
+    }
+    return (
+      blackoutStartHour.clamp(0, 23) * 60 + blackoutStartMinute.clamp(0, 59),
+      blackoutEndHour.clamp(0, 23) * 60 + blackoutEndMinute.clamp(0, 59),
+    );
+  }
+
+  /// true si [now] est dans la plage d'extinction (semaine / week-end séparés,
+  /// gère le passage minuit — la nuit appartenant au jour où elle a commencé).
   bool isBlackoutActive(DateTime now) {
     if (!blackoutEnabled) return false;
     final mins = now.hour * 60 + now.minute;
-    final start =
-        blackoutStartHour.clamp(0, 23) * 60 + blackoutStartMinute.clamp(0, 59);
-    final end =
-        blackoutEndHour.clamp(0, 23) * 60 + blackoutEndMinute.clamp(0, 59);
-    if (start == end) return false;
-    if (start < end) return mins >= start && mins < end;
-    return mins >= start || mins < end;
+    final yesterday = now.subtract(const Duration(days: 1));
+    final today = _blackoutWindowFor(now);
+    final yest = _blackoutWindowFor(yesterday);
+
+    // Suite d’une plage overnight commencée hier.
+    if (yest.$1 != yest.$2 && yest.$1 > yest.$2 && mins < yest.$2) {
+      return true;
+    }
+    if (today.$1 == today.$2) return false;
+    if (today.$1 < today.$2) {
+      return mins >= today.$1 && mins < today.$2;
+    }
+    // Overnight aujourd’hui : actif après le début.
+    return mins >= today.$1;
   }
 
   List<CalendarSource> get effectiveCalendars {
@@ -337,9 +387,7 @@ class AppConfig {
       tuya: TuyaConfig.fromJson(
         json['tuya'] as Map<String, dynamic>? ?? const {},
       ),
-      partyListUrl: json['partyListUrl'] as String? ??
-          'https://events.zonko.ch/liste/hEUiiY2ZfghasNezViXSwMgav4',
-      nestDeviceName: json['nestDeviceName'] as String? ?? 'Salon Benjamin',
+      nestDeviceName: json['nestDeviceName'] as String? ?? 'Salon',
       spotifyClientId: json['spotifyClientId'] as String? ?? '',
       spotifyClientSecret: json['spotifyClientSecret'] as String? ?? '',
       spotifyRefreshToken: json['spotifyRefreshToken'] as String? ?? '',
@@ -357,6 +405,19 @@ class AppConfig {
       blackoutStartMinute: json['blackoutStartMinute'] as int? ?? 0,
       blackoutEndHour: json['blackoutEndHour'] as int? ?? 7,
       blackoutEndMinute: json['blackoutEndMinute'] as int? ?? 0,
+      blackoutWeekendStartHour: json['blackoutWeekendStartHour'] as int? ??
+          json['blackoutStartHour'] as int? ??
+          23,
+      blackoutWeekendStartMinute:
+          json['blackoutWeekendStartMinute'] as int? ??
+              json['blackoutStartMinute'] as int? ??
+              0,
+      blackoutWeekendEndHour: json['blackoutWeekendEndHour'] as int? ??
+          json['blackoutEndHour'] as int? ??
+          7,
+      blackoutWeekendEndMinute: json['blackoutWeekendEndMinute'] as int? ??
+          json['blackoutEndMinute'] as int? ??
+          0,
       presencePlace: json['presencePlace'] as String? ?? '',
       presenceUpdatedAt: json['presenceUpdatedAt'] as String? ?? '',
       presenceMode: json['presenceMode'] as String? ?? 'live',
@@ -372,30 +433,18 @@ class AppConfig {
       vacationMode: json['vacationMode'] == true,
       commuteMarginMinutes: json['commuteMarginMinutes'] as int? ?? 10,
       briefMorningEndHour: json['briefMorningEndHour'] as int? ?? 11,
-      showDayStrip: json['showDayStrip'] != false,
       showMusic: json['showMusic'] != false,
       showWeather: json['showWeather'] != false,
       showCalendar: json['showCalendar'] != false,
-      showClimate: json['showClimate'] != false,
       showHome: json['showHome'] != false,
-      showParty: json['showParty'] != false,
-      showLsMatches: json['showLsMatches'] != false,
       showClockSeconds: json['showClockSeconds'] != false,
-      briefEnabled: json['briefEnabled'] != false,
-      autoShowMorningBrief: json['autoShowMorningBrief'] != false,
-      restShowClimate: json['restShowClimate'] != false,
+      briefEnabled: json['briefEnabled'] == true,
+      autoShowMorningBrief: json['autoShowMorningBrief'] == true,
+      restShowClimate: json['restShowClimate'] == true,
       restShowWeather: json['restShowWeather'] != false,
       restShowNextEvent: json['restShowNextEvent'] != false,
-      restMode: () {
-        final m = (json['restMode'] as String? ?? 'frameo').trim().toLowerCase();
-        return m == 'classic' ? 'classic' : 'frameo';
-      }(),
-      frameoSlideSeconds:
-          (json['frameoSlideSeconds'] as int? ?? 10).clamp(3, 120),
-      frameoShuffle: json['frameoShuffle'] == true,
-      frameoShowClock: json['frameoShowClock'] != false,
-      frameoCrossfadeMs:
-          (json['frameoCrossfadeMs'] as int? ?? 900).clamp(200, 3000),
+      restShowSnow: json['restShowSnow'] != false,
+      restMode: 'classic',
       nightDimBrightness: _clampRatio(
         (json['nightDimBrightness'] as num?)?.toDouble() ?? 0.45,
       ),
@@ -415,30 +464,38 @@ class AppConfig {
           (json['musicPollSeconds'] as int? ?? 4).clamp(2, 60),
       blackoutPeekSeconds:
           (json['blackoutPeekSeconds'] as int? ?? 12).clamp(3, 120),
-      adguardMonitorEnabled: json['adguardMonitorEnabled'] != false,
-      adguardHost: (json['adguardHost'] as String? ?? '192.168.0.40').trim(),
-      adguardHttpPort:
-          (json['adguardHttpPort'] as int? ?? 3000).clamp(1, 65535),
-      adguardSecondaryHost:
-          (json['adguardSecondaryHost'] as String? ?? '192.168.0.17').trim(),
-      adguardSecondaryHttpPort:
-          (json['adguardSecondaryHttpPort'] as int? ?? 80).clamp(1, 65535),
-      adguardUsername: json['adguardUsername'] as String? ?? '',
-      adguardPassword: json['adguardPassword'] as String? ?? '',
-      adguardCheckSeconds:
-          (json['adguardCheckSeconds'] as int? ?? 15).clamp(5, 120),
       alertEmail: json['alertEmail'] as String? ?? '',
       smtpHost: json['smtpHost'] as String? ?? '',
       smtpPort: (json['smtpPort'] as int? ?? 587).clamp(1, 65535),
       smtpUser: json['smtpUser'] as String? ?? '',
       smtpPassword: json['smtpPassword'] as String? ?? '',
       smtpFrom: json['smtpFrom'] as String? ?? '',
-      emailOnAdguardDown: json['emailOnAdguardDown'] != false,
-      emailOnProtectionOff: json['emailOnProtectionOff'] != false,
+      wallpaperId: json['wallpaperId'] as String? ?? '',
+      ntfyServer: (json['ntfyServer'] as String?)?.trim().isNotEmpty == true
+          ? (json['ntfyServer'] as String).trim()
+          : 'https://ntfy.sh',
+      ntfyTopic: json['ntfyTopic'] as String? ?? '',
+      announcements: _parseAnnouncements(json['announcements']),
     );
   }
 
   static double _clampRatio(double v) => v.clamp(0.05, 1.0);
+
+  static List<AnnouncementPreset> _parseAnnouncements(dynamic raw) {
+    if (raw is! List || raw.isEmpty) {
+      return List<AnnouncementPreset>.from(defaultAnnouncements);
+    }
+    final out = <AnnouncementPreset>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final parsed =
+          AnnouncementPreset.fromJson(Map<String, dynamic>.from(item));
+      if (parsed != null) out.add(parsed);
+    }
+    return out.isEmpty
+        ? List<AnnouncementPreset>.from(defaultAnnouncements)
+        : out;
+  }
 
   static List<String> _parseWeekdayPlan(dynamic raw) {
     if (raw is! List) return List<String>.from(defaultWeekdayPlan);
@@ -463,7 +520,6 @@ class AppConfig {
         'morningHour': morningHour,
         'tuya': tuya.toJson(),
         'devices': devices.map((d) => d.toJson()).toList(),
-        'partyListUrl': partyListUrl,
         'nestDeviceName': nestDeviceName,
         'spotifyClientId': spotifyClientId,
         'spotifyClientSecret': spotifyClientSecret,
@@ -477,6 +533,10 @@ class AppConfig {
         'blackoutStartMinute': blackoutStartMinute,
         'blackoutEndHour': blackoutEndHour,
         'blackoutEndMinute': blackoutEndMinute,
+        'blackoutWeekendStartHour': blackoutWeekendStartHour,
+        'blackoutWeekendStartMinute': blackoutWeekendStartMinute,
+        'blackoutWeekendEndHour': blackoutWeekendEndHour,
+        'blackoutWeekendEndMinute': blackoutWeekendEndMinute,
         'presencePlace': presencePlace,
         'presenceUpdatedAt': presenceUpdatedAt,
         'presenceMode': presenceMode,
@@ -490,25 +550,18 @@ class AppConfig {
         'vacationMode': vacationMode,
         'commuteMarginMinutes': commuteMarginMinutes,
         'briefMorningEndHour': briefMorningEndHour,
-        'showDayStrip': showDayStrip,
         'showMusic': showMusic,
         'showWeather': showWeather,
         'showCalendar': showCalendar,
-        'showClimate': showClimate,
         'showHome': showHome,
-        'showParty': showParty,
-        'showLsMatches': showLsMatches,
         'showClockSeconds': showClockSeconds,
         'briefEnabled': briefEnabled,
         'autoShowMorningBrief': autoShowMorningBrief,
         'restShowClimate': restShowClimate,
         'restShowWeather': restShowWeather,
         'restShowNextEvent': restShowNextEvent,
-        'restMode': restMode,
-        'frameoSlideSeconds': frameoSlideSeconds,
-        'frameoShuffle': frameoShuffle,
-        'frameoShowClock': frameoShowClock,
-        'frameoCrossfadeMs': frameoCrossfadeMs,
+        'restShowSnow': restShowSnow,
+        'restMode': 'classic',
         'nightDimBrightness': nightDimBrightness,
         'dndBrightness': dndBrightness,
         'dayBrightness': dayBrightness,
@@ -517,22 +570,16 @@ class AppConfig {
         'climateRefreshMinutes': climateRefreshMinutes,
         'musicPollSeconds': musicPollSeconds,
         'blackoutPeekSeconds': blackoutPeekSeconds,
-        'adguardMonitorEnabled': adguardMonitorEnabled,
-        'adguardHost': adguardHost,
-        'adguardHttpPort': adguardHttpPort,
-        'adguardSecondaryHost': adguardSecondaryHost,
-        'adguardSecondaryHttpPort': adguardSecondaryHttpPort,
-        'adguardUsername': adguardUsername,
-        'adguardPassword': adguardPassword,
-        'adguardCheckSeconds': adguardCheckSeconds,
         'alertEmail': alertEmail,
         'smtpHost': smtpHost,
         'smtpPort': smtpPort,
         'smtpUser': smtpUser,
         'smtpPassword': smtpPassword,
         'smtpFrom': smtpFrom,
-        'emailOnAdguardDown': emailOnAdguardDown,
-        'emailOnProtectionOff': emailOnProtectionOff,
+        'wallpaperId': wallpaperId,
+        'ntfyServer': ntfyServer,
+        'ntfyTopic': ntfyTopic,
+        'announcements': announcements.map((a) => a.toJson()).toList(),
       };
 
   /// JSON pour l’API portail : secrets masqués (jamais renvoyés en clair).
@@ -545,7 +592,6 @@ class AppConfig {
 
     mask('spotifyClientSecret');
     mask('spotifyRefreshToken');
-    mask('adguardPassword');
     mask('smtpPassword');
     final tuya = Map<String, dynamic>.from(m['tuya'] as Map? ?? {});
     final ts = (tuya['accessSecret'] as String? ?? '').trim();
@@ -570,10 +616,6 @@ class AppConfig {
         previous.spotifyRefreshToken.trim().isNotEmpty) {
       next = next.copyWith(spotifyRefreshToken: previous.spotifyRefreshToken);
     }
-    if (blankOrMasked(adguardPassword) &&
-        previous.adguardPassword.trim().isNotEmpty) {
-      next = next.copyWith(adguardPassword: previous.adguardPassword);
-    }
     if (blankOrMasked(smtpPassword) &&
         previous.smtpPassword.trim().isNotEmpty) {
       next = next.copyWith(smtpPassword: previous.smtpPassword);
@@ -597,7 +639,6 @@ class AppConfig {
     int? morningHour,
     List<DeviceConfig>? devices,
     TuyaConfig? tuya,
-    String? partyListUrl,
     String? nestDeviceName,
     String? spotifyClientId,
     String? spotifyClientSecret,
@@ -611,6 +652,10 @@ class AppConfig {
     int? blackoutStartMinute,
     int? blackoutEndHour,
     int? blackoutEndMinute,
+    int? blackoutWeekendStartHour,
+    int? blackoutWeekendStartMinute,
+    int? blackoutWeekendEndHour,
+    int? blackoutWeekendEndMinute,
     String? presencePlace,
     String? presenceUpdatedAt,
     String? presenceMode,
@@ -624,25 +669,18 @@ class AppConfig {
     bool? vacationMode,
     int? commuteMarginMinutes,
     int? briefMorningEndHour,
-    bool? showDayStrip,
     bool? showMusic,
     bool? showWeather,
     bool? showCalendar,
-    bool? showClimate,
     bool? showHome,
-    bool? showParty,
-    bool? showLsMatches,
     bool? showClockSeconds,
     bool? briefEnabled,
     bool? autoShowMorningBrief,
     bool? restShowClimate,
     bool? restShowWeather,
     bool? restShowNextEvent,
+    bool? restShowSnow,
     String? restMode,
-    int? frameoSlideSeconds,
-    bool? frameoShuffle,
-    bool? frameoShowClock,
-    int? frameoCrossfadeMs,
     double? nightDimBrightness,
     double? dndBrightness,
     double? dayBrightness,
@@ -651,22 +689,16 @@ class AppConfig {
     int? climateRefreshMinutes,
     int? musicPollSeconds,
     int? blackoutPeekSeconds,
-    bool? adguardMonitorEnabled,
-    String? adguardHost,
-    int? adguardHttpPort,
-    String? adguardSecondaryHost,
-    int? adguardSecondaryHttpPort,
-    String? adguardUsername,
-    String? adguardPassword,
-    int? adguardCheckSeconds,
     String? alertEmail,
     String? smtpHost,
     int? smtpPort,
     String? smtpUser,
     String? smtpPassword,
     String? smtpFrom,
-    bool? emailOnAdguardDown,
-    bool? emailOnProtectionOff,
+    String? wallpaperId,
+    String? ntfyServer,
+    String? ntfyTopic,
+    List<AnnouncementPreset>? announcements,
   }) {
     return AppConfig(
       latitude: latitude ?? this.latitude,
@@ -678,7 +710,6 @@ class AppConfig {
       morningHour: morningHour ?? this.morningHour,
       devices: devices ?? this.devices,
       tuya: tuya ?? this.tuya,
-      partyListUrl: partyListUrl ?? this.partyListUrl,
       nestDeviceName: nestDeviceName ?? this.nestDeviceName,
       spotifyClientId: spotifyClientId ?? this.spotifyClientId,
       spotifyClientSecret: spotifyClientSecret ?? this.spotifyClientSecret,
@@ -694,6 +725,14 @@ class AppConfig {
       blackoutStartMinute: blackoutStartMinute ?? this.blackoutStartMinute,
       blackoutEndHour: blackoutEndHour ?? this.blackoutEndHour,
       blackoutEndMinute: blackoutEndMinute ?? this.blackoutEndMinute,
+      blackoutWeekendStartHour:
+          blackoutWeekendStartHour ?? this.blackoutWeekendStartHour,
+      blackoutWeekendStartMinute:
+          blackoutWeekendStartMinute ?? this.blackoutWeekendStartMinute,
+      blackoutWeekendEndHour:
+          blackoutWeekendEndHour ?? this.blackoutWeekendEndHour,
+      blackoutWeekendEndMinute:
+          blackoutWeekendEndMinute ?? this.blackoutWeekendEndMinute,
       presencePlace: presencePlace ?? this.presencePlace,
       presenceUpdatedAt: presenceUpdatedAt ?? this.presenceUpdatedAt,
       presenceMode: presenceMode ?? this.presenceMode,
@@ -709,14 +748,10 @@ class AppConfig {
           commuteMarginMinutes ?? this.commuteMarginMinutes,
       briefMorningEndHour:
           briefMorningEndHour ?? this.briefMorningEndHour,
-      showDayStrip: showDayStrip ?? this.showDayStrip,
       showMusic: showMusic ?? this.showMusic,
       showWeather: showWeather ?? this.showWeather,
       showCalendar: showCalendar ?? this.showCalendar,
-      showClimate: showClimate ?? this.showClimate,
       showHome: showHome ?? this.showHome,
-      showParty: showParty ?? this.showParty,
-      showLsMatches: showLsMatches ?? this.showLsMatches,
       showClockSeconds: showClockSeconds ?? this.showClockSeconds,
       briefEnabled: briefEnabled ?? this.briefEnabled,
       autoShowMorningBrief:
@@ -724,11 +759,8 @@ class AppConfig {
       restShowClimate: restShowClimate ?? this.restShowClimate,
       restShowWeather: restShowWeather ?? this.restShowWeather,
       restShowNextEvent: restShowNextEvent ?? this.restShowNextEvent,
-      restMode: restMode ?? this.restMode,
-      frameoSlideSeconds: frameoSlideSeconds ?? this.frameoSlideSeconds,
-      frameoShuffle: frameoShuffle ?? this.frameoShuffle,
-      frameoShowClock: frameoShowClock ?? this.frameoShowClock,
-      frameoCrossfadeMs: frameoCrossfadeMs ?? this.frameoCrossfadeMs,
+      restShowSnow: restShowSnow ?? this.restShowSnow,
+      restMode: 'classic',
       nightDimBrightness: nightDimBrightness ?? this.nightDimBrightness,
       dndBrightness: dndBrightness ?? this.dndBrightness,
       dayBrightness: dayBrightness ?? this.dayBrightness,
@@ -739,31 +771,59 @@ class AppConfig {
       musicPollSeconds: musicPollSeconds ?? this.musicPollSeconds,
       blackoutPeekSeconds:
           blackoutPeekSeconds ?? this.blackoutPeekSeconds,
-      adguardMonitorEnabled:
-          adguardMonitorEnabled ?? this.adguardMonitorEnabled,
-      adguardHost: adguardHost ?? this.adguardHost,
-      adguardHttpPort: adguardHttpPort ?? this.adguardHttpPort,
-      adguardSecondaryHost:
-          adguardSecondaryHost ?? this.adguardSecondaryHost,
-      adguardSecondaryHttpPort:
-          adguardSecondaryHttpPort ?? this.adguardSecondaryHttpPort,
-      adguardUsername: adguardUsername ?? this.adguardUsername,
-      adguardPassword: adguardPassword ?? this.adguardPassword,
-      adguardCheckSeconds: adguardCheckSeconds ?? this.adguardCheckSeconds,
       alertEmail: alertEmail ?? this.alertEmail,
       smtpHost: smtpHost ?? this.smtpHost,
       smtpPort: smtpPort ?? this.smtpPort,
       smtpUser: smtpUser ?? this.smtpUser,
       smtpPassword: smtpPassword ?? this.smtpPassword,
       smtpFrom: smtpFrom ?? this.smtpFrom,
-      emailOnAdguardDown: emailOnAdguardDown ?? this.emailOnAdguardDown,
-      emailOnProtectionOff:
-          emailOnProtectionOff ?? this.emailOnProtectionOff,
+      wallpaperId: wallpaperId ?? this.wallpaperId,
+      ntfyServer: ntfyServer ?? this.ntfyServer,
+      ntfyTopic: ntfyTopic ?? this.ntfyTopic,
+      announcements: announcements ?? this.announcements,
     );
   }
 }
 
-/// Un agenda iCal avec une mention (famille / perso / …).
+/// Annonce préenregistrée (mural → ntfy).
+class AnnouncementPreset {
+  const AnnouncementPreset({
+    required this.id,
+    required this.title,
+    required this.body,
+    this.icon = 'campaign',
+  });
+
+  final String id;
+  final String title;
+  final String body;
+  /// Clé icône Material (ex. restaurant, school).
+  final String icon;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'body': body,
+        'icon': icon,
+      };
+
+  static AnnouncementPreset? fromJson(Map<String, dynamic> json) {
+    final id = (json['id']?.toString() ?? '').trim();
+    final title = (json['title']?.toString() ?? '').trim();
+    final body = (json['body']?.toString() ?? '').trim();
+    if (id.isEmpty || title.isEmpty) return null;
+    return AnnouncementPreset(
+      id: id,
+      title: title,
+      body: body.isEmpty ? title : body,
+      icon: (json['icon']?.toString() ?? 'campaign').trim().isEmpty
+          ? 'campaign'
+          : (json['icon']?.toString() ?? 'campaign').trim(),
+    );
+  }
+}
+
+/// Un agenda iCal : [name] (portail) est affiché sur le mural.
 class CalendarSource {
   const CalendarSource({
     required this.id,
@@ -775,7 +835,7 @@ class CalendarSource {
   final String id;
   final String name;
 
-  /// Mention affichée : famille | perso | travail | autre
+  /// Étiquette technique héritée (jamais affichée) — l'UI utilise [name].
   final String label;
   final String url;
 
@@ -1038,12 +1098,17 @@ class WeatherHour {
     required this.code,
     required this.temperature,
     this.precipMm = 0,
+    this.precipProb = 0,
+    this.windKmh = 0,
   });
 
   final DateTime time;
   final int code;
   final double temperature;
   final double precipMm;
+  /// Probabilité de précipitation 0–100.
+  final double precipProb;
+  final double windKmh;
 }
 
 class WeatherSnapshot {
@@ -1054,6 +1119,7 @@ class WeatherSnapshot {
     required this.maxTemp,
     required this.minTemp,
     this.humidity,
+    this.precipProb,
     this.tomorrowCode,
     this.tomorrowMax,
     this.tomorrowMin,
@@ -1070,11 +1136,13 @@ class WeatherSnapshot {
   final double maxTemp;
   final double minTemp;
   final double? humidity;
+  /// Probabilité de précipitation actuelle (0–100), si connue.
+  final double? precipProb;
   final int? tomorrowCode;
   final double? tomorrowMax;
   final double? tomorrowMin;
   final List<WeatherDay> days;
-  /// Prochaines heures (typiquement 12).
+  /// Prochaines heures (typiquement 24).
   final List<WeatherHour> hours;
   final String? placeName;
   /// Pluie / averses / orage en cours.
@@ -1099,31 +1167,10 @@ class CalendarEvent {
   final String calendarName;
 }
 
-class PartyGuest {
-  const PartyGuest({
-    required this.firstName,
-    required this.lastName,
-    this.phone,
-    this.note,
-  });
+/// Phase d’un match LS (pour animations début / mi-temps / fin).
+enum LsMatchPhase { pre, firstHalf, halfTime, secondHalf, finished }
 
-  final String firstName;
-  final String lastName;
-  final String? phone;
-  final String? note;
-
-  String get fullName => '$firstName $lastName'.trim();
-
-  factory PartyGuest.fromJson(Map<String, dynamic> json) {
-    return PartyGuest(
-      firstName: json['firstName'] as String? ?? '',
-      lastName: json['lastName'] as String? ?? '',
-      phone: json['phone'] as String?,
-      note: json['note'] as String?,
-    );
-  }
-}
-
+/// Match du FC Lausanne-Sport (API Aico).
 class LsMatch {
   const LsMatch({
     required this.competition,
@@ -1141,6 +1188,13 @@ class LsMatch {
     this.awayShort = '',
     this.homeLogoUrl = '',
     this.awayLogoUrl = '',
+    this.lastOwnScorer,
+    this.cardEvents = const [],
+    this.substitutionEvents = const [],
+    this.firstHalfStartTime,
+    this.firstHalfEndTime,
+    this.secondHalfStartTime,
+    this.secondHalfEndTime,
   });
 
   final String? id;
@@ -1158,6 +1212,14 @@ class LsMatch {
   final String awayShort;
   final String homeLogoUrl;
   final String awayLogoUrl;
+  /// Dernier buteur LS (si goalEvents dispo dans l’API).
+  final String? lastOwnScorer;
+  final List<LsCardEvent> cardEvents;
+  final List<LsSubEvent> substitutionEvents;
+  final DateTime? firstHalfStartTime;
+  final DateTime? firstHalfEndTime;
+  final DateTime? secondHalfStartTime;
+  final DateTime? secondHalfEndTime;
 
   static const lsName = 'FC Lausanne-Sport';
 
@@ -1187,9 +1249,23 @@ class LsMatch {
     return isHome ? shortOpponent : 'LS';
   }
 
-  bool get isFinished =>
-      status.toUpperCase().contains('FINISHED') ||
-      status.toUpperCase().contains('ENDED');
+  bool get isFinished {
+    final s = status.toUpperCase();
+    if (s.contains('FINISHED') ||
+        s.contains('ENDED') ||
+        s.contains('AWARDED') ||
+        s.contains('AFTER PEN') ||
+        s.contains('AET')) {
+      return true;
+    }
+    // Score présent + coup d’envoi passé depuis >2h30 → considéré terminé
+    // (secours si le statut API reste ambigu).
+    if (hasScore && !isLive) {
+      final endGuess = date.add(const Duration(hours: 2, minutes: 30));
+      if (DateTime.now().isAfter(endGuess)) return true;
+    }
+    return false;
+  }
 
   bool get hasScore => homeScore != null && awayScore != null;
 
@@ -1219,6 +1295,18 @@ class LsMatch {
     return kickoff;
   }
 
+  /// Phase dérivée des horodatages Aico (+ statut en secours).
+  LsMatchPhase get phase {
+    if (isFinished || secondHalfEndTime != null) {
+      return LsMatchPhase.finished;
+    }
+    if (secondHalfStartTime != null) return LsMatchPhase.secondHalf;
+    if (firstHalfEndTime != null) return LsMatchPhase.halfTime;
+    if (firstHalfStartTime != null) return LsMatchPhase.firstHalf;
+    if (isLive) return LsMatchPhase.firstHalf;
+    return LsMatchPhase.pre;
+  }
+
   LsMatch copyWith({
     String? id,
     String? competition,
@@ -1233,6 +1321,20 @@ class LsMatch {
     bool? isLive,
     String? homeShort,
     String? awayShort,
+    String? homeLogoUrl,
+    String? awayLogoUrl,
+    String? lastOwnScorer,
+    bool clearLastOwnScorer = false,
+    List<LsCardEvent>? cardEvents,
+    List<LsSubEvent>? substitutionEvents,
+    DateTime? firstHalfStartTime,
+    DateTime? firstHalfEndTime,
+    DateTime? secondHalfStartTime,
+    DateTime? secondHalfEndTime,
+    bool clearFirstHalfStartTime = false,
+    bool clearFirstHalfEndTime = false,
+    bool clearSecondHalfStartTime = false,
+    bool clearSecondHalfEndTime = false,
   }) {
     return LsMatch(
       id: id ?? this.id,
@@ -1248,49 +1350,239 @@ class LsMatch {
       isLive: isLive ?? this.isLive,
       homeShort: homeShort ?? this.homeShort,
       awayShort: awayShort ?? this.awayShort,
+      homeLogoUrl: homeLogoUrl ?? this.homeLogoUrl,
+      awayLogoUrl: awayLogoUrl ?? this.awayLogoUrl,
+      lastOwnScorer:
+          clearLastOwnScorer ? null : (lastOwnScorer ?? this.lastOwnScorer),
+      cardEvents: cardEvents ?? this.cardEvents,
+      substitutionEvents: substitutionEvents ?? this.substitutionEvents,
+      firstHalfStartTime: clearFirstHalfStartTime
+          ? null
+          : (firstHalfStartTime ?? this.firstHalfStartTime),
+      firstHalfEndTime: clearFirstHalfEndTime
+          ? null
+          : (firstHalfEndTime ?? this.firstHalfEndTime),
+      secondHalfStartTime: clearSecondHalfStartTime
+          ? null
+          : (secondHalfStartTime ?? this.secondHalfStartTime),
+      secondHalfEndTime: clearSecondHalfEndTime
+          ? null
+          : (secondHalfEndTime ?? this.secondHalfEndTime),
     );
   }
 }
 
-class PartySnapshot {
-  const PartySnapshot({
-    required this.partyName,
-    required this.partyDate,
-    required this.expiresAt,
-    required this.guests,
-    required this.blacklist,
-    required this.readOnly,
+/// Carton LS (API Aico soccerMatchDetail.cardEvents).
+class LsCardEvent {
+  const LsCardEvent({
+    required this.id,
+    required this.minute,
+    required this.type,
+    required this.playerName,
+    required this.teamName,
+    required this.isHomeClub,
+    this.reason = '',
+    this.isCancelled = false,
   });
 
-  final String partyName;
-  final DateTime? partyDate;
-  final DateTime? expiresAt;
-  final List<PartyGuest> guests;
-  final List<PartyGuest> blacklist;
-  final bool readOnly;
+  final String id;
+  final String minute;
+  /// `YC` jaune, `Y2C` 2e jaune, `RC` rouge.
+  final String type;
+  final String playerName;
+  final String teamName;
+  final bool isHomeClub;
+  final String reason;
+  final bool isCancelled;
 
-  int get guestCount => guests.length;
-  int get blacklistCount => blacklist.length;
+  bool get isYellow => type.toUpperCase() == 'YC';
+  bool get isSecondYellow => type.toUpperCase() == 'Y2C';
+  bool get isRed =>
+      type.toUpperCase() == 'RC' || type.toUpperCase() == 'Y2C';
 
-  factory PartySnapshot.fromJson(Map<String, dynamic> json) {
-    DateTime? parseDate(dynamic v) {
-      if (v is! String || v.isEmpty) return null;
-      return DateTime.tryParse(v)?.toLocal();
-    }
-
-    return PartySnapshot(
-      partyName: json['partyName'] as String? ?? 'Fête',
-      partyDate: parseDate(json['partyDate']),
-      expiresAt: parseDate(json['expiresAt']),
-      guests: (json['guests'] as List<dynamic>? ?? const [])
-          .whereType<Map<String, dynamic>>()
-          .map(PartyGuest.fromJson)
-          .toList(),
-      blacklist: (json['blacklist'] as List<dynamic>? ?? const [])
-          .whereType<Map<String, dynamic>>()
-          .map(PartyGuest.fromJson)
-          .toList(),
-      readOnly: json['readOnly'] as bool? ?? true,
-    );
+  String get kindLabel {
+    final t = type.toUpperCase();
+    if (t == 'RC') return 'CARTON ROUGE';
+    if (t == 'Y2C') return '2ᵉ JAUNE → ROUGE';
+    return 'CARTON JAUNE';
   }
+}
+
+/// Changement LS (API Aico soccerMatchDetail.substitutionEvents).
+class LsSubEvent {
+  const LsSubEvent({
+    required this.id,
+    required this.minute,
+    required this.playerOn,
+    required this.playerOff,
+    required this.teamName,
+    required this.isHomeClub,
+    this.reason = '',
+  });
+
+  final String id;
+  final String minute;
+  final String playerOn;
+  final String playerOff;
+  final String teamName;
+  final bool isHomeClub;
+  final String reason;
+}
+
+
+/// Match de hockey (National League / CHL) du HC Fribourg-Gottéron.
+class HockeyMatch {
+  const HockeyMatch({
+    required this.date,
+    required this.homeName,
+    required this.awayName,
+    required this.homeShort,
+    required this.awayShort,
+    this.id,
+    this.status = 'beforeStartOfPlay',
+    this.homeScore,
+    this.awayScore,
+    this.isOvertime = false,
+    this.isShootout = false,
+    this.isExhibition = false,
+    this.arena = '',
+    this.homeLogoUrl = '',
+    this.awayLogoUrl = '',
+    this.competition = '',
+  });
+
+  static const frTeamId = '103138';
+  /// ID équipe Fribourg sur chl.hockey (externalId).
+  static const chlExternalId = '18';
+
+  final String? id;
+  final DateTime date;
+  final String homeName;
+  final String awayName;
+  final String homeShort;
+  final String awayShort;
+  final String status;
+  final int? homeScore;
+  final int? awayScore;
+  final bool isOvertime;
+  final bool isShootout;
+  final bool isExhibition;
+  final String arena;
+  final String homeLogoUrl;
+  final String awayLogoUrl;
+  /// Ex. `CHL`, `NL` — vide = NL historique.
+  final String competition;
+
+  bool get isChl {
+    final c = competition.toLowerCase();
+    return c.contains('chl') || c.contains('champions');
+  }
+
+  bool get isFinished {
+    final s = status.toLowerCase().trim();
+    return s == 'finished' ||
+        s == 'final' ||
+        s == 'ended' ||
+        s.contains('fulltime') ||
+        s.contains('full-time') ||
+        s.contains('complete');
+  }
+
+  bool get isUpcoming {
+    final s = status.toLowerCase().trim();
+    return s == 'beforestartofplay' ||
+        s == 'not-started' ||
+        s == 'notstarted' ||
+        s == 'scheduled' ||
+        s == 'fixture';
+  }
+
+  /// Comme LS : ne pas se fier à un booléen API ambigu — statut + heuristique.
+  bool get isLive {
+    if (isFinished || isUpcoming) return false;
+    final s = status.toLowerCase().trim();
+    if (s.contains('live') ||
+        s.contains('progress') ||
+        s.contains('period') ||
+        s.contains('intermission') ||
+        s == 'playing' ||
+        s == 'started' ||
+        s == 'ongoing') {
+      return true;
+    }
+    // Statut inconnu : score déjà là et coup d’envoi récent → en cours.
+    if (hasScore) {
+      final elapsed = DateTime.now().difference(date);
+      if (!elapsed.isNegative && elapsed < const Duration(hours: 3)) {
+        return true;
+      }
+    }
+    // Ni terminé ni à venir → traité comme live (périodes NL/CHL).
+    return true;
+  }
+
+  bool get hasScore => homeScore != null && awayScore != null;
+
+  bool get isToday {
+    final now = DateTime.now();
+    return date.year == now.year &&
+        date.month == now.month &&
+        date.day == now.day;
+  }
+
+  bool get isHome {
+    final n = homeName.toLowerCase();
+    return n.contains('gottéron') ||
+        n.contains('gotteron') ||
+        n.contains('fribourg') ||
+        homeShort.toUpperCase() == 'FRI' ||
+        homeShort.toUpperCase() == 'HCFG';
+  }
+
+  String get opponentName => isHome ? awayName : homeName;
+  String get opponentShort => isHome ? awayShort : homeShort;
+
+  String get kickoff =>
+      '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+
+  String get scoreLabel {
+    if (!hasScore) return '–';
+    final suffix = isShootout ? ' tab' : (isOvertime ? ' pr.' : '');
+    return '$homeScore – $awayScore$suffix';
+  }
+}
+
+/// Ligne du classement National League.
+class NlStandingRow {
+  const NlStandingRow({
+    required this.rank,
+    required this.teamId,
+    required this.name,
+    required this.shortName,
+    required this.gamesPlayed,
+    required this.points,
+    required this.goalDiff,
+    this.isLive = false,
+    this.isLausanne = false,
+  });
+
+  final int rank;
+  final String teamId;
+  final String name;
+  final String shortName;
+  final int gamesPlayed;
+  final int points;
+  final int goalDiff;
+  final bool isLive;
+
+  /// Ligne Lausanne-Sport (classement Super League).
+  final bool isLausanne;
+
+  bool get isFribourg =>
+      teamId == HockeyMatch.frTeamId ||
+      name.toLowerCase().contains('gottéron') ||
+      name.toLowerCase().contains('gotteron');
+
+  /// Équipe à mettre en avant dans le tableau (Gottéron ou Lausanne).
+  bool get isHighlight => isFribourg || isLausanne;
 }

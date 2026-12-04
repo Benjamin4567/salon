@@ -264,18 +264,62 @@ def _parse_battery(dps) -> dict:
     return {"battery_state": state, "battery_percent": percent}
 
 
+def _switch_candidates(preferred: str | None = None) -> list[str]:
+    """Ordre des DP interrupteur. Ne jamais caster un int (ex. voltage DP20) en bool."""
+    # Codes cloud fréquents → DP locaux typiques
+    aliases = {
+        "switch_led": "20",
+        "switch_1": "1",
+        "switch": "1",
+        "led": "20",
+    }
+    out: list[str] = []
+    pref = (preferred or "").strip()
+    if pref:
+        out.append(aliases.get(pref, pref))
+        if pref in aliases:
+            out.append(pref)
+    # Prises / relays : DP 1 en bool. Ampoules : DP 20 en bool.
+    for k in ("1", "20", "101", "102", "switch_led", "switch_1"):
+        if k not in out:
+            out.append(k)
+    return out
+
+
+def _read_switch_dp(dps: dict, preferred: str | None = None) -> str | None:
+    if not isinstance(dps, dict):
+        return None
+    for k in _switch_candidates(preferred):
+        if k in dps and isinstance(dps[k], bool):
+            return k
+    for k, v in dps.items():
+        if isinstance(v, bool) and str(k).isdigit():
+            return str(k)
+    return None
+
+
+def _read_on(dps: dict, preferred: str | None = None) -> bool | None:
+    dp = _read_switch_dp(dps, preferred)
+    if dp is None:
+        return None
+    return bool(dps[dp])
+
+
 def cmd_switch(args: list[str]) -> int:
     if len(args) < 3:
-        _out({"ok": False, "error": "usage: switch id key [ip] on|off"})
+        _out({"ok": False, "error": "usage: switch id key [ip] on|off [switchCode]"})
         return 2
     dev_id, key = args[0], args[1]
+    preferred = None
     if args[2] in ("on", "off"):
         ip, state = None, args[2]
+        preferred = args[3] if len(args) > 3 else None
     else:
         if len(args) < 4:
-            _out({"ok": False, "error": "usage: switch id key [ip] on|off"})
+            _out({"ok": False, "error": "usage: switch id key [ip] on|off [switchCode]"})
             return 2
         ip, state = args[2], args[3]
+        preferred = args[4] if len(args) > 4 else None
     on = state == "on"
     try:
         d, st, ver, resolved = _device(dev_id, key, ip)
@@ -291,17 +335,7 @@ def cmd_switch(args: list[str]) -> int:
             return 1
         # Prefer set_status DP bool, fallback turn_on/off
         dps = st.get("dps") if isinstance(st, dict) else None
-        switch_dp = None
-        if isinstance(dps, dict):
-            for k in ("20", "1", "switch_led", "switch_1"):
-                if k in dps and isinstance(dps[k], bool):
-                    switch_dp = k
-                    break
-            if switch_dp is None:
-                for k, v in dps.items():
-                    if isinstance(v, bool):
-                        switch_dp = k
-                        break
+        switch_dp = _read_switch_dp(dps or {}, preferred)
         if switch_dp is not None:
             try:
                 dp = int(switch_dp) if str(switch_dp).isdigit() else switch_dp
@@ -324,10 +358,17 @@ def cmd_switch(args: list[str]) -> int:
 
 def cmd_status(args: list[str]) -> int:
     if len(args) < 2:
-        _out({"ok": False, "error": "usage: status id key [ip]"})
+        _out({"ok": False, "error": "usage: status id key [ip] [switchCode]"})
         return 2
     dev_id, key = args[0], args[1]
     ip = args[2] if len(args) > 2 else None
+    preferred = args[3] if len(args) > 3 else None
+    # Si le 3e arg ressemble à un code switch (pas une IP), le traiter comme preferred.
+    if ip and not any(c.isdigit() for c in ip.split(".")[0:1]) and "." not in (ip or ""):
+        # ex: status id key switch_led
+        preferred, ip = ip, None
+    elif ip and ip in ("switch_led", "switch_1", "switch", "1", "20"):
+        preferred, ip = ip, None
     try:
         _, st, ver, resolved = _device(dev_id, key, ip)
         if isinstance(st, dict) and (st.get("Error") or st.get("Err")):
@@ -340,23 +381,15 @@ def cmd_status(args: list[str]) -> int:
             )
             return 1
         dps = st.get("dps") if isinstance(st, dict) else None
-        on = None
-        if isinstance(dps, dict):
-            for k in ("20", "1", "switch_led", "switch_1"):
-                if k in dps:
-                    on = bool(dps[k])
-                    break
-            if on is None:
-                for v in dps.values():
-                    if isinstance(v, bool):
-                        on = v
-                        break
+        on = _read_on(dps, preferred) if isinstance(dps, dict) else None
+        switch_dp = _read_switch_dp(dps, preferred) if isinstance(dps, dict) else None
         climate = _parse_climate(dps)
         battery = _parse_battery(dps)
         _out(
             {
                 "ok": True,
                 "on": on,
+                "switch_dp": switch_dp,
                 "dps": dps,
                 "temperature": climate["temperature"],
                 "humidity": climate["humidity"],

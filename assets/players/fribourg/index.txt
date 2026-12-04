@@ -1,0 +1,28 @@
+loic-galley|Loic Galley
+ludovic-waeber|Ludovic Waeber
+elijah-neuenschwander|Elijah Neuenschwander
+michael-kapla|Michael Kapla
+simon-seiler|Simon Seiler
+benoit-jecker|Benoit Jecker
+patrik-nemeth|Patrik Nemeth
+william-worge-kreu|William Worge Kreü
+alessio-guignard|Alessio Guignard
+yannick-rathgeb|Yannick Rathgeb
+ludvig-johnson|Ludvig Johnson
+maximilian-streule|Maximilian Streule
+andrea-glauser|Andrea Glauser
+marcus-sorensen|Marcus Sörensen
+lucas-hedlund|Lucas Hedlund
+henrik-borgstrom|Henrik Borgström
+christoph-bertschy|Christoph Bertschy
+samuel-walser|Samuel Walser
+anthony-richard|Anthony Richard
+kevin-nicolet|Kevin Nicolet
+jamiro-reber|Jamiro Reber
+jonas-taibel|Jonas Taibel
+yannik-boppart|Yannik Boppart
+sandro-schmid|Sandro Schmid
+thierry-schild|Thierry Schild
+jan-dorthe|Jan Dorthe
+jacob-de-la-rose|Jacob De la Rose
+nathan-marchon|Nathan Marchon

@@ -6,10 +6,11 @@ import 'package:http/http.dart' as http;
 
 import '../models.dart';
 import 'calendar_service.dart';
+import 'hockey_service.dart';
 import 'home_service.dart';
 import 'ls_match_service.dart';
 import 'nest_music_service.dart';
-import 'party_service.dart';
+import 'super_league_service.dart';
 import 'weather_service.dart';
 
 /// Données préchargées pendant le splash — le tableau s'affiche déjà rempli.
@@ -17,57 +18,65 @@ class BootSeed {
   const BootSeed({
     this.weather,
     this.events = const [],
+    this.calendarErrors = const [],
     this.usingDemoCalendar = true,
-    this.party,
-    this.partyError,
-    this.matches = const [],
-    this.matchError,
     this.playback,
     this.roomTemperature,
     this.roomHumidity,
     this.roomTempUpdatedAt,
+    this.lsMatches = const [],
+    this.hockeyMatches = const [],
+    this.nlStandings = const [],
+    this.sslStandings = const [],
+    this.devicesReady = false,
   });
 
   final WeatherSnapshot? weather;
   final List<CalendarEvent> events;
+  final List<String> calendarErrors;
   final bool usingDemoCalendar;
-  final PartySnapshot? party;
-  final String? partyError;
-  final List<LsMatch> matches;
-  final String? matchError;
   final NestPlayback? playback;
   final double? roomTemperature;
   final double? roomHumidity;
   final DateTime? roomTempUpdatedAt;
+  final List<LsMatch> lsMatches;
+  final List<HockeyMatch> hockeyMatches;
+  final List<NlStandingRow> nlStandings;
+  final List<NlStandingRow> sslStandings;
+  final bool devicesReady;
 }
 
 typedef BootStatus = void Function(String message);
 
-/// Attend le réseau, applique les mises à jour, précharge les services.
+/// Attend le réseau, précharge les services, puis mises à jour système.
 class BootWarmup {
   BootWarmup(this.config);
 
   final AppConfig config;
 
   Future<BootSeed> run(BootStatus onStatus) async {
-    // Les tests widget ne doivent pas attendre le réseau / apt.
     if (_underTest) {
       onStatus('Prêt');
       return const BootSeed();
     }
 
-    await _step(onStatus, 'Connexion réseau…', _waitNetwork);
+    await _step(onStatus, 'Connexion Internet…', _waitNetwork);
 
-    // Capteur salon dès que le réseau est là (prioritaire au boot / reboot).
     double? roomTemp;
     double? roomHumidity;
     DateTime? roomTempUpdatedAt;
-    await _step(onStatus, 'Température salon…', () async {
-      final home = HomeService(config);
+    var devicesReady = false;
+    final home = HomeService(config);
+
+    await _step(onStatus, 'Maison & température…', () async {
       await home.refreshClimate().timeout(const Duration(seconds: 28));
       roomTemp = home.roomTemperature;
       roomHumidity = home.roomHumidity;
       roomTempUpdatedAt = home.roomTempUpdatedAt;
+      try {
+        await home.refreshStates().timeout(const Duration(seconds: 25));
+        devicesReady = true;
+      } catch (_) {}
     });
 
     WeatherSnapshot? weather;
@@ -76,9 +85,12 @@ class BootWarmup {
     });
 
     var events = <CalendarEvent>[];
+    var calendarErrors = <String>[];
     var usingDemo = !config.hasCalendars;
     await _step(onStatus, 'Calendrier…', () async {
-      events = await CalendarService().fetch(config);
+      final result = await CalendarService().fetchDetailed(config);
+      events = result.events;
+      calendarErrors = result.errors;
       usingDemo = !config.hasCalendars;
     });
 
@@ -87,44 +99,66 @@ class BootWarmup {
       playback = await NestMusicService(config).status();
     });
 
-    PartySnapshot? party;
-    String? partyError;
-    await _step(onStatus, 'Agenda…', () async {
-      try {
-        party = await PartyService().fetch(config);
-      } catch (e) {
-        partyError = '$e'.replaceFirst('Bad state: ', '');
-      }
+    var lsMatches = <LsMatch>[];
+    var hockeyMatches = <HockeyMatch>[];
+    var nlStandings = <NlStandingRow>[];
+    var sslStandings = <NlStandingRow>[];
+    await _step(onStatus, 'Sports…', () async {
+      final lsSvc = LsMatchService();
+      final hockey = HockeyService();
+      final ssl = SuperLeagueService();
+      await Future.wait([
+        () async {
+          try {
+            lsMatches = await lsSvc.fetch();
+          } catch (e) {
+            debugPrint('Boot LS: $e');
+          }
+        }(),
+        () async {
+          try {
+            hockeyMatches = await hockey.fetchFribourgGames();
+          } catch (e) {
+            debugPrint('Boot hockey: $e');
+          }
+        }(),
+        () async {
+          try {
+            nlStandings = await hockey.fetchStandings();
+          } catch (e) {
+            debugPrint('Boot NL: $e');
+          }
+        }(),
+        () async {
+          try {
+            sslStandings = await ssl.fetchStandings();
+          } catch (e) {
+            debugPrint('Boot SSL: $e');
+          }
+        }(),
+      ]);
     });
 
-    List<LsMatch> matches = const [];
-    String? matchError;
-    await _step(onStatus, 'Matchs…', () async {
-      try {
-        matches = await LsMatchService().fetch();
-      } catch (e) {
-        matchError = '$e';
-      }
-    });
-
-    // Après les services : un apt long ne doit pas bloquer les lampes.
+    // apt en dernier — ne bloque pas l’affichage des données.
     await _step(onStatus, 'Mises à jour…', _applyUpdates);
 
     onStatus('Prêt');
-    await Future<void>.delayed(const Duration(milliseconds: 350));
+    await Future<void>.delayed(const Duration(milliseconds: 280));
 
     return BootSeed(
       weather: weather,
       events: events,
+      calendarErrors: calendarErrors,
       usingDemoCalendar: usingDemo,
-      party: party,
-      partyError: partyError,
-      matches: matches,
-      matchError: matchError,
       playback: playback,
       roomTemperature: roomTemp,
       roomHumidity: roomHumidity,
       roomTempUpdatedAt: roomTempUpdatedAt,
+      lsMatches: lsMatches,
+      hockeyMatches: hockeyMatches,
+      nlStandings: nlStandings,
+      sslStandings: sslStandings,
+      devicesReady: devicesReady,
     );
   }
 
@@ -135,14 +169,14 @@ class BootWarmup {
   ) async {
     onStatus(label);
     try {
-      await action().timeout(const Duration(seconds: 45));
+      await action().timeout(const Duration(seconds: 50));
     } catch (e, st) {
       debugPrint('BootWarmup [$label]: $e\n$st');
     }
   }
 
   Future<void> _waitNetwork() async {
-    for (var i = 0; i < 40; i++) {
+    for (var i = 0; i < 60; i++) {
       try {
         final r = await http
             .get(Uri.parse('https://connectivitycheck.gstatic.com/generate_204'))

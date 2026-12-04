@@ -9,3 +9,4 @@ linter:
 analyzer:
   exclude:
     - build/**
+    - lib/widgets/_archives/**

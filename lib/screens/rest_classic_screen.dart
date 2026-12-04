@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -7,10 +5,12 @@ import '../models.dart';
 import '../services/agenda_helpers.dart';
 import '../services/ls_match_service.dart';
 import '../services/nest_music_service.dart';
+import '../services/team_logo_cache.dart';
 import '../services/weather_service.dart';
 import '../theme.dart';
 import '../widgets/photo_backdrop.dart';
 import '../widgets/rest_music_bubble.dart';
+import '../widgets/snowfall.dart';
 
 /// Veille classique — fond sunset (comme le démarrage), horloge cinéma.
 class RestClassicScreen extends StatefulWidget {
@@ -26,23 +26,26 @@ class RestClassicScreen extends StatefulWidget {
     this.upcomingEvents = const [],
     this.todayEvents = const [],
     this.todayEventCount = 0,
-    this.todayMatch,
-    this.nextMatch,
     this.dayContext = 'off',
     this.presencePlace,
     this.playback,
     this.leaveAt,
     this.leaveHomeLabel,
-    this.partyGuestCount,
-    this.partyTitle,
     this.showClimate = true,
     this.showWeather = true,
     this.showNextEvent = true,
+    this.showSnow = true,
+    this.wallpaperId = '',
+    this.lsMatches = const [],
+    this.hockeyMatches = const [],
     this.onMusicPlayPause,
     this.onMusicPrevious,
     this.onMusicNext,
     this.onMusicStop,
     this.onOpenMusic,
+    this.onOpenWeather,
+    this.onOpenAgenda,
+    this.onOpenSports,
   });
 
   final DateTime now;
@@ -55,23 +58,26 @@ class RestClassicScreen extends StatefulWidget {
   final List<CalendarEvent> upcomingEvents;
   final List<CalendarEvent> todayEvents;
   final int todayEventCount;
-  final LsMatch? todayMatch;
-  final LsMatch? nextMatch;
   final String dayContext;
   final String? presencePlace;
   final NestPlayback? playback;
   final String? leaveAt;
   final String? leaveHomeLabel;
-  final int? partyGuestCount;
-  final String? partyTitle;
   final bool showClimate;
   final bool showWeather;
   final bool showNextEvent;
+  final bool showSnow;
+  final String wallpaperId;
+  final List<LsMatch> lsMatches;
+  final List<HockeyMatch> hockeyMatches;
   final VoidCallback? onMusicPlayPause;
   final VoidCallback? onMusicPrevious;
   final VoidCallback? onMusicNext;
   final VoidCallback? onMusicStop;
   final VoidCallback? onOpenMusic;
+  final VoidCallback? onOpenWeather;
+  final VoidCallback? onOpenAgenda;
+  final VoidCallback? onOpenSports;
 
   @override
   State<RestClassicScreen> createState() => _RestClassicScreenState();
@@ -128,10 +134,6 @@ class _RestClassicScreenState extends State<RestClassicScreen>
         : 'Bercher';
     final w = widget.showWeather ? widget.weather : null;
     final next = widget.showNextEvent ? widget.nextEvent : null;
-    final match = widget.todayMatch ?? widget.nextMatch;
-    final playing = widget.playback != null &&
-        (widget.playback!.playing ||
-            (widget.playback!.title ?? '').trim().isNotEmpty);
 
     return Scaffold(
       backgroundColor: SalonTheme.bg,
@@ -145,31 +147,11 @@ class _RestClassicScreenState extends State<RestClassicScreen>
           return Stack(
             fit: StackFit.expand,
             children: [
-              // Même fond que le splash / démarrage
-              Image.asset(
-                PhotoBackdrop.bundledWallpaper,
-                fit: BoxFit.cover,
-                alignment: Alignment.center,
-                errorBuilder: (_, __, ___) => const ColoredBox(
-                  color: Color(0xFF1A120E),
-                ),
+              AdaptiveWallpaper(
+                wallpaperId: widget.wallpaperId,
+                dimmed: night,
               ),
-              // Voile léger — laisse le sunset bien visible
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.black.withValues(alpha: night ? 0.48 : 0.28),
-                      Colors.black.withValues(alpha: night ? 0.18 : 0.06),
-                      const Color(0xFF1A100C).withValues(alpha: night ? 0.62 : 0.42),
-                    ],
-                    stops: const [0.0, 0.45, 1.0],
-                  ),
-                ),
-              ),
-              // Halo chaud derrière l'horloge
+              if (widget.showSnow) const Snowfall(),
               Align(
                 alignment: const Alignment(0, -0.06),
                 child: Opacity(
@@ -200,12 +182,7 @@ class _RestClassicScreenState extends State<RestClassicScreen>
                     padding: const EdgeInsets.fromLTRB(28, 18, 28, 18),
                     child: Column(
                       children: [
-                        _TopRow(
-                          place: place,
-                          playing: playing,
-                          track: widget.playback?.displayTitle,
-                          onTrackTap: playing ? widget.onOpenMusic : null,
-                        ),
+                        _TopRow(place: place),
                         Expanded(
                           child: Transform.translate(
                             offset: Offset(0, (1 - enter) * 24),
@@ -259,8 +236,12 @@ class _RestClassicScreenState extends State<RestClassicScreen>
                           roomHumidity:
                               widget.showClimate ? widget.roomHumidity : null,
                           nextEvent: next,
-                          match: match,
                           now: now,
+                          lsMatches: widget.lsMatches,
+                          hockeyMatches: widget.hockeyMatches,
+                          onOpenWeather: widget.onOpenWeather,
+                          onOpenAgenda: widget.onOpenAgenda,
+                          onOpenSports: widget.onOpenSports,
                         ),
                       ],
                     ),
@@ -276,17 +257,9 @@ class _RestClassicScreenState extends State<RestClassicScreen>
 }
 
 class _TopRow extends StatelessWidget {
-  const _TopRow({
-    required this.place,
-    required this.playing,
-    this.track,
-    this.onTrackTap,
-  });
+  const _TopRow({required this.place});
 
   final String place;
-  final bool playing;
-  final String? track;
-  final VoidCallback? onTrackTap;
 
   @override
   Widget build(BuildContext context) {
@@ -317,15 +290,6 @@ class _TopRow extends StatelessWidget {
               ),
             ),
           ],
-        ),
-        const Spacer(),
-        _Pill(
-          icon: playing ? Icons.graphic_eq_rounded : Icons.touch_app_rounded,
-          label: playing && (track ?? '').trim().isNotEmpty
-              ? track!.trim()
-              : 'Toucher pour réveiller',
-          accent: playing,
-          onTap: onTrackTap,
         ),
       ],
     );
@@ -396,139 +360,187 @@ class _BottomDock extends StatelessWidget {
     required this.roomTemp,
     required this.roomHumidity,
     required this.nextEvent,
-    required this.match,
     required this.now,
+    this.lsMatches = const [],
+    this.hockeyMatches = const [],
+    this.onOpenWeather,
+    this.onOpenAgenda,
+    this.onOpenSports,
   });
 
   final WeatherSnapshot? weather;
   final double? roomTemp;
   final double? roomHumidity;
   final CalendarEvent? nextEvent;
-  final LsMatch? match;
   final DateTime now;
+  final List<LsMatch> lsMatches;
+  final List<HockeyMatch> hockeyMatches;
+  final VoidCallback? onOpenWeather;
+  final VoidCallback? onOpenAgenda;
+  final VoidCallback? onOpenSports;
+
+  /// Jour J = match du jour (même terminé). Le lendemain = prochain à venir.
+  LsMatch? get _nextLs {
+    final today = lsMatches.where((m) => m.isToday).toList();
+    if (today.isNotEmpty) {
+      today.sort((a, b) {
+        if (a.isLive != b.isLive) return a.isLive ? -1 : 1;
+        return b.date.compareTo(a.date);
+      });
+      return today.first;
+    }
+    final upcoming = lsMatches.where((m) => !m.isFinished).toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
+    return upcoming.isEmpty ? null : upcoming.first;
+  }
+
+  /// Jour J = match du jour (même terminé). Le lendemain = prochain à venir.
+  HockeyMatch? get _nextHockey {
+    final today = hockeyMatches.where((m) => m.isToday).toList();
+    if (today.isNotEmpty) {
+      today.sort((a, b) {
+        if (a.isLive != b.isLive) return a.isLive ? -1 : 1;
+        return b.date.compareTo(a.date);
+      });
+      return today.first;
+    }
+    final upcoming = hockeyMatches.where((m) => !m.isFinished).toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
+    return upcoming.isEmpty ? null : upcoming.first;
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            color: Colors.black.withValues(alpha: 0.38),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Colors.white.withValues(alpha: 0.10),
-                Colors.white.withValues(alpha: 0.03),
-                Colors.black.withValues(alpha: 0.25),
-              ],
-            ),
-          ),
-          child: Row(
-            children: [
-              if (weather != null)
-                Expanded(
-                  child: _DockTile(
-                    icon: WeatherLabels.icon(weather!.code),
-                    title:
-                        '${weather!.temperature.toStringAsFixed(0)}° · ${WeatherLabels.phrase(weather!.code)}',
-                    subtitle:
-                        '${weather!.minTemp.round()}° / ${weather!.maxTemp.round()}°'
-                        '${weather!.humidity != null ? ' · ${weather!.humidity!.round()}%' : ''}',
-                  ),
+    final ls = _nextLs;
+    final hk = _nextHockey;
+
+    final left = <Widget>[];
+    if (weather != null) {
+      left.add(
+        _DockInfoLine(
+          icon: WeatherLabels.icon(weather!.code),
+          title:
+              '${weather!.temperature.toStringAsFixed(0)}° · ${WeatherLabels.phrase(weather!.code)}',
+          subtitle:
+              '${weather!.minTemp.round()}° / ${weather!.maxTemp.round()}°'
+              '${weather!.humidity != null ? ' · ${weather!.humidity!.round()}%' : ''}',
+          onTap: onOpenWeather,
+        ),
+      );
+    }
+    if (roomTemp != null) {
+      left.add(
+        _DockInfoLine(
+          icon: Icons.thermostat_rounded,
+          title: '${roomTemp!.toStringAsFixed(1)}° salon',
+          subtitle: roomHumidity == null
+              ? 'Climat'
+              : '${roomHumidity!.round()}% humidité',
+        ),
+      );
+    }
+    if (nextEvent != null) {
+      left.add(
+        _DockInfoLine(
+          icon: Icons.event_rounded,
+          title: nextEvent!.title,
+          subtitle: AgendaHelpers.countdownLabel(nextEvent!, now),
+          emphasize: AgendaHelpers.isSoon(nextEvent!, now),
+          onTap: onOpenAgenda,
+        ),
+      );
+    }
+
+    final matches = <Widget>[];
+    if (ls != null) {
+      matches.add(_DockMatchLine.ls(ls, onTap: onOpenSports));
+    }
+    if (hk != null) {
+      matches.add(_DockMatchLine.hockey(hk, onTap: onOpenSports));
+    }
+
+    if (left.isEmpty && matches.isEmpty) return const SizedBox.shrink();
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        color: const Color(0xFF121A28),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (left.isNotEmpty)
+              Expanded(
+                flex: 5,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (var i = 0; i < left.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 12),
+                      left[i],
+                    ],
+                  ],
                 ),
-              if (weather != null &&
-                  (roomTemp != null || nextEvent != null || match != null))
-                _vDivider(),
-              if (roomTemp != null)
-                Expanded(
-                  child: _DockTile(
-                    icon: Icons.thermostat_rounded,
-                    title: '${roomTemp!.toStringAsFixed(1)}° salon',
-                    subtitle: roomHumidity == null
-                        ? 'Climat'
-                        : '${roomHumidity!.round()}% humidité',
-                  ),
+              ),
+            if (left.isNotEmpty && matches.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Container(
+                  width: 1,
+                  color: Colors.white.withValues(alpha: 0.12),
                 ),
-              if (roomTemp != null && (nextEvent != null || match != null))
-                _vDivider(),
-              if (nextEvent != null)
-                Expanded(
-                  flex: 1,
-                  child: _DockTile(
-                    icon: Icons.event_rounded,
-                    title: nextEvent!.title,
-                    subtitle:
-                        '${AgendaHelpers.countdownLabel(nextEvent!, now)}'
-                        '${nextEvent!.allDay ? '' : ' · ${DateFormat('HH:mm').format(nextEvent!.start)}'}',
-                    emphasize: AgendaHelpers.isSoon(nextEvent!, now),
-                  ),
-                )
-              else if (match != null)
-                Expanded(
-                  child: _DockTile(
-                    icon: Icons.sports_soccer_rounded,
-                    title: match!.vsShortLabel,
-                    subtitle:
-                        '${LsMatchService.formatChipDate(match!.date)} · ${match!.kickoff}',
-                  ),
+              ),
+            if (matches.isNotEmpty)
+              Expanded(
+                flex: 6,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (var i = 0; i < matches.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 12),
+                      matches[i],
+                    ],
+                  ],
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );
   }
-
-  Widget _vDivider() => Container(
-        width: 1,
-        height: 42,
-        margin: const EdgeInsets.symmetric(horizontal: 12),
-        color: Colors.white.withValues(alpha: 0.12),
-      );
 }
 
-class _DockTile extends StatelessWidget {
-  const _DockTile({
+class _DockInfoLine extends StatelessWidget {
+  const _DockInfoLine({
     required this.icon,
     required this.title,
     required this.subtitle,
     this.emphasize = false,
+    this.onTap,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final bool emphasize;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final row = Row(
       children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: (emphasize ? SalonTheme.accent : Colors.white)
-                .withValues(alpha: emphasize ? 0.22 : 0.08),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.12),
-            ),
-          ),
-          child: Icon(
-            icon,
-            size: 18,
-            color: emphasize
-                ? const Color(0xFFB3D0FF)
-                : Colors.white.withValues(alpha: 0.9),
-          ),
+        Icon(
+          icon,
+          size: 18,
+          color: emphasize
+              ? SalonTheme.accent
+              : SalonTheme.sand.withValues(alpha: 0.85),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -545,18 +557,21 @@ class _DockTile extends StatelessWidget {
                   color: Colors.white,
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
+                  height: 1.15,
                 ),
               ),
+              const SizedBox(height: 2),
               Text(
                 subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
+                  fontFamily: SalonTheme.uiFont,
                   color: emphasize
-                      ? const Color(0xFFB3D0FF)
-                      : Colors.white.withValues(alpha: 0.5),
+                      ? SalonTheme.accent
+                      : Colors.white.withValues(alpha: 0.48),
                   fontSize: 12,
-                  fontWeight: emphasize ? FontWeight.w600 : FontWeight.w400,
+                  height: 1.1,
                 ),
               ),
             ],
@@ -564,77 +579,254 @@ class _DockTile extends StatelessWidget {
         ),
       ],
     );
+    if (onTap == null) return row;
+    // Absorbe le tap veille → ouvre la page.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: row,
+    );
   }
 }
 
-class _Pill extends StatelessWidget {
-  const _Pill({
-    required this.icon,
-    required this.label,
-    this.accent = false,
+class _DockMatchLine extends StatelessWidget {
+  const _DockMatchLine({
+    required this.sportIcon,
+    required this.league,
+    required this.opponent,
+    required this.when,
+    required this.homeName,
+    required this.homeUrl,
+    required this.homeFallback,
+    required this.awayName,
+    required this.awayUrl,
+    required this.awayFallback,
+    this.live = false,
     this.onTap,
   });
 
-  final IconData icon;
-  final String label;
-  final bool accent;
+  factory _DockMatchLine.ls(LsMatch match, {VoidCallback? onTap}) {
+    final showScore = match.hasScore && (match.isLive || match.isFinished);
+    final when = showScore
+        ? match.scoreLabel
+        : '${LsMatchService.formatShortDate(match.date).replaceFirst("Aujourd'hui", 'Auj.')} · ${match.kickoff}';
+    return _DockMatchLine(
+      sportIcon: Icons.sports_soccer_rounded,
+      league: 'LS',
+      opponent: match.shortOpponent,
+      when: when,
+      live: match.isLive,
+      homeName: match.homeTeam,
+      homeUrl: match.homeLogoUrl,
+      homeFallback: match.homeLabel,
+      awayName: match.awayTeam,
+      awayUrl: match.awayLogoUrl,
+      awayFallback: match.awayLabel,
+      onTap: onTap,
+    );
+  }
+
+  factory _DockMatchLine.hockey(HockeyMatch match, {VoidCallback? onTap}) {
+    final showScore = match.hasScore && (match.isLive || match.isFinished);
+    final when = showScore
+        ? match.scoreLabel
+        : '${LsMatchService.formatShortDate(match.date).replaceFirst("Aujourd'hui", 'Auj.')} · ${match.kickoff}';
+    final homeLabel =
+        match.homeShort.isNotEmpty ? match.homeShort : match.homeName;
+    final awayLabel =
+        match.awayShort.isNotEmpty ? match.awayShort : match.awayName;
+    final opp =
+        match.opponentName.replaceFirst(RegExp(r'\s*\([A-Z]{3}\)$'), '');
+    return _DockMatchLine(
+      sportIcon: Icons.sports_hockey,
+      league: match.isChl ? 'CHL' : 'FRI',
+      opponent: opp,
+      when: when,
+      live: match.isLive,
+      homeName: match.homeName,
+      homeUrl: match.homeLogoUrl,
+      homeFallback: homeLabel,
+      awayName: match.awayName,
+      awayUrl: match.awayLogoUrl,
+      awayFallback: awayLabel,
+      onTap: onTap,
+    );
+  }
+
+  final IconData sportIcon;
+  final String league;
+  final String opponent;
+  final String when;
+  final String homeName;
+  final String homeUrl;
+  final String homeFallback;
+  final String awayName;
+  final String awayUrl;
+  final String awayFallback;
+  final bool live;
   final VoidCallback? onTap;
+
+  bool get _showLiveScore {
+    // Score à côté dès qu’il y a un score (live) — pas seulement le kickoff.
+    return live && when.contains('–');
+  }
 
   @override
   Widget build(BuildContext context) {
-    final body = ClipRRect(
-      borderRadius: BorderRadius.circular(999),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 220),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
-            color: Colors.black.withValues(alpha: 0.35),
-            border: Border.all(
-              color: accent
-                  ? SalonTheme.accent.withValues(alpha: 0.45)
-                  : Colors.white.withValues(alpha: 0.14),
+    final meta = live
+        ? (_showLiveScore ? 'EN DIRECT' : 'EN DIRECT · $when')
+        : when;
+    final row = Row(
+      children: [
+        _DockLogo(teamName: homeName, remoteUrl: homeUrl, fallback: homeFallback),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5),
+          child: Text(
+            'vs',
+            style: TextStyle(
+              fontFamily: SalonTheme.uiFont,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.4,
+              color: Colors.white.withValues(alpha: 0.35),
             ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+        ),
+        _DockLogo(teamName: awayName, remoteUrl: awayUrl, fallback: awayFallback),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                icon,
-                size: 14,
-                color: accent
-                    ? const Color(0xFFB3D0FF)
-                    : Colors.white.withValues(alpha: 0.85),
+              Text(
+                '$league · $opponent',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: SalonTheme.uiFont,
+                  fontFamilyFallback: SalonTheme.fontFallbacks,
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  height: 1.15,
+                ),
               ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: SalonTheme.uiFont,
-                    color: Colors.white.withValues(alpha: 0.92),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  ),
+              const SizedBox(height: 2),
+              Text(
+                meta,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: SalonTheme.uiFont,
+                  color: live
+                      ? SalonTheme.on
+                      : Colors.white.withValues(alpha: 0.48),
+                  fontSize: 12,
+                  fontWeight: live ? FontWeight.w600 : FontWeight.w400,
+                  height: 1.1,
                 ),
               ),
             ],
           ),
         ),
-      ),
+        if (_showLiveScore) ...[
+          const SizedBox(width: 8),
+          Text(
+            when,
+            style: TextStyle(
+              fontFamily: SalonTheme.displayFont,
+              fontFamilyFallback: SalonTheme.fontFallbacks,
+              fontSize: 22,
+              fontWeight: FontWeight.w500,
+              letterSpacing: 0.5,
+              color: live ? SalonTheme.on : Colors.white,
+            ),
+          ),
+        ],
+        const SizedBox(width: 8),
+        Icon(
+          sportIcon,
+          size: 16,
+          color: SalonTheme.sand.withValues(alpha: 0.55),
+        ),
+      ],
     );
-    if (onTap == null) return body;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: body,
-      ),
+    if (onTap == null) return row;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: row,
     );
   }
 }
+
+class _DockLogo extends StatefulWidget {
+  const _DockLogo({
+    required this.teamName,
+    required this.remoteUrl,
+    required this.fallback,
+  });
+
+  final String teamName;
+  final String remoteUrl;
+  final String fallback;
+
+  @override
+  State<_DockLogo> createState() => _DockLogoState();
+}
+
+class _DockLogoState extends State<_DockLogo> {
+  ImageProvider? _image;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DockLogo oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.teamName != widget.teamName ||
+        oldWidget.remoteUrl != widget.remoteUrl) {
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final img = await TeamLogoCache.resolve(
+      teamName: widget.teamName,
+      remoteUrl: widget.remoteUrl,
+    );
+    if (!mounted) return;
+    setState(() => _image = img);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 22,
+      height: 22,
+      child: _image != null
+          ? Image(image: _image!, fit: BoxFit.contain)
+          : Container(
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(5),
+                color: Colors.white.withValues(alpha: 0.08),
+              ),
+              child: Text(
+                widget.fallback.trim().isNotEmpty
+                    ? widget.fallback.trim().substring(0, 1).toUpperCase()
+                    : '?',
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white70,
+                ),
+              ),
+            ),
+    );
+  }
+}
+

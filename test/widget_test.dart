@@ -8,7 +8,7 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(home: SplashScreen(status: 'Météo…')),
     );
-    expect(find.text('salon Benjamin'), findsOneWidget);
+    expect(find.text('SALON'), findsOneWidget);
     expect(find.text('Météo…'), findsOneWidget);
   });
 }

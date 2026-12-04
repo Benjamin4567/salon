@@ -7,10 +7,11 @@ import '../widgets/chrome.dart';
 import '../widgets/photo_backdrop.dart';
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key, this.status});
+  const SplashScreen({super.key, this.status, this.showSnow = true});
 
   /// Étape en cours (réseau, mises à jour, météo…).
   final String? status;
+  final bool showSnow;
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -61,6 +62,7 @@ class _SplashScreenState extends State<SplashScreen>
     return Scaffold(
       backgroundColor: SalonTheme.bg,
       body: PhotoBackdrop(
+        snow: widget.showSnow,
         child: Atmosphere(
           child: AnimatedBuilder(
             animation: Listenable.merge([_enter, _breathe]),

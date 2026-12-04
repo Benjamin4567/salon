@@ -234,7 +234,7 @@ class HeatingReportService {
 
     final doc = pw.Document(
       title: 'Rapport chauffage — Salon',
-      author: 'Salon Benjamin',
+      author: 'Salon',
     );
     final dfDay = DateFormat('EEEE d MMMM', 'fr_FR');
     final dfShort = DateFormat('d MMM', 'fr_FR');

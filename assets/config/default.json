@@ -16,8 +16,7 @@
       "url": ""
     }
   ],
-  "partyListUrl": "https://events.zonko.ch/liste/hEUiiY2ZfghasNezViXSwMgav4",
-  "nestDeviceName": "Salon Benjamin",
+  "nestDeviceName": "Salon",
   "spotifyClientId": "",
   "spotifyClientSecret": "",
   "spotifyRefreshToken": "",
@@ -33,21 +32,27 @@
   "deviceSyncMinutes": 2,
   "climateRefreshMinutes": 10,
   "musicPollSeconds": 4,
+  "blackoutEnabled": false,
+  "blackoutStartHour": 21,
+  "blackoutStartMinute": 0,
+  "blackoutEndHour": 7,
+  "blackoutEndMinute": 0,
+  "blackoutWeekendStartHour": 23,
+  "blackoutWeekendStartMinute": 0,
+  "blackoutWeekendEndHour": 9,
+  "blackoutWeekendEndMinute": 0,
   "blackoutPeekSeconds": 12,
-  "showDayStrip": true,
   "showMusic": true,
   "showWeather": true,
   "showCalendar": true,
-  "showClimate": true,
   "showHome": true,
-  "showParty": true,
-  "showLsMatches": true,
   "showClockSeconds": true,
-  "briefEnabled": true,
-  "autoShowMorningBrief": true,
-  "restShowClimate": true,
+  "briefEnabled": false,
+  "autoShowMorningBrief": false,
+  "restShowClimate": false,
   "restShowWeather": true,
   "restShowNextEvent": true,
+  "restShowSnow": true,
   "presencePlace": "",
   "presenceUpdatedAt": "",
   "presenceMode": "live",
@@ -61,22 +66,46 @@
     "accessSecret": "",
     "endpoint": "https://openapi-weaz.tuyaeu.com"
   },
-  "adguardMonitorEnabled": true,
-  "adguardHost": "192.168.0.40",
-  "adguardHttpPort": 3000,
-  "adguardSecondaryHost": "192.168.0.17",
-  "adguardSecondaryHttpPort": 80,
-  "adguardUsername": "",
-  "adguardPassword": "",
-  "adguardCheckSeconds": 15,
   "alertEmail": "",
   "smtpHost": "",
   "smtpPort": 587,
   "smtpUser": "",
   "smtpPassword": "",
   "smtpFrom": "",
-  "emailOnAdguardDown": true,
-  "emailOnProtectionOff": true,
+  "ntfyServer": "https://ntfy.sh",
+  "ntfyTopic": "",
+  "announcements": [
+    {
+      "id": "table",
+      "title": "À table",
+      "body": "À table ! On vous attend.",
+      "icon": "restaurant"
+    },
+    {
+      "id": "part5",
+      "title": "On part dans 5 min",
+      "body": "On part dans 5 minutes — chaussures et sacs.",
+      "icon": "directions_run"
+    },
+    {
+      "id": "devoirs",
+      "title": "Silence / devoirs",
+      "body": "Silence — moment devoirs / concentration.",
+      "icon": "school"
+    },
+    {
+      "id": "descend",
+      "title": "Qui descend ?",
+      "body": "Qui peut descendre un instant ?",
+      "icon": "stairs"
+    },
+    {
+      "id": "bonnenuit",
+      "title": "Bonne nuit",
+      "body": "Bonne nuit — écrans off, dodo.",
+      "icon": "bedtime"
+    }
+  ],
   "devices": [
     {
       "id": "lampe",

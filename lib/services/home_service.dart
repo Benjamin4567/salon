@@ -9,8 +9,6 @@ import 'config_store.dart';
 import 'tuya_local_service.dart';
 import 'tuya_service.dart';
 
-enum HomeScene { soir, dodo, fete }
-
 class HomeService {
   HomeService(this.config) {
     _local = TuyaLocalService();
@@ -31,7 +29,6 @@ class HomeService {
   String? roomBatteryState;
   int? roomBatteryPercent;
   String? roomBatteryAlert;
-  HomeScene? activeScene;
 
   /// Empêche le sync 5s pendant une commande / scène.
   var busyLock = false;
@@ -213,133 +210,6 @@ class HomeService {
         rethrow;
       }
     });
-  }
-
-  /// Active une scène, ou la désactive si déjà active (toggle).
-  /// Retourne la scène active après l'action (null = aucune).
-  Future<HomeScene?> toggleScene(HomeScene scene) async {
-    HomeScene? result;
-    await _enqueue(() async {
-      busyLock = true;
-      try {
-        if (activeScene == scene) {
-          await _deactivateScene(scene);
-          activeScene = null;
-          result = null;
-          return;
-        }
-        await _activateScene(scene);
-        activeScene = scene;
-        result = scene;
-      } finally {
-        busyLock = false;
-      }
-    });
-    return result;
-  }
-
-  Future<void> _deactivateScene(HomeScene scene) async {
-    // Retour "normal" : allumer en local.
-    for (final d in lights) {
-      if (!lightState(d.id).online && d.isTuya && !d.isDemo) continue;
-      if (d.isTuya && !d.isDemo) {
-        if (!d.hasLocalTuya) continue;
-        final ip = await _local.setSwitch(d, true);
-        await _rememberLocalIp(d, ip);
-        _lights[d.id] = const DeviceLightState(
-          on: true,
-          brightness: 1,
-          hue: 40,
-          saturation: 0.08,
-          supportsColor: true,
-          supportsBrightness: true,
-          online: true,
-        );
-      } else if (!d.isDemo) {
-        final url = d.onUrl;
-        if (url != null && url.isNotEmpty) {
-          await http.get(Uri.parse(url)).timeout(const Duration(seconds: 5));
-        }
-        _lights[d.id] = lightState(d.id).copyWith(
-          on: true,
-          brightness: 1,
-          hue: 40,
-          saturation: 0.08,
-        );
-      }
-    }
-  }
-
-  Future<void> _activateScene(HomeScene scene) async {
-    switch (scene) {
-      case HomeScene.soir:
-        for (final d in lights) {
-          if (!lightState(d.id).online && d.isTuya && !d.isDemo) continue;
-          if (d.isTuya && !d.isDemo) {
-            if (!d.hasLocalTuya) continue;
-            final ip = await _local.setSwitch(d, true);
-            await _rememberLocalIp(d, ip);
-            _lights[d.id] = const DeviceLightState(
-              on: true,
-              brightness: 0.35,
-              hue: 32,
-              saturation: 0.55,
-              supportsColor: true,
-              supportsBrightness: true,
-              online: true,
-            );
-          } else if (!d.isDemo) {
-            final url = d.onUrl;
-            if (url != null && url.isNotEmpty) {
-              await http
-                  .get(Uri.parse(url))
-                  .timeout(const Duration(seconds: 5));
-            }
-            _lights[d.id] = lightState(d.id).copyWith(on: true);
-          }
-        }
-      case HomeScene.dodo:
-        for (final d in controllableDevices) {
-          if (!lightState(d.id).online) continue;
-          if (d.isTuya && !d.isDemo) {
-            if (!d.hasLocalTuya) continue;
-            final ip = await _local.setSwitch(d, false);
-            await _rememberLocalIp(d, ip);
-            _lights[d.id] =
-                lightState(d.id).copyWith(on: false, clearError: true);
-          } else if (!d.isDemo) {
-            final url = d.offUrl;
-            if (url != null && url.isNotEmpty) {
-              await http
-                  .get(Uri.parse(url))
-                  .timeout(const Duration(seconds: 5));
-            }
-            _lights[d.id] = lightState(d.id).copyWith(on: false);
-          }
-        }
-      case HomeScene.fete:
-        final hues = [0.0, 120.0, 220.0, 280.0];
-        var i = 0;
-        for (final d in lights) {
-          if (!lightState(d.id).online && d.isTuya && !d.isDemo) continue;
-          final hue = hues[i % hues.length];
-          i++;
-          if (d.isTuya && !d.isDemo) {
-            if (!d.hasLocalTuya) continue;
-            final ip = await _local.setSwitch(d, true);
-            await _rememberLocalIp(d, ip);
-            _lights[d.id] = DeviceLightState(
-              on: true,
-              brightness: 0.85,
-              hue: hue,
-              saturation: 0.95,
-              supportsColor: true,
-              supportsBrightness: true,
-              online: true,
-            );
-          }
-        }
-    }
   }
 
   Future<void> refreshClimate() => _refreshClimate();
@@ -547,17 +417,6 @@ class HomeService {
         await setOn(device.id, false);
       }
     }
-  }
-
-  /// Mode « je pars » : tout éteindre (scène active annulée).
-  Future<void> leaveHome() async {
-    await allOff();
-    activeScene = null;
-  }
-
-  /// Mode « je rentre » : annule la scène active (lumières inchangées).
-  Future<void> arriveHome() async {
-    activeScene = null;
   }
 
   Future<void> _enqueue(Future<void> Function() job) {

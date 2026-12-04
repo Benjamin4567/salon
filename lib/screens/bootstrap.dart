@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -5,9 +7,11 @@ import '../services/admin_server.dart';
 import '../services/boot_warmup.dart';
 import '../services/config_controller.dart';
 import '../services/config_store.dart';
+import '../services/connectivity_service.dart';
 import '../services/runtime_controller.dart';
 import '../services/secret_crypto.dart';
 import '../services/security_store.dart';
+import '../widgets/no_internet_gate.dart';
 import 'dashboard_screen.dart';
 import 'splash_screen.dart';
 
@@ -20,10 +24,15 @@ class Bootstrap extends StatefulWidget {
 
 class _BootstrapState extends State<Bootstrap> {
   String _status = 'Démarrage…';
+  bool _showSnow = true;
+  bool _ready = false;
+  bool _online = true;
   Widget? _dashboard;
   ConfigController? _controller;
   RuntimeController? _runtime;
   AdminServer? _admin;
+  final ConnectivityService _connectivity = ConnectivityService();
+  StreamSubscription<bool>? _netSub;
 
   @override
   void initState() {
@@ -43,6 +52,7 @@ class _BootstrapState extends State<Bootstrap> {
     final security = SecurityStore(crypto);
     await security.load();
     final config = await ConfigStore.load();
+    if (mounted) setState(() => _showSnow = config.restShowSnow);
     final controller = ConfigController(config);
     final runtime = RuntimeController();
     final admin = AdminServer(
@@ -58,7 +68,15 @@ class _BootstrapState extends State<Bootstrap> {
     _controller = controller;
     _runtime = runtime;
     _admin = admin;
-    controller.addListener(_onConfigChanged);
+
+    // Internet : gate dès le boot (le portail local reste joignable).
+    _connectivity.start();
+    _netSub = _connectivity.stream.listen((ok) {
+      if (!mounted) return;
+      setState(() => _online = ok);
+    });
+    final online = await _connectivity.checkNow();
+    if (mounted) setState(() => _online = online);
 
     BootSeed seed = const BootSeed();
     try {
@@ -68,49 +86,33 @@ class _BootstrapState extends State<Bootstrap> {
       _setStatus('Presque prêt…');
     }
 
-    // Laisse le mark de marque visible un minimum.
+    // Re-check après le warmup (réseau a pu arriver pendant le boot).
+    final onlineAfter = await _connectivity.checkNow();
+    if (mounted) setState(() => _online = onlineAfter);
+
     final elapsed = DateTime.now().difference(started);
-    final minShow = const Duration(milliseconds: 1600) - elapsed;
+    final minShow = const Duration(milliseconds: 1400) - elapsed;
     if (minShow > Duration.zero) {
       await Future<void>.delayed(minShow);
     }
 
     if (!mounted) return;
+    // Une seule instance Dashboard — plus de recreate au save portail.
     setState(() {
       _dashboard = DashboardScreen(
-        key: ValueKey(controller.config.calendars.length ^
-            controller.config.devices.length),
+        key: const ValueKey('dashboard'),
         controller: controller,
         runtime: runtime,
         seed: seed,
       );
-    });
-  }
-
-  void _onConfigChanged() {
-    final controller = _controller;
-    final runtime = _runtime;
-    if (!mounted || controller == null || runtime == null || _dashboard == null) {
-      return;
-    }
-    setState(() {
-      _dashboard = DashboardScreen(
-        key: ValueKey(Object.hash(
-          controller.config.calendars.map((c) => '${c.id}:${c.url}').join('|'),
-          controller.config.devices.map((d) => d.id).join(','),
-          controller.config.tuya.accessId,
-          controller.config.latitude,
-          controller.config.idleSeconds,
-        )),
-        controller: controller,
-        runtime: runtime,
-      );
+      _ready = true;
     });
   }
 
   @override
   void dispose() {
-    _controller?.removeListener(_onConfigChanged);
+    _netSub?.cancel();
+    _connectivity.dispose();
     _admin?.stop();
     _runtime?.dispose();
     _controller?.dispose();
@@ -119,13 +121,18 @@ class _BootstrapState extends State<Bootstrap> {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 550),
-      child: _dashboard ??
-          SplashScreen(
-            key: const ValueKey('splash'),
-            status: _status,
-          ),
+    if (!_ready || _dashboard == null) {
+      return SplashScreen(
+        key: const ValueKey('splash'),
+        status: _status,
+        showSnow: _showSnow,
+      );
+    }
+
+    return NoInternetGate(
+      online: _online,
+      onRetry: () => unawaited(_connectivity.checkNow()),
+      child: _dashboard!,
     );
   }
 }

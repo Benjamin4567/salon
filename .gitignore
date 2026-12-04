@@ -44,13 +44,6 @@ scripts/ssh-askpass.sh
 *.key
 secrets/
 
-# Android remote local
-android-remote/local.properties
-android-remote/.gradle/
-android-remote/**/build/
-android-remote/**/release/
-android-remote/app/release/
-
 # Large / generated
 *.apk
 *.aab

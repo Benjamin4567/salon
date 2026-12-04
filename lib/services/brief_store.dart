@@ -4,7 +4,7 @@ import 'dart:io';
 import '../models.dart';
 import 'commute_service.dart';
 
-/// Brief du matin poussé par n8n (ou généré localement en fallback).
+/// Brief du matin poussé par un script externe (ou généré localement en fallback).
 class MorningBrief {
   const MorningBrief({
     required this.date,
@@ -204,7 +204,7 @@ class BriefStore {
     );
   }
 
-  /// Brief local si n8n n'a rien poussé (planning manuel + calendrier + météo).
+  /// Brief local si rien n'a été poussé (planning manuel + calendrier + météo).
   static MorningBrief buildLocalFallback({
     required AppConfig config,
     required List<CalendarEvent> events,
@@ -262,7 +262,7 @@ class BriefStore {
       note: context == 'off'
           ? 'Jour off (réglages → Brief matin).'
           : (travel == null
-              ? 'Trajet via OSRM dès que n8n tourne (ou refresh).'
+              ? 'Trajet via OSRM dès que disponible (ou refresh).'
               : 'Trajet OpenStreetMap / OSRM (sans trafic live).'),
       updatedAt: DateTime.now(),
     );

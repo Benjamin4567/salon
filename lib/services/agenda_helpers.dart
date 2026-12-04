@@ -2,6 +2,12 @@ import '../models.dart';
 
 /// Helpers agenda / countdown.
 class AgendaHelpers {
+  /// Nom d'agenda tel que saisi dans le portail (jamais la mention technique).
+  static String calendarName(CalendarEvent e) {
+    final n = e.calendarName.trim();
+    return n.isEmpty ? 'Agenda' : n;
+  }
+
   static CalendarEvent? nextEvent(List<CalendarEvent> events, DateTime now) {
     CalendarEvent? best;
     for (final e in events) {

@@ -14,8 +14,6 @@ class SystemControlSheet extends StatelessWidget {
     this.onRefresh,
     this.doNotDisturb = false,
     this.onToggleDoNotDisturb,
-    this.onOpenSettings,
-    this.onShowBrief,
     this.healthWifi,
     this.healthAdmin,
     this.healthTime,
@@ -31,8 +29,6 @@ class SystemControlSheet extends StatelessWidget {
   final VoidCallback? onRefresh;
   final bool doNotDisturb;
   final VoidCallback? onToggleDoNotDisturb;
-  final VoidCallback? onOpenSettings;
-  final VoidCallback? onShowBrief;
   final String? healthWifi;
   final String? healthAdmin;
   final String? healthTime;
@@ -224,20 +220,6 @@ class SystemControlSheet extends StatelessWidget {
                             label: 'Actualiser',
                             color: SalonTheme.muted,
                             onTap: onRefresh!,
-                          ),
-                        if (onOpenSettings != null)
-                          _SysAction(
-                            icon: Icons.settings_outlined,
-                            label: 'Paramètres',
-                            color: SalonTheme.text,
-                            onTap: onOpenSettings!,
-                          ),
-                        if (onShowBrief != null)
-                          _SysAction(
-                            icon: Icons.wb_twilight_outlined,
-                            label: 'Brief matin',
-                            color: SalonTheme.sand,
-                            onTap: onShowBrief!,
                           ),
                         if (onToggleDoNotDisturb != null)
                           _SysAction(

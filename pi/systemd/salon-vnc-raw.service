@@ -1,0 +1,13 @@
+[Unit]
+Description=Salon DRM capture (internal VNC, portrait)
+After=salon.service
+Requires=salon.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/kmsvnc --device /dev/dri/card0 --port 5901 --fps 15 --listen 127.0.0.1
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

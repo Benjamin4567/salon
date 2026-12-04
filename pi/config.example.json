@@ -17,7 +17,7 @@
     }
   ],
   "partyListUrl": "",
-  "nestDeviceName": "Salon Benjamin",
+  "nestDeviceName": "Salon",
   "spotifyClientId": "",
   "spotifyClientSecret": "",
   "spotifyRefreshToken": "",
@@ -33,6 +33,15 @@
   "deviceSyncMinutes": 2,
   "climateRefreshMinutes": 10,
   "musicPollSeconds": 4,
+  "blackoutEnabled": false,
+  "blackoutStartHour": 21,
+  "blackoutStartMinute": 0,
+  "blackoutEndHour": 7,
+  "blackoutEndMinute": 0,
+  "blackoutWeekendStartHour": 23,
+  "blackoutWeekendStartMinute": 0,
+  "blackoutWeekendEndHour": 9,
+  "blackoutWeekendEndMinute": 0,
   "blackoutPeekSeconds": 12,
   "showDayStrip": true,
   "showMusic": true,
@@ -43,12 +52,46 @@
   "showParty": true,
   "showLsMatches": true,
   "showClockSeconds": true,
-  "briefEnabled": true,
-  "autoShowMorningBrief": true,
+  "briefEnabled": false,
+  "autoShowMorningBrief": false,
   "restShowClimate": true,
   "restShowWeather": true,
   "restShowNextEvent": true,
   "presenceMode": "live",
+  "ntfyServer": "https://ntfy.sh",
+  "ntfyTopic": "",
+  "announcements": [
+    {
+      "id": "table",
+      "title": "À table",
+      "body": "À table ! On vous attend.",
+      "icon": "restaurant"
+    },
+    {
+      "id": "part5",
+      "title": "On part dans 5 min",
+      "body": "On part dans 5 minutes — chaussures et sacs.",
+      "icon": "directions_run"
+    },
+    {
+      "id": "devoirs",
+      "title": "Silence / devoirs",
+      "body": "Silence — moment devoirs / concentration.",
+      "icon": "school"
+    },
+    {
+      "id": "descend",
+      "title": "Qui descend ?",
+      "body": "Qui peut descendre un instant ?",
+      "icon": "stairs"
+    },
+    {
+      "id": "bonnenuit",
+      "title": "Bonne nuit",
+      "body": "Bonne nuit — écrans off, dodo.",
+      "icon": "bedtime"
+    }
+  ],
   "tuya": {
     "accessId": "",
     "accessSecret": "",

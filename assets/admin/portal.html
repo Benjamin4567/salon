@@ -1,11 +1,9 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Salon — Réglages</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
@@ -636,6 +634,44 @@
     font-size: 12px;
     font-weight: 600;
   }
+  .wp-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+    gap: 12px;
+  }
+  .wp-card {
+    position: relative;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    background: #0d1118;
+    cursor: pointer;
+    aspect-ratio: 3 / 4;
+  }
+  .wp-card img, .wp-card .wp-fallback {
+    width: 100%; height: 100%; object-fit: cover; display: block;
+  }
+  .wp-card .wp-fallback {
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(160deg, #3a2418, #1a100c 55%, #0c0a0a);
+    color: var(--sand); font-size: 13px; font-weight: 600; letter-spacing: 0.04em;
+  }
+  .wp-card.selected {
+    box-shadow: 0 0 0 2px var(--sand), 0 12px 28px rgba(0,0,0,0.35);
+    border-color: transparent;
+  }
+  .wp-card .wp-badge {
+    position: absolute; left: 8px; top: 8px;
+    background: rgba(0,0,0,0.65); color: var(--sand);
+    font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 4px 8px; border-radius: 999px; font-weight: 700;
+  }
+  .wp-card .wp-del {
+    position: absolute; right: 6px; bottom: 6px;
+    border: 0; border-radius: 10px; padding: 6px 8px;
+    background: rgba(0,0,0,0.7); color: #f0a0a0; cursor: pointer; font-size: 12px;
+  }
+  .wp-card .wp-del:hover { background: rgba(180,40,40,0.85); color: #fff; }
 </style>
 </head>
 <body>
@@ -651,18 +687,17 @@
     <button type="button" class="nav-btn active" data-go="live"><span class="ico">📡</span> Live</button>
     <div class="nav-sec">Maison</div>
     <button type="button" class="nav-btn" data-go="wifi"><span class="ico">📶</span> Wi‑Fi</button>
-    <button type="button" class="nav-btn" data-go="adguard"><span class="ico">🛡️</span> AdGuard DNS</button>
-    <button type="button" class="nav-btn" data-go="brief"><span class="ico">☀️</span> Brief matin</button>
     <button type="button" class="nav-btn" data-go="calendar"><span class="ico">📅</span> Calendriers</button>
     <button type="button" class="nav-btn" data-go="spotify"><span class="ico">🎵</span> Spotify / Nest</button>
     <button type="button" class="nav-btn" data-go="tuya"><span class="ico">💡</span> Lumières Tuya</button>
     <button type="button" class="nav-btn" data-go="devices"><span class="ico">🔌</span> Appareils</button>
+    <button type="button" class="nav-btn" data-go="announce"><span class="ico">📣</span> Annonces</button>
     <div class="nav-sec">Écran</div>
+    <button type="button" class="nav-btn" data-go="wallpaper"><span class="ico">🖼️</span> Fond d’écran</button>
     <button type="button" class="nav-btn" data-go="screen"><span class="ico">🖥️</span> Écran & lieu</button>
     <button type="button" class="nav-btn" data-go="display"><span class="ico">🧩</span> Affichage</button>
-    <button type="button" class="nav-btn" data-go="party"><span class="ico">🎉</span> Fête</button>
-    <button type="button" class="nav-btn" data-go="photos"><span class="ico">🖼️</span> Photos Frameo</button>
-    <button type="button" class="nav-btn" data-go="heating"><span class="ico">🌡️</span> Chauffage</button>
+    <div class="nav-sec">Aide</div>
+    <button type="button" class="nav-btn" data-go="guide"><span class="ico">📖</span> Ce que fait le Pi</button>
     <div class="nav-sec">Système</div>
     <button type="button" class="nav-btn" data-go="security"><span class="ico">🔐</span> Sécurité</button>
     <button type="button" class="nav-btn" data-go="update"><span class="ico">⬆️</span> Mise à jour</button>
@@ -696,11 +731,6 @@
               <div id="livePresenceMeta" class="hint" style="margin:6px 0 0"></div>
             </div>
             <div class="live-tile">
-              <label>Salon</label>
-              <div class="v" id="liveRoom" style="font-size:28px">—</div>
-              <div id="liveRoomMeta" class="hint" style="margin:6px 0 0"></div>
-            </div>
-            <div class="live-tile">
               <label>Écran</label>
               <div class="v" id="liveScreen" style="font-size:16px">—</div>
             </div>
@@ -711,16 +741,97 @@
           </div>
           <h2 style="margin-top:18px">Appareils</h2>
           <div id="liveDevices" class="grid2" style="margin-top:10px"></div>
-          <div class="actions" style="margin-top:14px">
+          <h2 style="margin-top:18px">Test animations match</h2>
+          <p class="lead" style="margin-top:4px">Overlays plein écran sur le mural (buts, cartons, changements, phases).</p>
+          <p id="goalTestStatus" class="hint"></p>
+          <div class="actions" style="margin-top:10px;flex-wrap:wrap">
+            <button type="button" class="btn" id="goalTestLs">GOAL LS</button>
+            <button type="button" class="btn-ghost" id="goalTestFri">GOAL Fribourg</button>
+            <button type="button" class="btn-ghost" id="cardTestYellow">Carton jaune</button>
+            <button type="button" class="btn-ghost" id="cardTestRed">Carton rouge</button>
+            <button type="button" class="btn-ghost" id="subTest">Changement</button>
+            <button type="button" class="btn-ghost" id="phaseKickoff">Coup d’envoi</button>
+            <button type="button" class="btn-ghost" id="phaseHalfTime">Mi-temps</button>
+            <button type="button" class="btn-ghost" id="phaseSecondHalf">Reprise</button>
+            <button type="button" class="btn-ghost" id="phaseFullTime">Fin du match</button>
             <button type="button" class="btn-ghost" id="liveRefresh">Rafraîchir</button>
           </div>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-guide" data-title="Ce que fait le Pi">
+        <div class="card">
+          <h2>Ce que fait le Pi Salon</h2>
+          <p class="lead">Résumé de l’écran mural familial à Bercher — avec le détail du sport.</p>
+
+          <h3 style="margin:18px 0 8px;font-size:15px;color:var(--sand)">Sport — Lausanne-Sport (foot)</h3>
+          <ul style="margin:0 0 8px 1.1em;padding:0;color:var(--text);font-size:13.5px;line-height:1.55">
+            <li>Prochains matchs Super League (API officielle Aico / CDN LS)</li>
+            <li>Classement Super League sur l’accueil</li>
+            <li>Score en direct pendant le match (rafraîchi ~toutes les 20 s)</li>
+            <li>Sur la veille classique : prochain match LS dans la barre du bas</li>
+            <li><strong>Animation GOAL</strong> uniquement si <em>Lausanne</em> marque (logo + <em>photo du buteur</em> si le nom est connu)</li>
+            <li><strong>Carton jaune / rouge</strong> : overlay plein écran avec photo joueur + minute</li>
+            <li><strong>Changements</strong> : overlay avec photos joueur qui entre / qui sort</li>
+            <li><strong>Phases</strong> : coup d’envoi, mi-temps, reprise, fin du match</li>
+            <li>Photos 1ère équipe (lausanne-sport.ch) — tests portail : Mollet / Custodio / Beloko / Lekoueiry</li>
+            <li>Les événements déjà passés au démarrage ne se rejouent pas — seuls les nouveaux sont animés</li>
+          </ul>
+          <p class="hint">Sources match : cartons, buts et changements viennent de <code>soccerMatchDetail</code> (goalEvents, cardEvents, substitutionEvents).</p>
+
+          <h3 style="margin:18px 0 8px;font-size:15px;color:var(--sand)">Sport — Fribourg-Gottéron (hockey)</h3>
+          <ul style="margin:0 0 8px 1.1em;padding:0;color:var(--text);font-size:13.5px;line-height:1.55">
+            <li>Prochains matchs National League + Champions Hockey League (CHL)</li>
+            <li>Classement NL sur l’accueil</li>
+            <li>Bandeau veille : le jour J le match du jour ; le lendemain le prochain à venir</li>
+            <li><strong>Animation GOAL</strong> uniquement si <em>Fribourg</em> marque (logo + dragon + <em>photo du buteur</em> si le nom est connu)</li>
+            <li>Photos équipe 26/27 en <em>carte joueur</em> (bust tête+maillot, sans détourage) — test portail : Christoph Bertschy</li>
+            <li>Pas de cartons / changements / buteur live : l’API NL publique ne les fournit pas dans la liste des matchs</li>
+          </ul>
+
+          <h3 style="margin:18px 0 8px;font-size:15px;color:var(--sand)">Écran de veille</h3>
+          <ul style="margin:0 0 8px 1.1em;padding:0;color:var(--text);font-size:13.5px;line-height:1.55">
+            <li>Mode classique uniquement (horloge cinéma)</li>
+            <li>Fond d’écran : choisi depuis ce portail (galerie + uploads)</li>
+            <li>Barre du bas : météo du jour + prochain événement agenda + prochains matchs LS &amp; Fribourg</li>
+            <li>Bulle musique (contrôles Nest) si une piste joue</li>
+            <li>Tap sur le fond pour réveiller</li>
+          </ul>
+
+          <h3 style="margin:18px 0 8px;font-size:15px;color:var(--sand)">Accueil mural</h3>
+          <ul style="margin:0 0 8px 1.1em;padding:0;color:var(--text);font-size:13.5px;line-height:1.55">
+            <li>Horloge, agenda familial, météo semaine (Bercher)</li>
+            <li>Lumières Tuya (ex. lampadaire)</li>
+            <li>Musique Spotify → Nest ; si musique active, le classement Super League s’adapte (plus compact)</li>
+            <li>Pages : Accueil, Agenda, Météo, Musique, Sports, Veille</li>
+            <li>Tous les réglages se font ici (plus de Paramètres sur l’écran tactile)</li>
+          </ul>
+
+          <h3 style="margin:18px 0 8px;font-size:15px;color:var(--sand)">Tests depuis ce portail</h3>
+          <p class="lead" style="margin-bottom:6px">Onglet <strong>Live</strong> → boutons de test :</p>
+          <ul style="margin:0 0 8px 1.1em;padding:0;color:var(--text);font-size:13.5px;line-height:1.55">
+            <li>GOAL LS / GOAL Fribourg</li>
+            <li>Carton jaune / Carton rouge / Changement</li>
+            <li>Coup d’envoi / Mi-temps / Reprise / Fin du match</li>
+          </ul>
+          <p class="hint">Les animations GOAL « parfaites » v1 sont archivées dans le code : <code>lib/widgets/_archives/goal_overlay_v1_2026-11-27.dart</code>.</p>
+
+          <h3 style="margin:18px 0 8px;font-size:15px;color:var(--sand)">Autres rôles du Pi</h3>
+          <ul style="margin:0 0 8px 1.1em;padding:0;color:var(--text);font-size:13.5px;line-height:1.55">
+            <li>Serveur réglages sur le port <code>8080</code> (ce portail)</li>
+            <li>Wi‑Fi</li>
+            <li>Calendriers (noms portail / famille)</li>
+            <li>Luminosité, veille, redémarrage app / système</li>
+            <li>Mise à jour OTA via zip</li>
+            <li>Explorateur de fichiers du disque</li>
+          </ul>
         </div>
       </section>
 
       <section class="panel" id="panel-wifi" data-title="Wi‑Fi">
         <div class="card">
           <h2>Connexion réseau</h2>
-          <p class="lead">Connecte le Pi à ton Wi‑Fi ou ouvre le hotspot de setup.</p>
+          <p class="lead">Connecte le Pi à ton Wi‑Fi maison.</p>
           <p id="wifiStatus">Chargement…</p>
           <div class="grid2">
             <div>
@@ -737,173 +848,15 @@
           <div class="actions">
             <button type="button" class="btn-primary" id="wifiConnect">Connecter</button>
             <button type="button" class="btn-ghost" id="wifiScan">Scanner</button>
-            <button type="button" class="btn-ghost" id="wifiHotspot">Hotspot setup</button>
           </div>
           <div id="wifiList"></div>
-          <p class="hint">Hotspot setup (voir config Wi‑Fi sur le Pi) → en général <code>http://10.42.0.1:8080</code></p>
-        </div>
-      </section>
-
-      <section class="panel" id="panel-adguard" data-title="AdGuard DNS">
-        <div class="card">
-          <h2>AdGuard Home</h2>
-          <p class="lead">
-            Alerte plein écran si le DNS <em>primaire</em> ou <em>secondaire (Pi)</em>
-            ne répond plus, ou si la protection est désactivée. Réactivation via
-            l’app téléphone (empreinte + PIN). Contrôles par IP — OK même si le DNS est mort.
-          </p>
-          <label class="check" style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
-            <input type="checkbox" id="adguardMonitorEnabled" checked/>
-            Surveiller AdGuard et alerter sur l’écran
-          </label>
-          <h3 style="margin:8px 0 10px;font-size:15px;opacity:.85">Primaire</h3>
-          <div class="grid2">
-            <div>
-              <label for="adguardHost">IP AdGuard primaire</label>
-              <input id="adguardHost" placeholder="192.168.0.40"/>
-            </div>
-            <div>
-              <label for="adguardHttpPort">Port UI / API</label>
-              <input id="adguardHttpPort" type="number" min="1" max="65535" value="3000"/>
-            </div>
-          </div>
-          <h3 style="margin:16px 0 10px;font-size:15px;opacity:.85">Secondaire (Pi)</h3>
-          <div class="grid2">
-            <div>
-              <label for="adguardSecondaryHost">IP AdGuard secondaire</label>
-              <input id="adguardSecondaryHost" placeholder="192.168.0.17"/>
-            </div>
-            <div>
-              <label for="adguardSecondaryHttpPort">Port UI / API (souvent 80 après wizard)</label>
-              <input id="adguardSecondaryHttpPort" type="number" min="1" max="65535" value="80"/>
-            </div>
-          </div>
-          <div class="grid2">
-            <div>
-              <label for="adguardUsername">Utilisateur AdGuard</label>
-              <input id="adguardUsername" autocomplete="username" placeholder="admin"/>
-            </div>
-            <div>
-              <label for="adguardPassword">Mot de passe</label>
-              <input id="adguardPassword" type="password" autocomplete="current-password" placeholder="••••••••"/>
-            </div>
-          </div>
-          <label for="adguardCheckSeconds">Intervalle de contrôle (sec)</label>
-          <input id="adguardCheckSeconds" type="number" min="5" max="120" value="15"/>
-          <p class="hint">
-            DNS :53 (hors ligne) + API <code>/control/status</code> (protection).
-            User/mdp partagés pour primaire et secondaire.
-          </p>
-        </div>
-        <div class="card" style="margin-top:16px">
-          <h2>Alertes e-mail</h2>
-          <p class="lead">
-            Reçois un mail quand AdGuard est hors ligne et/ou quand la protection
-            est désactivée. Choisis les cas ci-dessous.
-          </p>
-          <label for="alertEmail">Adresse e-mail destinataire</label>
-          <input id="alertEmail" type="email" placeholder="toi@exemple.ch" autocomplete="email"/>
-          <div class="grid2">
-            <div>
-              <label for="smtpHost">Serveur SMTP</label>
-              <input id="smtpHost" placeholder="smtp.gmail.com"/>
-            </div>
-            <div>
-              <label for="smtpPort">Port</label>
-              <input id="smtpPort" type="number" min="1" max="65535" value="587"/>
-            </div>
-          </div>
-          <div class="grid2">
-            <div>
-              <label for="smtpUser">Utilisateur SMTP</label>
-              <input id="smtpUser" autocomplete="username"/>
-            </div>
-            <div>
-              <label for="smtpPassword">Mot de passe SMTP</label>
-              <input id="smtpPassword" type="password" autocomplete="current-password" placeholder="••••••••"/>
-            </div>
-          </div>
-          <label for="smtpFrom">Expéditeur (From)</label>
-          <input id="smtpFrom" placeholder="salon@exemple.ch"/>
-          <label class="check" style="display:flex;gap:8px;align-items:center;margin:12px 0 8px">
-            <input type="checkbox" id="emailOnAdguardDown" checked/>
-            Mail si AdGuard ne répond pas (DNS down)
-          </label>
-          <label class="check" style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
-            <input type="checkbox" id="emailOnProtectionOff" checked/>
-            Mail si la protection est désactivée
-          </label>
-          <p class="hint">
-            Laisse SMTP vide pour désactiver l’envoi. Anti-spam : pas plus d’un
-            mail identique toutes les 5 minutes.
-          </p>
-        </div>
-      </section>
-
-      <section class="panel" id="panel-brief" data-title="Brief matin">
-        <div class="card">
-          <h2>Trajets & planning</h2>
-          <p class="lead">Configure manuellement école / travail. Trajet via OpenStreetMap (OSRM), sans clé API.</p>
-          <div class="grid2">
-            <div>
-              <label for="homeLabel">Nom maison</label>
-              <input id="homeLabel" placeholder="Bercher"/>
-            </div>
-            <div>
-              <label for="homeAddress">Adresse départ</label>
-              <input id="homeAddress" placeholder="Bercher, Switzerland"/>
-            </div>
-          </div>
-          <div class="grid2">
-            <div>
-              <label for="schoolAddress">Adresse école</label>
-              <input id="schoolAddress" placeholder="Rue de Genève 63, 1004 Lausanne"/>
-            </div>
-            <div>
-              <label for="schoolStartAt">Début école (HH:MM)</label>
-              <input id="schoolStartAt" placeholder="08:00"/>
-            </div>
-          </div>
-          <div class="grid2">
-            <div>
-              <label for="workAddress">Adresse travail</label>
-              <input id="workAddress" placeholder="Avenue des Bergières 42, 1004 Lausanne"/>
-            </div>
-            <div>
-              <label for="workStartAt">Début travail (HH:MM)</label>
-              <input id="workStartAt" placeholder="09:00"/>
-            </div>
-          </div>
-          <div class="grid2">
-            <div>
-              <label for="commuteMarginMinutes">Marge trajet (min)</label>
-              <input id="commuteMarginMinutes" type="number" min="0" max="60"/>
-            </div>
-            <div>
-              <label for="briefMorningEndHour">Brief jusqu’à (heure)</label>
-              <input id="briefMorningEndHour" type="number" min="6" max="14"/>
-            </div>
-          </div>
-        </div>
-        <div class="card">
-          <h2>Semaine</h2>
-          <p class="lead">Un choix par jour : École, Travail ou Off.</p>
-          <div class="grid3" id="weekdayPlan">
-            <div><label for="day0">Lundi</label><select id="day0"></select></div>
-            <div><label for="day1">Mardi</label><select id="day1"></select></div>
-            <div><label for="day2">Mercredi</label><select id="day2"></select></div>
-            <div><label for="day3">Jeudi</label><select id="day3"></select></div>
-            <div><label for="day4">Vendredi</label><select id="day4"></select></div>
-            <div><label for="day5">Samedi</label><select id="day5"></select></div>
-            <div><label for="day6">Dimanche</label><select id="day6"></select></div>
-          </div>
         </div>
       </section>
 
       <section class="panel" id="panel-calendar" data-title="Calendriers">
         <div class="card">
           <h2>Agendas iCal</h2>
-          <p class="lead">URL secrète Google Calendar. La mention s’affiche sur le tableau.</p>
+          <p class="lead">Le nom s’affiche sur le tableau. URL secrète Google Calendar.</p>
           <div id="calendars"></div>
           <div class="actions">
             <button type="button" class="btn-ghost" id="addCalendar">+ Ajouter un agenda</button>
@@ -936,12 +889,13 @@
             </div>
           </div>
           <label for="nestDeviceName">Nom Nest (Spotify Connect)</label>
-          <input id="nestDeviceName" placeholder="Salon Benjamin"/>
+          <input id="nestDeviceName" placeholder="Salon"/>
           <label for="spotifyPlaylistUri">Playlist défaut Nest (optionnel)</label>
           <input id="spotifyPlaylistUri" placeholder="spotify:playlist:xxxxxxxx"/>
           <p class="hint">
             Mode simple : lance le Nest à la voix (« Ok Google, joue Spotify »),
-            puis contrôle depuis le mural. Pas de réveil Cast (évite la TV).
+            puis contrôle depuis le mural. Si tu diffuses depuis un autre compte Spotify
+            (téléphone → Nest), le mural bascule en contrôle Cast (play/pause/skip/volume).
           </p>
           <p class="hint" id="spotifyStatus">Refresh token : non connecté</p>
           <div class="actions">
@@ -999,6 +953,22 @@
         </div>
       </section>
 
+      <section class="panel" id="panel-wallpaper" data-title="Fond d’écran">
+        <div class="card">
+          <h2>Fond du mural</h2>
+          <p class="lead">Upload des photos, elles restent sur le Pi. Clique pour activer — le mural et la veille se mettent à jour tout seuls.</p>
+          <div class="actions" style="margin-bottom:14px">
+            <label class="btn-primary" style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;padding:10px 14px;border-radius:10px">
+              <input type="file" id="wpUpload" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden/>
+              Ajouter une photo
+            </label>
+            <button type="button" class="btn-ghost" id="wpRefresh">Rafraîchir</button>
+          </div>
+          <p class="hint" id="wpStatus"></p>
+          <div class="wp-grid" id="wpGrid"></div>
+        </div>
+      </section>
+
       <section class="panel" id="panel-screen" data-title="Écran & lieu">
         <div class="card">
           <h2>Lieu & météo</h2>
@@ -1017,33 +987,18 @@
         </div>
         <div class="card">
           <h2>Horaires écran</h2>
+          <p class="hint">Luminosité toujours à 100 %. Seule l’extinction totale (ci-dessous) éteint l’écran.</p>
           <div class="grid2">
             <div>
-              <label for="idleSeconds">Repos au repos (sec)</label>
+              <label for="idleSeconds">Entrée au repos (sec)</label>
               <input id="idleSeconds" type="number" min="10" max="3600"/>
             </div>
             <div>
-              <label for="nightDimHour">Heure nuit (assombrir)</label>
-              <input id="nightDimHour" type="number" min="0" max="23"/>
+              <label for="musicPollSeconds">Poll musique (sec)</label>
+              <input id="musicPollSeconds" type="number" min="2" max="60"/>
             </div>
           </div>
-          <label for="morningHour">Heure matin (luminosité normale)</label>
-          <input id="morningHour" type="number" min="0" max="23"/>
-          <div class="grid3">
-            <div>
-              <label for="nightDimBrightness">Luminosité nuit %</label>
-              <input id="nightDimBrightness" type="number" min="5" max="100"/>
-            </div>
-            <div>
-              <label for="dndBrightness">Luminosité DND %</label>
-              <input id="dndBrightness" type="number" min="5" max="100"/>
-            </div>
-            <div>
-              <label for="dayBrightness">Luminosité jour %</label>
-              <input id="dayBrightness" type="number" min="5" max="100"/>
-            </div>
-          </div>
-          <div class="grid3">
+          <div class="grid2">
             <div>
               <label for="dataRefreshMinutes">Refresh données (min)</label>
               <input id="dataRefreshMinutes" type="number" min="1" max="60"/>
@@ -1052,30 +1007,78 @@
               <label for="deviceSyncMinutes">Sync appareils (min)</label>
               <input id="deviceSyncMinutes" type="number" min="1" max="30"/>
             </div>
-            <div>
-              <label for="climateRefreshMinutes">Temp. salon (min)</label>
-              <input id="climateRefreshMinutes" type="number" min="1" max="60"/>
-            </div>
-            <div>
-              <label for="musicPollSeconds">Poll musique (sec)</label>
-              <input id="musicPollSeconds" type="number" min="2" max="60"/>
-            </div>
           </div>
+          <input id="nightDimHour" type="hidden" value="21"/>
+          <input id="morningHour" type="hidden" value="7"/>
+          <input id="nightDimBrightness" type="hidden" value="100"/>
+          <input id="dndBrightness" type="hidden" value="100"/>
+          <input id="dayBrightness" type="hidden" value="100"/>
           <label class="inline"><input id="blackoutEnabled" type="checkbox"/> Activer l’extinction totale</label>
-          <div class="grid3">
+          <p class="hint">Horaires distincts : lun–jeu et ven–dim (la nuit appartient au jour où elle commence).</p>
+          <div class="grid2">
             <div>
-              <label for="blackoutStart">Début (HH:MM)</label>
-              <input id="blackoutStart" placeholder="23:00"/>
+              <label>Semaine (lun–jeu)</label>
+              <div class="grid2">
+                <div>
+                  <label for="blackoutStart">Début (HH:MM)</label>
+                  <input id="blackoutStart" placeholder="21:00"/>
+                </div>
+                <div>
+                  <label for="blackoutEnd">Fin (HH:MM)</label>
+                  <input id="blackoutEnd" placeholder="07:00"/>
+                </div>
+              </div>
             </div>
             <div>
-              <label for="blackoutEnd">Fin (HH:MM)</label>
-              <input id="blackoutEnd" placeholder="07:00"/>
-            </div>
-            <div>
-              <label for="blackoutPeekSeconds">Peek tactile (sec)</label>
-              <input id="blackoutPeekSeconds" type="number" min="3" max="120"/>
+              <label>Week-end (ven–dim)</label>
+              <div class="grid2">
+                <div>
+                  <label for="blackoutWeekendStart">Début (HH:MM)</label>
+                  <input id="blackoutWeekendStart" placeholder="23:00"/>
+                </div>
+                <div>
+                  <label for="blackoutWeekendEnd">Fin (HH:MM)</label>
+                  <input id="blackoutWeekendEnd" placeholder="09:00"/>
+                </div>
+              </div>
             </div>
           </div>
+          <label for="blackoutPeekSeconds">Peek tactile (sec)</label>
+          <input id="blackoutPeekSeconds" type="number" min="3" max="120"/>
+        </div>
+      </section>
+
+
+      <section class="panel" id="panel-announce" data-title="Annonces">
+        <div class="card">
+          <h2>Annonces maison (ntfy)</h2>
+          <p class="lead">
+            Le mural envoie une notification push à tous les téléphones abonnés au même topic.
+          </p>
+          <ol class="hint" style="margin:0 0 14px 18px; line-height:1.55">
+            <li>Choisis un topic unique (ex. <code>salon-famille-7k2m</code>) — pas trop facile à deviner.</li>
+            <li>Sur chaque téléphone : installe <strong>ntfy</strong> (App Store / Play Store) → S’abonner à ce topic.</li>
+            <li>Sur le mural : page Annonces → choisir → Envoyer.</li>
+          </ol>
+          <div class="grid2">
+            <div>
+              <label for="ntfyTopic">Topic ntfy</label>
+              <input id="ntfyTopic" placeholder="salon-famille-xxxx"/>
+            </div>
+            <div>
+              <label for="ntfyServer">Serveur</label>
+              <input id="ntfyServer" placeholder="https://ntfy.sh"/>
+            </div>
+          </div>
+          <p class="hint" id="ntfyHint" style="margin-top:8px"></p>
+          <button type="button" class="btn" id="ntfyTest" style="margin-top:8px">Tester une notif</button>
+          <span id="ntfyTestStatus" class="hint" style="margin-left:10px"></span>
+        </div>
+        <div class="card">
+          <h2>Messages préenregistrés</h2>
+          <p class="lead">Affichés sur la page Annonces du mural.</p>
+          <div id="announcements"></div>
+          <button type="button" class="btn ghost" id="addAnnouncement" style="margin-top:10px">+ Ajouter</button>
         </div>
       </section>
 
@@ -1083,94 +1086,17 @@
         <div class="card">
           <h2>Blocs du tableau</h2>
           <p class="lead">Choisis ce qui apparaît sur le mur.</p>
-          <label class="inline"><input id="showDayStrip" type="checkbox"/> Bandeau du jour</label>
           <label class="inline"><input id="showMusic" type="checkbox"/> Barre musique</label>
           <label class="inline"><input id="showWeather" type="checkbox"/> Météo</label>
           <label class="inline"><input id="showCalendar" type="checkbox"/> Calendrier</label>
-          <label class="inline"><input id="showClimate" type="checkbox"/> Climat salon</label>
-          <label class="inline"><input id="showHome" type="checkbox"/> Maison / scènes</label>
-          <label class="inline"><input id="showParty" type="checkbox"/> Compteur fête</label>
-          <label class="inline"><input id="showLsMatches" type="checkbox"/> Matchs Lausanne-Sport</label>
+          <label class="inline"><input id="showHome" type="checkbox" checked/> Lumières (maison)</label>
           <label class="inline"><input id="showClockSeconds" type="checkbox"/> Secondes sur l’horloge</label>
+          <label class="inline"><input id="restShowSnow" type="checkbox"/> Neige (partout)</label>
         </div>
         <div class="card">
-          <h2>Mode repos & brief</h2>
-          <label class="inline"><input id="restShowClimate" type="checkbox"/> Climat en veille</label>
+          <h2>Mode repos</h2>
           <label class="inline"><input id="restShowWeather" type="checkbox"/> Météo en veille</label>
           <label class="inline"><input id="restShowNextEvent" type="checkbox"/> Prochain RDV en veille</label>
-          <label class="inline"><input id="briefEnabled" type="checkbox"/> Brief matin activé</label>
-          <label class="inline"><input id="autoShowMorningBrief" type="checkbox"/> Afficher le brief au réveil</label>
-          <label class="inline"><input id="vacationMode" type="checkbox"/> Mode vacances</label>
-          <label for="presenceMode">Présence téléphone</label>
-          <select id="presenceMode">
-            <option value="live">Live (GPS)</option>
-            <option value="fake">Fake (lieu fictif)</option>
-            <option value="disabled">Désactivée</option>
-          </select>
-        </div>
-      </section>
-
-      <section class="panel" id="panel-party" data-title="Fête">
-        <div class="card">
-          <h2>Fête / invités (Zonko)</h2>
-          <p class="lead">Compteur sous l’horloge (participants + blacklist).</p>
-          <label for="partyListUrl">Lien liste publique Zonko</label>
-          <input id="partyListUrl" placeholder="https://events.zonko.ch/liste/..."/>
-        </div>
-      </section>
-
-      <section class="panel" id="panel-photos" data-title="Photos Frameo">
-        <div class="card">
-          <h2>Photos du cadre</h2>
-          <p class="lead">Fichiers dans <code>/var/lib/salon/photos</code> — défilent sur l’écran de veille.</p>
-          <h3 style="margin:16px 0 8px;font-size:15px;color:var(--sand)">Mode veille</h3>
-          <label for="restMode">Écran de veille</label>
-          <select id="restMode">
-            <option value="frameo">Frameo — diaporama photos</option>
-            <option value="classic">Classique — horloge, match, agenda</option>
-          </select>
-          <h3 style="margin:16px 0 8px;font-size:15px;color:var(--sand)">Paramètres diaporama (Frameo)</h3>
-          <div class="grid-2">
-            <div>
-              <label for="frameoSlideSeconds">Temps entre chaque photo (sec)</label>
-              <input id="frameoSlideSeconds" type="number" min="3" max="120" value="10"/>
-            </div>
-            <div>
-              <label for="frameoCrossfadeMs">Fondue (ms)</label>
-              <input id="frameoCrossfadeMs" type="number" min="200" max="3000" step="50" value="900"/>
-            </div>
-          </div>
-          <label class="inline"><input id="frameoShuffle" type="checkbox"/> Ordre aléatoire</label>
-          <label class="inline"><input id="frameoShowClock" type="checkbox" checked/> Afficher heure + météo</label>
-          <p class="hint">Enregistrement auto comme le reste des réglages.</p>
-          <h3 style="margin:18px 0 8px;font-size:15px;color:var(--sand)">Ajouter des photos</h3>
-          <div id="photoDrop" style="border:2px dashed var(--line);border-radius:16px;padding:28px 18px;text-align:center;background:var(--panel-2);cursor:pointer;transition:border-color .15s,background .15s">
-            <p style="margin:0 0 6px;font-weight:600">Glisse-dépose plusieurs images ici</p>
-            <p class="hint" style="margin:0">ou clique pour choisir (JPG, PNG, WebP) — plusieurs à la fois</p>
-            <input id="photoFile" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple hidden/>
-          </div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
-            <button type="button" class="btn-ghost" id="photoRefresh">Rafraîchir</button>
-          </div>
-          <p id="photoStatus" class="hint"></p>
-          <div id="photoGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-top:12px"></div>
-        </div>
-      </section>
-
-      <section class="panel" id="panel-heating" data-title="Chauffage">
-        <div class="card">
-          <h2>Température salon</h2>
-          <p class="lead">Courbe live 24 h (heures + température) et rapport PDF hebdomadaire.</p>
-          <div id="heatingLiveStats" class="hint">Chargement…</div>
-          <div style="margin-top:14px;padding:12px 10px 6px;background:#0d1118;border:1px solid var(--line);border-radius:14px;height:340px"><canvas id="heatingChart"></canvas></div>
-          <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap">
-            <button type="button" class="btn-ghost" id="heatingRefresh">Rafraîchir courbe</button>
-          </div>
-          <h3 style="margin:22px 0 8px;font-size:15px;color:var(--sand)">Rapport 7 jours</h3>
-          <div id="heatingSummary" class="hint">Chargement…</div>
-          <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">
-            <a class="btn-primary" id="heatingPdf" href="/api/reports/heating/week" target="_blank" rel="noopener">Télécharger le PDF</a>
-          </div>
         </div>
       </section>
 
@@ -1343,6 +1269,7 @@
 
 const $ = (id) => document.getElementById(id);
 let devices = [];
+let announcements = [];
 let calendars = [];
 let selectedSsid = '';
 
@@ -1363,23 +1290,13 @@ function esc(s) {
 function calendarCard(c, i) {
   const el = document.createElement('div');
   el.className = 'device';
-  const label = c.label || 'perso';
   el.innerHTML = `
     <div class="device-top">
       <strong>Agenda ${i + 1}</strong>
       <button type="button" class="btn-danger" data-crm="${i}">Supprimer</button>
     </div>
-    <div class="grid2">
-      <div><label>Nom</label><input data-ck="name" data-ci="${i}" value="${esc(c.name || '')}"/></div>
-      <div><label>Mention</label>
-        <select data-ck="label" data-ci="${i}">
-          <option value="perso" ${label==='perso'?'selected':''}>perso</option>
-          <option value="famille" ${label==='famille'?'selected':''}>famille</option>
-          <option value="travail" ${label==='travail'?'selected':''}>travail</option>
-          <option value="autre" ${label==='autre'?'selected':''}>autre</option>
-        </select>
-      </div>
-    </div>
+    <label>Nom</label>
+    <input data-ck="name" data-ci="${i}" value="${esc(c.name || '')}"/>
     <label>URL iCal secrete</label>
     <textarea data-ck="url" data-ci="${i}" placeholder="https://calendar.google.com/calendar/ical/.../basic.ics">${esc(c.url || '')}</textarea>
   `;
@@ -1456,6 +1373,75 @@ function renderCalendars() {
   });
 }
 
+
+function defaultAnnouncements() {
+  return [
+    { id: 'table', title: 'À table', body: 'À table ! On vous attend.', icon: 'restaurant' },
+    { id: 'part5', title: 'On part dans 5 min', body: 'On part dans 5 minutes — chaussures et sacs.', icon: 'directions_run' },
+    { id: 'devoirs', title: 'Silence / devoirs', body: 'Silence — moment devoirs / concentration.', icon: 'school' },
+    { id: 'descend', title: 'Qui descend ?', body: 'Qui peut descendre un instant ?', icon: 'stairs' },
+    { id: 'bonnenuit', title: 'Bonne nuit', body: 'Bonne nuit — écrans off, dodo.', icon: 'bedtime' },
+  ];
+}
+
+function announcementCard(a, i) {
+  const wrap = document.createElement('div');
+  wrap.className = 'card';
+  wrap.style.marginBottom = '10px';
+  wrap.style.padding = '12px';
+  wrap.innerHTML = `
+    <div class="grid2">
+      <div>
+        <label>Titre</label>
+        <input data-ai="${i}" data-ak="title" value="${(a.title||'').replace(/"/g,'&quot;')}"/>
+      </div>
+      <div>
+        <label>Icône</label>
+        <input data-ai="${i}" data-ak="icon" value="${(a.icon||'campaign').replace(/"/g,'&quot;')}" placeholder="restaurant"/>
+      </div>
+    </div>
+    <label>Message</label>
+    <input data-ai="${i}" data-ak="body" value="${(a.body||'').replace(/"/g,'&quot;')}"/>
+    <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+      <input data-ai="${i}" data-ak="id" value="${(a.id||'').replace(/"/g,'&quot;')}" placeholder="id" style="max-width:160px"/>
+      <button type="button" class="btn ghost" data-arm="${i}">Supprimer</button>
+    </div>`;
+  return wrap;
+}
+
+function renderAnnouncements() {
+  const root = $('announcements');
+  if (!root) return;
+  root.innerHTML = '';
+  announcements.forEach((a, i) => root.appendChild(announcementCard(a, i)));
+  root.querySelectorAll('[data-arm]').forEach(btn => {
+    btn.onclick = () => {
+      announcements.splice(Number(btn.dataset.arm), 1);
+      renderAnnouncements();
+      scheduleAutoSave();
+    };
+  });
+  root.querySelectorAll('[data-ak]').forEach(inp => {
+    inp.oninput = () => {
+      announcements[Number(inp.dataset.ai)][inp.dataset.ak] = inp.value;
+      scheduleAutoSave();
+      updateNtfyHint();
+    };
+  });
+}
+
+function updateNtfyHint() {
+  const el = $('ntfyHint');
+  if (!el) return;
+  const topic = ($('ntfyTopic')?.value || '').trim();
+  const server = (($('ntfyServer')?.value || 'https://ntfy.sh').trim().replace(/\/+$/,'')) || 'https://ntfy.sh';
+  if (!topic) {
+    el.textContent = 'Renseigne un topic pour activer les envois.';
+    return;
+  }
+  el.innerHTML = 'Abonnement téléphone : topic <code>' + topic + '</code> · serveur <code>' + server + '</code>';
+}
+
 function renderDevices() {
   const root = $('devices');
   root.innerHTML = '';
@@ -1473,85 +1459,52 @@ function renderDevices() {
   });
 }
 
-function dayOptions(selected) {
-  const opts = [
-    ['ecole', 'École'],
-    ['travail', 'Travail'],
-    ['off', 'Off'],
-  ];
-  return opts.map(([v, l]) =>
-    `<option value="${v}" ${selected===v?'selected':''}>${l}</option>`
-  ).join('');
-}
+// Champs sans UI (mural simplifié) : renvoyés tels quels pour ne pas être remis à zéro.
+const LEGACY_KEYS = [
+  'alertEmail', 'smtpHost', 'smtpPort', 'smtpUser', 'smtpPassword', 'smtpFrom',
+  'homeLabel', 'homeAddress', 'schoolAddress', 'workAddress',
+  'schoolStartAt', 'workStartAt', 'weekdayPlan', 'commuteMarginMinutes',
+  'briefMorningEndHour', 'vacationMode', 'climateRefreshMinutes', 'restShowClimate',
+  'wallpaperId', 'spotifyNestDeviceId', 'spotifyRefreshToken',
+];
+let _legacyCfg = {};
 
-function fillWeekdays(plan) {
-  const p = (plan && plan.length === 7) ? plan : ['ecole','ecole','ecole','travail','travail','off','off'];
-  for (let i = 0; i < 7; i++) {
-    const el = $('day' + i);
-    if (!el) continue;
-    el.innerHTML = dayOptions(p[i] || 'off');
-  }
-}
-
-function collectWeekdays() {
-  const out = [];
-  for (let i = 0; i < 7; i++) {
-    out.push(($('day' + i).value || 'off').toLowerCase());
-  }
-  return out;
+function calendarSlug(name, fallback) {
+  const slug = String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return slug || fallback || 'perso';
 }
 
 function fill(cfg) {
+  _legacyCfg = {};
+  LEGACY_KEYS.forEach(k => { if (cfg[k] !== undefined) _legacyCfg[k] = cfg[k]; });
   $('latitude').value = cfg.latitude ?? 48.8566;
   $('longitude').value = cfg.longitude ?? 2.3522;
   $('timezone').value = cfg.timezone || 'Europe/Zurich';
   $('idleSeconds').value = cfg.idleSeconds ?? 60;
   $('nightDimHour').value = cfg.nightDimHour ?? 21;
   $('morningHour').value = cfg.morningHour ?? 7;
-  $('nightDimBrightness').value = Math.round((cfg.nightDimBrightness ?? 0.45) * 100);
-  $('dndBrightness').value = Math.round((cfg.dndBrightness ?? 0.18) * 100);
-  $('dayBrightness').value = Math.round((cfg.dayBrightness ?? 1) * 100);
+  // Luminosité forcée à 100 % (plus de modes nuit / DND).
+  $('nightDimBrightness').value = 100;
+  $('dndBrightness').value = 100;
+  $('dayBrightness').value = 100;
   $('dataRefreshMinutes').value = cfg.dataRefreshMinutes ?? 2;
   $('deviceSyncMinutes').value = cfg.deviceSyncMinutes ?? 2;
-  $('climateRefreshMinutes').value = cfg.climateRefreshMinutes ?? 10;
   $('musicPollSeconds').value = cfg.musicPollSeconds ?? 4;
   $('blackoutEnabled').checked = !!cfg.blackoutEnabled;
   const pad = (n) => String(n ?? 0).padStart(2, '0');
   $('blackoutStart').value = pad(cfg.blackoutStartHour ?? 23) + ':' + pad(cfg.blackoutStartMinute ?? 0);
   $('blackoutEnd').value = pad(cfg.blackoutEndHour ?? 7) + ':' + pad(cfg.blackoutEndMinute ?? 0);
+  $('blackoutWeekendStart').value = pad(cfg.blackoutWeekendStartHour ?? cfg.blackoutStartHour ?? 23) + ':' + pad(cfg.blackoutWeekendStartMinute ?? cfg.blackoutStartMinute ?? 0);
+  $('blackoutWeekendEnd').value = pad(cfg.blackoutWeekendEndHour ?? cfg.blackoutEndHour ?? 7) + ':' + pad(cfg.blackoutWeekendEndMinute ?? cfg.blackoutEndMinute ?? 0);
   $('blackoutPeekSeconds').value = cfg.blackoutPeekSeconds ?? 12;
   const on = (id) => { const el = $(id); if (el) el.checked = cfg[id] !== false; };
-  on('showDayStrip'); on('showMusic'); on('showWeather'); on('showCalendar');
-  on('showClimate'); on('showHome'); on('showParty'); on('showLsMatches'); on('showClockSeconds');
-  on('restShowClimate'); on('restShowWeather'); on('restShowNextEvent');
-  on('briefEnabled'); on('autoShowMorningBrief');
-  if ($('restMode')) $('restMode').value = (cfg.restMode === 'classic') ? 'classic' : 'frameo';
-  if ($('frameoSlideSeconds')) $('frameoSlideSeconds').value = cfg.frameoSlideSeconds ?? 10;
-  if ($('frameoCrossfadeMs')) $('frameoCrossfadeMs').value = cfg.frameoCrossfadeMs ?? 900;
-  if ($('frameoShuffle')) $('frameoShuffle').checked = !!cfg.frameoShuffle;
-  if ($('frameoShowClock')) $('frameoShowClock').checked = cfg.frameoShowClock !== false;
-  if ($('vacationMode')) $('vacationMode').checked = !!cfg.vacationMode;
-  if ($('presenceMode')) $('presenceMode').value = cfg.presenceMode || 'live';
-  $('partyListUrl').value = cfg.partyListUrl || '';
-  if ($('adguardMonitorEnabled')) $('adguardMonitorEnabled').checked = cfg.adguardMonitorEnabled !== false;
-  if ($('adguardHost')) $('adguardHost').value = cfg.adguardHost || '192.168.0.40';
-  if ($('adguardHttpPort')) $('adguardHttpPort').value = cfg.adguardHttpPort ?? 3000;
-  if ($('adguardSecondaryHost')) $('adguardSecondaryHost').value = cfg.adguardSecondaryHost || '192.168.0.17';
-  if ($('adguardSecondaryHttpPort')) $('adguardSecondaryHttpPort').value = cfg.adguardSecondaryHttpPort ?? 80;
-  if ($('adguardUsername')) $('adguardUsername').value = cfg.adguardUsername || '';
-  if ($('adguardPassword')) $('adguardPassword').value = cfg.adguardPassword || '';
-  if ($('adguardCheckSeconds')) $('adguardCheckSeconds').value = cfg.adguardCheckSeconds ?? 15;
-  if ($('alertEmail')) $('alertEmail').value = cfg.alertEmail || '';
-  if ($('smtpHost')) $('smtpHost').value = cfg.smtpHost || '';
-  if ($('smtpPort')) $('smtpPort').value = cfg.smtpPort ?? 587;
-  if ($('smtpUser')) $('smtpUser').value = cfg.smtpUser || '';
-  if ($('smtpPassword')) $('smtpPassword').value = cfg.smtpPassword || '';
-  if ($('smtpFrom')) $('smtpFrom').value = cfg.smtpFrom || '';
-  if ($('emailOnAdguardDown')) $('emailOnAdguardDown').checked = cfg.emailOnAdguardDown !== false;
-  if ($('emailOnProtectionOff')) $('emailOnProtectionOff').checked = cfg.emailOnProtectionOff !== false;
+  on('showMusic'); on('showWeather'); on('showCalendar');
+  on('showHome'); on('showClockSeconds');
+  on('restShowWeather'); on('restShowNextEvent');
+  if ($('restShowSnow')) $('restShowSnow').checked = cfg.restShowSnow !== false;
   $('spotifyClientId').value = cfg.spotifyClientId || '';
   $('spotifyClientSecret').value = cfg.spotifyClientSecret || '';
-  $('nestDeviceName').value = cfg.nestDeviceName || 'Salon Benjamin';
+  $('nestDeviceName').value = cfg.nestDeviceName || 'Salon';
   $('spotifyPlaylistUri').value = cfg.spotifyPlaylistUri || '';
   if ($('spotifyShowLiked')) $('spotifyShowLiked').checked = cfg.spotifyShowLiked !== false;
   window._spotifyVisibleIds = Array.isArray(cfg.spotifyVisiblePlaylistIds)
@@ -1566,15 +1519,6 @@ function fill(cfg) {
   $('tuyaAccessId').value = tuya.accessId || '';
   $('tuyaAccessSecret').value = tuya.accessSecret || '';
   $('tuyaEndpoint').value = tuya.endpoint || 'https://openapi-weaz.tuyaeu.com';
-  $('homeLabel').value = cfg.homeLabel || 'Bercher';
-  $('homeAddress').value = cfg.homeAddress || 'Bercher, Switzerland';
-  $('schoolAddress').value = cfg.schoolAddress || '';
-  $('workAddress').value = cfg.workAddress || '';
-  $('schoolStartAt').value = cfg.schoolStartAt || '08:00';
-  $('workStartAt').value = cfg.workStartAt || '09:00';
-  $('commuteMarginMinutes').value = cfg.commuteMarginMinutes ?? 10;
-  $('briefMorningEndHour').value = cfg.briefMorningEndHour ?? 11;
-  fillWeekdays(cfg.weekdayPlan);
   calendars = (cfg.calendars && cfg.calendars.length)
     ? cfg.calendars.map(c => ({...c}))
     : (cfg.calendarIcalUrl
@@ -1584,8 +1528,15 @@ function fill(cfg) {
             { id: 'famille', name: 'Famille', label: 'famille', url: '' },
           ]);
   devices = (cfg.devices || []).map(d => ({...d}));
+  announcements = Array.isArray(cfg.announcements) && cfg.announcements.length
+    ? cfg.announcements.map(a => ({...a}))
+    : defaultAnnouncements();
+  if ($('ntfyTopic')) $('ntfyTopic').value = cfg.ntfyTopic || '';
+  if ($('ntfyServer')) $('ntfyServer').value = cfg.ntfyServer || 'https://ntfy.sh';
   renderCalendars();
   renderDevices();
+  renderAnnouncements();
+  updateNtfyHint();
 }
 
 function parseHm(value, defH, defM) {
@@ -1597,79 +1548,48 @@ function parseHm(value, defH, defM) {
 function collect() {
   const start = parseHm($('blackoutStart').value, 23, 0);
   const end = parseHm($('blackoutEnd').value, 7, 0);
-  return {
+  const wStart = parseHm($('blackoutWeekendStart').value, start.h, start.m);
+  const wEnd = parseHm($('blackoutWeekendEnd').value, end.h, end.m);
+  const out = {
     latitude: Number($('latitude').value),
     longitude: Number($('longitude').value),
     timezone: $('timezone').value.trim() || 'Europe/Zurich',
     idleSeconds: Number($('idleSeconds').value) || 60,
     nightDimHour: Number($('nightDimHour').value),
     morningHour: Number($('morningHour').value),
-    nightDimBrightness: Math.min(1, Math.max(0.05, (Number($('nightDimBrightness').value) || 45) / 100)),
-    dndBrightness: Math.min(1, Math.max(0.05, (Number($('dndBrightness').value) || 18) / 100)),
-    dayBrightness: Math.min(1, Math.max(0.05, (Number($('dayBrightness').value) || 100) / 100)),
+    nightDimBrightness: 1,
+    dndBrightness: 1,
+    dayBrightness: 1,
     dataRefreshMinutes: Number($('dataRefreshMinutes').value) || 2,
     deviceSyncMinutes: Number($('deviceSyncMinutes').value) || 2,
-    climateRefreshMinutes: Number($('climateRefreshMinutes').value) || 10,
     musicPollSeconds: Number($('musicPollSeconds').value) || 4,
     blackoutEnabled: $('blackoutEnabled').checked,
     blackoutStartHour: start.h,
     blackoutStartMinute: start.m,
     blackoutEndHour: end.h,
     blackoutEndMinute: end.m,
+    blackoutWeekendStartHour: wStart.h,
+    blackoutWeekendStartMinute: wStart.m,
+    blackoutWeekendEndHour: wEnd.h,
+    blackoutWeekendEndMinute: wEnd.m,
     blackoutPeekSeconds: Number($('blackoutPeekSeconds').value) || 12,
-    showDayStrip: !!$('showDayStrip')?.checked,
     showMusic: !!$('showMusic')?.checked,
     showWeather: !!$('showWeather')?.checked,
     showCalendar: !!$('showCalendar')?.checked,
-    showClimate: !!$('showClimate')?.checked,
     showHome: !!$('showHome')?.checked,
-    showParty: !!$('showParty')?.checked,
-    showLsMatches: !!$('showLsMatches')?.checked,
     showClockSeconds: !!$('showClockSeconds')?.checked,
-    restShowClimate: !!$('restShowClimate')?.checked,
     restShowWeather: !!$('restShowWeather')?.checked,
     restShowNextEvent: !!$('restShowNextEvent')?.checked,
-    restMode: ($('restMode')?.value === 'classic') ? 'classic' : 'frameo',
-    frameoSlideSeconds: Math.min(120, Math.max(3, Number($('frameoSlideSeconds')?.value) || 10)),
-    frameoCrossfadeMs: Math.min(3000, Math.max(200, Number($('frameoCrossfadeMs')?.value) || 900)),
-    frameoShuffle: !!$('frameoShuffle')?.checked,
-    frameoShowClock: !!$('frameoShowClock')?.checked,
-    briefEnabled: !!$('briefEnabled')?.checked,
-    autoShowMorningBrief: !!$('autoShowMorningBrief')?.checked,
-    vacationMode: !!$('vacationMode')?.checked,
-    presenceMode: ($('presenceMode')?.value || 'live'),
-    partyListUrl: $('partyListUrl').value.trim(),
-    nestDeviceName: $('nestDeviceName').value.trim() || 'Salon Benjamin',
-    adguardMonitorEnabled: !!$('adguardMonitorEnabled')?.checked,
-    adguardHost: ($('adguardHost')?.value || '192.168.0.40').trim() || '192.168.0.40',
-    adguardHttpPort: Math.min(65535, Math.max(1, Number($('adguardHttpPort')?.value) || 3000)),
-    adguardSecondaryHost: ($('adguardSecondaryHost')?.value || '192.168.0.17').trim() || '192.168.0.17',
-    adguardSecondaryHttpPort: Math.min(65535, Math.max(1, Number($('adguardSecondaryHttpPort')?.value) || 80)),
-    adguardUsername: ($('adguardUsername')?.value || '').trim(),
-    adguardPassword: $('adguardPassword')?.value || '',
-    adguardCheckSeconds: Math.min(120, Math.max(5, Number($('adguardCheckSeconds')?.value) || 15)),
-    alertEmail: ($('alertEmail')?.value || '').trim(),
-    smtpHost: ($('smtpHost')?.value || '').trim(),
-    smtpPort: Math.min(65535, Math.max(1, Number($('smtpPort')?.value) || 587)),
-    smtpUser: ($('smtpUser')?.value || '').trim(),
-    smtpPassword: $('smtpPassword')?.value || '',
-    smtpFrom: ($('smtpFrom')?.value || '').trim(),
-    emailOnAdguardDown: !!$('emailOnAdguardDown')?.checked,
-    emailOnProtectionOff: !!$('emailOnProtectionOff')?.checked,
+    restShowSnow: !!$('restShowSnow')?.checked,
+    restMode: 'classic',
+    briefEnabled: false,
+    autoShowMorningBrief: false,
+    nestDeviceName: $('nestDeviceName').value.trim() || 'Salon',
     spotifyClientId: $('spotifyClientId').value.trim(),
     spotifyClientSecret: $('spotifyClientSecret').value.trim(),
     spotifyPlaylistUri: $('spotifyPlaylistUri').value.trim(),
     spotifyShowLiked: !!$('spotifyShowLiked')?.checked,
     spotifyVisiblePlaylistIds: collectSpotifyVisibleIds(),
-    homeLabel: $('homeLabel').value.trim() || 'Bercher',
-    homeAddress: $('homeAddress').value.trim() || 'Bercher, Switzerland',
-    schoolAddress: $('schoolAddress').value.trim(),
-    workAddress: $('workAddress').value.trim(),
-    schoolStartAt: $('schoolStartAt').value.trim() || '08:00',
-    workStartAt: $('workStartAt').value.trim() || '09:00',
-    weekdayPlan: collectWeekdays(),
-    commuteMarginMinutes: Number($('commuteMarginMinutes').value) || 10,
-    briefMorningEndHour: Number($('briefMorningEndHour').value) || 11,
     tuya: {
       accessId: $('tuyaAccessId').value.trim(),
       accessSecret: $('tuyaAccessSecret').value.trim(),
@@ -1678,7 +1598,7 @@ function collect() {
     calendars: calendars.map((c, i) => ({
       id: (c.id || c.label || ('cal' + i)).toString().trim(),
       name: (c.name || 'Agenda').trim(),
-      label: (c.label || 'perso').trim().toLowerCase(),
+      label: calendarSlug(c.name, c.label),
       url: (c.url || '').trim(),
     })),
     devices: devices.map(d => {
@@ -1697,7 +1617,16 @@ function collect() {
       if (d.offUrl) out.offUrl = d.offUrl.trim();
       return out;
     }),
+    ntfyTopic: ($('ntfyTopic')?.value || '').trim(),
+    ntfyServer: ($('ntfyServer')?.value || 'https://ntfy.sh').trim() || 'https://ntfy.sh',
+    announcements: (announcements.length ? announcements : defaultAnnouncements()).map((a, i) => ({
+      id: (a.id || ('a' + i)).toString().trim(),
+      title: (a.title || 'Annonce').trim(),
+      body: (a.body || a.title || '').trim(),
+      icon: (a.icon || 'campaign').trim() || 'campaign',
+    })),
   };
+  return { ..._legacyCfg, ...out, briefEnabled: false, autoShowMorningBrief: false };
 }
 
 function setWifiStatus(msg, cls) {
@@ -1740,17 +1669,6 @@ async function scanWifi() {
 }
 
 $('wifiScan').onclick = () => scanWifi().catch(e => setWifiStatus(String(e), 'err'));
-$('wifiHotspot').onclick = async () => {
-  setWifiStatus('Activation hotspot…');
-  try {
-    const res = await fetch('/api/wifi/hotspot', { method: 'POST' });
-    const data = await res.json();
-    if (!res.ok || data.ok === false) throw new Error(data.error || 'Erreur');
-    await refreshWifi();
-  } catch (e) {
-    setWifiStatus(String(e.message || e), 'err');
-  }
-};
 $('wifiConnect').onclick = async () => {
   setWifiStatus('Connexion…');
   try {
@@ -2045,6 +1963,52 @@ $('tuyaLocalKeys').onclick = async () => {
   }
 };
 
+
+if ($('addAnnouncement')) {
+  $('addAnnouncement').onclick = () => {
+    announcements.push({
+      id: 'a' + Date.now().toString(36),
+      title: 'Nouvelle annonce',
+      body: '',
+      icon: 'campaign',
+    });
+    renderAnnouncements();
+    scheduleAutoSave();
+  };
+}
+if ($('ntfyTopic')) {
+  $('ntfyTopic').oninput = () => { updateNtfyHint(); scheduleAutoSave(); };
+}
+if ($('ntfyServer')) {
+  $('ntfyServer').oninput = () => { updateNtfyHint(); scheduleAutoSave(); };
+}
+if ($('ntfyTest')) {
+  $('ntfyTest').onclick = async () => {
+    const st = $('ntfyTestStatus');
+    st.textContent = 'Envoi…';
+    st.className = 'hint';
+    try {
+      await saveConfig(true);
+      const res = await fetch('/api/announce', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          title: 'Salon - test',
+          body: 'Notification de test depuis le portail.',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) throw new Error(data.error || 'Échec');
+      st.textContent = 'OK — regarde ton téléphone';
+      st.className = 'ok';
+    } catch (e) {
+      st.textContent = String(e.message || e);
+      st.className = 'err';
+    }
+  };
+}
+
 $('addDevice').onclick = () => {
   devices.push({ id: 'lampe', name: 'Lampe', kind: 'light', provider: 'tuya', tuyaDeviceId: '' });
   renderDevices();
@@ -2126,20 +2090,12 @@ async function refreshLive() {
       }
     }
     $('livePresenceMeta').textContent = modeLabel + (ago ? ' · ' + ago : '');
-    const room = data.room || {};
-    $('liveRoom').textContent = room.temperature != null
-      ? (Number(room.temperature).toFixed(1) + '°')
-      : (room.error || '—');
-    $('liveRoomMeta').textContent = room.humidity != null
-      ? ('Humidité ' + Math.round(room.humidity) + '%')
-      : (room.error || '');
     const screen = data.screen || {};
     const bits = [];
     if (screen.blackout) bits.push('blackout');
     else if (screen.resting) bits.push('veille');
     else bits.push('actif');
     if (screen.doNotDisturb) bits.push('nuit');
-    if (data.activeScene) bits.push('scène ' + data.activeScene);
     bits.push('luminosité ' + Math.round((screen.brightness || 0) * 100) + '%');
     $('liveScreen').textContent = bits.join(' · ');
     const music = data.music || {};
@@ -2226,13 +2182,152 @@ refreshAppVersion();
 
 const TITLES = {
   live: 'Live',
-  wifi: 'Wi‑Fi', adguard: 'AdGuard DNS', brief: 'Brief matin', calendar: 'Calendriers', spotify: 'Spotify / Nest',
-  tuya: 'Lumières Tuya', devices: 'Appareils', screen: 'Écran & lieu', party: 'Fête',
-  photos: 'Photos Frameo', heating: 'Chauffage',
+  guide: 'Ce que fait le Pi',
+  wifi: 'Wi‑Fi', calendar: 'Calendriers', spotify: 'Spotify / Nest',
+  tuya: 'Lumières Tuya', devices: 'Appareils',
+  wallpaper: 'Fond d’écran',
+  screen: 'Écran & lieu',
+  display: 'Affichage',
   security: 'Sécurité',
   update: 'Mise à jour',
   files: 'Explorateur'
 };
+
+let wpSelected = '';
+
+function setWpStatus(msg, kind) {
+  const el = $('wpStatus');
+  if (!el) return;
+  el.className = kind === 'err' ? 'err' : (kind === 'ok' ? 'ok' : 'hint');
+  el.textContent = msg || '';
+}
+
+function renderWallpapers(data) {
+  const grid = $('wpGrid');
+  if (!grid) return;
+  wpSelected = (data && data.selected) || '';
+  const items = (data && data.items) || [];
+  grid.innerHTML = '';
+
+  const def = document.createElement('div');
+  def.className = 'wp-card' + (!wpSelected ? ' selected' : '');
+  def.innerHTML = '<div class="wp-fallback">Sunset<br/>(défaut)</div>'
+    + (!wpSelected ? '<span class="wp-badge">Actif</span>' : '');
+  def.onclick = () => selectWallpaper('');
+  grid.appendChild(def);
+
+  items.forEach((it) => {
+    const card = document.createElement('div');
+    const active = wpSelected === it.id;
+    card.className = 'wp-card' + (active ? ' selected' : '');
+    card.innerHTML =
+      '<img src="' + esc(it.url) + '" alt="" loading="lazy"/>'
+      + (active ? '<span class="wp-badge">Actif</span>' : '')
+      + '<button type="button" class="wp-del" title="Supprimer">✕</button>';
+    card.onclick = () => selectWallpaper(it.id);
+    const del = card.querySelector('.wp-del');
+    del.onclick = (e) => {
+      e.stopPropagation();
+      deleteWallpaper(it.id);
+    };
+    grid.appendChild(card);
+  });
+}
+
+async function wpFetch(url, opts, retries) {
+  const n = retries == null ? 1 : retries;
+  const base = Object.assign({ credentials: 'same-origin' }, opts || {});
+  base.headers = Object.assign({ 'Accept': 'application/json' }, base.headers || {});
+  let lastErr;
+  for (let i = 0; i <= n; i++) {
+    try {
+      const res = await fetch(url, base);
+      if (res.status === 401) {
+        window.location.href = '/login';
+        throw new Error('Session expirée — reconnecte-toi');
+      }
+      const text = await res.text();
+      let data = {};
+      try { data = text ? JSON.parse(text) : {}; } catch (_) {
+        throw new Error('Réponse invalide du Pi (' + res.status + ')');
+      }
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || ('HTTP ' + res.status));
+      }
+      return data;
+    } catch (e) {
+      lastErr = e;
+      const msg = String(e && e.message || e);
+      const net = /Failed to fetch|NetworkError|Load failed|network/i.test(msg);
+      if (!net || i === n) break;
+      await new Promise((r) => setTimeout(r, 400 * (i + 1)));
+    }
+  }
+  throw lastErr;
+}
+
+async function loadWallpapers() {
+  try {
+    const data = await wpFetch('/api/wallpapers');
+    renderWallpapers(data);
+    setWpStatus((data.items || []).length + ' photo(s) enregistrée(s)');
+  } catch (e) {
+    renderWallpapers({ selected: wpSelected || '', items: [] });
+    setWpStatus(String(e.message || e), 'err');
+  }
+}
+
+async function selectWallpaper(id) {
+  setWpStatus('Activation…');
+  try {
+    await wpFetch('/api/wallpapers/select', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: id || '' }),
+    });
+    await loadWallpapers();
+    setWpStatus(id ? 'Fond activé' : 'Sunset (défaut) activé', 'ok');
+  } catch (e) {
+    setWpStatus(String(e.message || e), 'err');
+  }
+}
+
+async function deleteWallpaper(id) {
+  if (!confirm('Supprimer cette photo de la galerie ?')) return;
+  setWpStatus('Suppression…');
+  try {
+    await wpFetch('/api/wallpapers?id=' + encodeURIComponent(id), { method: 'DELETE' });
+    await loadWallpapers();
+    setWpStatus('Photo supprimée', 'ok');
+  } catch (e) {
+    setWpStatus(String(e.message || e), 'err');
+  }
+}
+
+async function uploadWallpaper(file) {
+  if (!file) return;
+  setWpStatus('Upload…');
+  try {
+    await wpFetch('/api/wallpapers/upload', {
+      method: 'POST',
+      headers: { 'X-Filename': file.name },
+      body: file,
+    }, 0);
+    await loadWallpapers();
+    setWpStatus('Photo ajoutée et activée', 'ok');
+  } catch (e) {
+    setWpStatus(String(e.message || e), 'err');
+  }
+}
+
+if ($('wpUpload')) {
+  $('wpUpload').onchange = () => {
+    const f = $('wpUpload').files && $('wpUpload').files[0];
+    $('wpUpload').value = '';
+    uploadWallpaper(f);
+  };
+}
+if ($('wpRefresh')) $('wpRefresh').onclick = () => loadWallpapers();
 
 async function loadSecurityStatus() {
   const el = $('secStatus');
@@ -2325,234 +2420,6 @@ if ($('secTotpReset')) $('secTotpReset').onclick = async () => {
 };
 
 loadSecurityStatus();
-
-async function refreshPhotos() {
-  const grid = $('photoGrid');
-  const status = $('photoStatus');
-  if (!grid) return;
-  status.textContent = 'Chargement…';
-  try {
-    const data = await fetch('/api/photos').then(r => r.json());
-    const photos = data.photos || [];
-    status.textContent = photos.length ? (photos.length + ' photo(s)') : 'Aucune photo — ajoute des images.';
-    grid.innerHTML = '';
-    photos.forEach(p => {
-      const card = document.createElement('div');
-      card.style.cssText = 'background:var(--panel-2);border:1px solid var(--line);border-radius:14px;overflow:hidden';
-      card.innerHTML =
-        '<img src="/api/photos/' + encodeURIComponent(p.id) + '" alt="" style="width:100%;height:110px;object-fit:cover;display:block"/>' +
-        '<div style="padding:8px 10px;font-size:12px;color:var(--muted);word-break:break-all">' + esc(p.name) + '</div>' +
-        '<div style="padding:0 10px 10px"><button type="button" class="btn-ghost" data-del="' + esc(p.id) + '">Supprimer</button></div>';
-      grid.appendChild(card);
-    });
-    grid.querySelectorAll('[data-del]').forEach(btn => {
-      btn.onclick = async () => {
-        if (!confirm('Supprimer cette photo ?')) return;
-        await fetch('/api/photos/' + encodeURIComponent(btn.getAttribute('data-del')), { method: 'DELETE' });
-        refreshPhotos();
-      };
-    });
-  } catch (e) {
-    status.textContent = String(e.message || e);
-  }
-}
-
-async function uploadPhotoFiles(fileList) {
-  const status = $('photoStatus');
-  const files = Array.from(fileList || []).filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name));
-  if (!files.length) {
-    status.textContent = 'Aucune image valide';
-    return;
-  }
-  let ok = 0;
-  let fail = 0;
-  for (let i = 0; i < files.length; i++) {
-    const file = files[i];
-    status.textContent = 'Upload ' + (i + 1) + '/' + files.length + ' — ' + file.name;
-    try {
-      const buf = await file.arrayBuffer();
-      const res = await fetch('/api/photos', {
-        method: 'POST',
-        headers: { 'x-filename': file.name, 'Content-Type': 'application/octet-stream' },
-        body: buf,
-      });
-      const data = await res.json();
-      if (!res.ok || data.ok === false) throw new Error(data.error || 'Erreur');
-      ok++;
-    } catch (_) {
-      fail++;
-    }
-  }
-  status.textContent = ok + ' ajoutée(s)' + (fail ? (' · ' + fail + ' échec(s)') : '');
-  const input = $('photoFile');
-  if (input) input.value = '';
-  refreshPhotos();
-}
-
-(function setupPhotoDrop() {
-  const drop = $('photoDrop');
-  const input = $('photoFile');
-  if (!drop || !input) return;
-  const highlight = (on) => {
-    drop.style.borderColor = on ? 'var(--sand)' : 'var(--line)';
-    drop.style.background = on ? 'rgba(212,175,122,0.08)' : 'var(--panel-2)';
-  };
-  drop.addEventListener('click', () => input.click());
-  input.addEventListener('change', () => uploadPhotoFiles(input.files));
-  ['dragenter', 'dragover'].forEach(ev => {
-    drop.addEventListener(ev, (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      highlight(true);
-    });
-  });
-  ['dragleave', 'drop'].forEach(ev => {
-    drop.addEventListener(ev, (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      highlight(false);
-    });
-  });
-  drop.addEventListener('drop', (e) => {
-    const files = e.dataTransfer && e.dataTransfer.files;
-    if (files && files.length) uploadPhotoFiles(files);
-  });
-})();
-
-let heatingChart = null;
-
-function drawHeatingChart(samples) {
-  const canvas = $('heatingChart');
-  if (!canvas || typeof Chart === 'undefined') return;
-  const pts = (samples || []).map(s => ({
-    x: new Date(s.at),
-    y: Number(s.temp),
-    hum: s.humidity != null ? Number(s.humidity) : null,
-  })).filter(p => !isNaN(p.x.getTime()) && !isNaN(p.y));
-  const humPts = pts.filter(p => p.hum != null).map(p => ({ x: p.x, y: p.hum }));
-  const datasets = [{
-    label: 'Température °C',
-    data: pts,
-    borderColor: '#e4c39a',
-    backgroundColor: 'rgba(228,195,154,0.18)',
-    fill: true,
-    tension: 0.25,
-    pointRadius: pts.length > 80 ? 0 : 2,
-    pointHoverRadius: 4,
-    borderWidth: 2.2,
-    yAxisID: 'y',
-  }];
-  if (humPts.length >= 2) {
-    datasets.push({
-      label: 'Humidité %',
-      data: humPts,
-      borderColor: '#6ea8ff',
-      backgroundColor: 'transparent',
-      fill: false,
-      tension: 0.25,
-      pointRadius: 0,
-      borderWidth: 1.4,
-      yAxisID: 'y1',
-    });
-  }
-  if (heatingChart) {
-    heatingChart.data.datasets = datasets;
-    heatingChart.options.scales.y1.display = humPts.length >= 2;
-    heatingChart.update('none');
-    return;
-  }
-  heatingChart = new Chart(canvas.getContext('2d'), {
-    type: 'line',
-    data: { datasets },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: {
-          labels: { color: '#9aa8ba', boxWidth: 12, font: { family: 'DM Sans', size: 12 } }
-        },
-        tooltip: {
-          callbacks: {
-            title: (items) => {
-              const d = items[0] && items[0].parsed ? items[0].parsed.x : null;
-              if (d == null) return '';
-              return new Date(d).toLocaleString('fr-CH', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-            },
-            label: (item) => {
-              const v = item.parsed.y;
-              return item.dataset.label + ': ' + (v == null ? '—' : Number(v).toFixed(1));
-            }
-          }
-        }
-      },
-      scales: {
-        x: {
-          type: 'time',
-          time: { unit: 'hour', displayFormats: { hour: 'HH:mm' }, tooltipFormat: 'HH:mm' },
-          ticks: { color: '#9aa8ba', maxRotation: 0, autoSkip: true, maxTicksLimit: 10 },
-          grid: { color: 'rgba(255,255,255,0.06)' },
-          border: { color: 'rgba(255,255,255,0.1)' }
-        },
-        y: {
-          position: 'left',
-          title: { display: true, text: '°C', color: '#e4c39a' },
-          ticks: { color: '#9aa8ba', callback: (v) => Number(v).toFixed(1) + '°' },
-          grid: { color: 'rgba(255,255,255,0.06)' },
-          border: { color: 'rgba(255,255,255,0.1)' }
-        },
-        y1: {
-          position: 'right',
-          display: humPts.length >= 2,
-          title: { display: true, text: '% hum.', color: '#6ea8ff' },
-          ticks: { color: '#6ea8ff' },
-          grid: { drawOnChartArea: false },
-          border: { color: 'rgba(255,255,255,0.1)' }
-        }
-      }
-    }
-  });
-}
-
-async function refreshHeatingLive() {
-  const el = $('heatingLiveStats');
-  try {
-    const data = await fetch('/api/climate/history?hours=24', { credentials: 'same-origin' }).then(r => r.json());
-    if (!data.ok) throw new Error(data.error || 'Erreur');
-    const min = data.min != null ? Number(data.min).toFixed(1) + '°' : '—';
-    const max = data.max != null ? Number(data.max).toFixed(1) + '°' : '—';
-    const avg = data.avg != null ? Number(data.avg).toFixed(1) + '°' : '—';
-    if (el) el.innerHTML = '24 h · Min ' + min + ' · Max ' + max + ' · Moy ' + avg + ' · ' + (data.sampleCount || 0) + ' mesures';
-    drawHeatingChart(data.samples || []);
-  } catch (e) {
-    if (el) el.textContent = String(e.message || e);
-  }
-}
-
-async function refreshHeating() {
-  const el = $('heatingSummary');
-  if (!el) return;
-  el.textContent = 'Chargement…';
-  try {
-    const data = await fetch('/api/reports/heating/week.json', { credentials: 'same-origin' }).then(r => r.json());
-    if (!data.ok) throw new Error(data.error || 'Erreur');
-    const min = data.overallMin != null ? data.overallMin.toFixed(1) + '°' : '—';
-    const max = data.overallMax != null ? data.overallMax.toFixed(1) + '°' : '—';
-    const avg = data.overallAvg != null ? data.overallAvg.toFixed(1) + '°' : '—';
-    el.innerHTML =
-      '<strong>' + esc(data.from) + ' → ' + esc(data.to) + '</strong><br/>' +
-      'Min ' + min + ' · Max ' + max + ' · Moy ' + avg +
-      ' · ' + (data.sampleCount || 0) + ' mesures';
-  } catch (e) {
-    el.textContent = String(e.message || e);
-  }
-  refreshHeatingLive();
-}
-
-if ($('photoRefresh')) $('photoRefresh').onclick = refreshPhotos;
-if ($('heatingRefresh')) $('heatingRefresh').onclick = refreshHeating;
-refreshPhotos();
-refreshHeating();
 
 let fsCurrent = '';
 let fsParent = null;
@@ -2885,8 +2752,8 @@ function showPanel(id) {
   document.querySelector('.panels').classList.toggle('wide', id === 'files');
   try { history.replaceState(null, '', '#' + id); } catch (_) {}
   if (id === 'files') { if (!fsCurrent) loadFiles(''); else loadFiles(fsCurrent); refreshDiskPill(); }
+  if (id === 'wallpaper') loadWallpapers();
   if (id === 'update') refreshAppVersion();
-  if (id === 'heating') refreshHeating();
   if (id === 'security') loadSecurityStatus();
   if (id === 'live') startLivePoll();
   else if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
@@ -2897,6 +2764,47 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
 $('menuToggle').onclick = () => $('shell').classList.toggle('nav-open');
 $('navBackdrop').onclick = () => $('shell').classList.remove('nav-open');
 $('liveRefresh').onclick = () => refreshLive();
+async function testGoal(team) {
+  const el = $('goalTestStatus');
+  el.textContent = 'Envoi…';
+  try {
+    const res = await fetch('/api/goal/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ team }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || data.message || ('HTTP ' + res.status));
+    el.textContent = 'Animation lancée (' + (data.team || team) + '). Regarde l’écran.';
+  } catch (e) {
+    el.textContent = 'Erreur : ' + (e.message || e);
+  }
+}
+$('goalTestLs').onclick = () => testGoal('ls');
+$('goalTestFri').onclick = () => testGoal('fribourg');
+async function testMatchEvent(kind) {
+  const el = $('goalTestStatus');
+  el.textContent = 'Envoi…';
+  try {
+    const res = await fetch('/api/match-event/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || data.message || ('HTTP ' + res.status));
+    el.textContent = 'Animation lancée (' + (data.kind || kind) + '). Regarde l’écran.';
+  } catch (e) {
+    el.textContent = 'Erreur : ' + (e.message || e);
+  }
+}
+$('cardTestYellow').onclick = () => testMatchEvent('yellow');
+$('cardTestRed').onclick = () => testMatchEvent('red');
+$('subTest').onclick = () => testMatchEvent('sub');
+$('phaseKickoff').onclick = () => testMatchEvent('kickoff');
+$('phaseHalfTime').onclick = () => testMatchEvent('ht');
+$('phaseSecondHalf').onclick = () => testMatchEvent('reprise');
+$('phaseFullTime').onclick = () => testMatchEvent('fin');
 const hash = (location.hash || '#live').slice(1);
 if (TITLES[hash]) showPanel(hash);
 else showPanel('live');

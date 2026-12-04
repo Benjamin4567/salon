@@ -12,4 +12,4 @@ SCRIPT_SRC="$(cd "$(dirname "$0")" && pwd)/wake_spotify_cast.py"
 if [[ -f "$SCRIPT_SRC" ]]; then
   install -m 755 "$SCRIPT_SRC" /opt/salon/wake_spotify_cast.py
 fi
-echo "OK — test: python3 /opt/salon/wake_spotify_cast.py \"Salon Benjamin\""
+echo "OK — test: python3 /opt/salon/wake_spotify_cast.py \"Salon\""

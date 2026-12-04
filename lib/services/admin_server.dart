@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -7,25 +7,22 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../models.dart';
-import 'adguard_health_service.dart';
 import 'app_version.dart';
 import 'brief_store.dart';
 import 'config_controller.dart';
-import 'home_service.dart';
 import 'nest_music_service.dart';
+import 'ntfy_announce_service.dart';
 import 'ota_update_service.dart';
 import 'climate_history_store.dart';
 import 'heating_report_service.dart';
 import 'password_hasher.dart';
-import 'photo_library_store.dart';
-import 'chevet_apk_store.dart';
 import 'qr_svg.dart';
-import 'remote_apk_store.dart';
 import 'runtime_controller.dart';
 import 'security_store.dart';
 import 'totp.dart';
 import 'tuya_local_service.dart';
 import 'tuya_service.dart';
+import 'wallpaper_store.dart';
 import 'wifi_service.dart';
 
 /// Petit site de réglages sur le LAN (ex. http://salon.local:8080).
@@ -52,9 +49,17 @@ class AdminServer {
 
   HttpServer? _server;
   String? _cachedPortalHtml;
+  NtfyAnnounceService? _ntfy;
+
+  NtfyAnnounceService get _announce {
+    final svc = _ntfy ??= NtfyAnnounceService(controller.config);
+    svc.updateConfig(controller.config);
+    return svc;
+  }
 
   static const _sessionCookie = 'salon_session';
   static const _sessionTtl = Duration(hours: 8);
+  static const _sessionTtlRemember = Duration(days: 30);
   static const _mfaPendingTtl = Duration(minutes: 5);
 
   Future<String> _portalHtml() async {
@@ -74,6 +79,7 @@ class AdminServer {
 
   Future<void> start() async {
     if (_server != null) return;
+    await loadPersistedSessions();
     final server = await HttpServer.bind(InternetAddress.anyIPv4, port);
     _server = server;
     server.listen(_handle);
@@ -163,7 +169,7 @@ class AdminServer {
   bool _authorized(HttpRequest request) =>
       _hasValidSession(request) || _hasBasicAuth(request);
 
-  /// n8n / scripts sur le même Pi (loopback + bridge Docker 172.16–31).
+  /// Scripts sur le même Pi (loopback + bridge Docker 172.16–31).
   /// Le LAN 192.168.x reste protégé (session / Basic / MFA).
   bool _isTrustedLocal(HttpRequest request) {
     final ip = request.connectionInfo?.remoteAddress;
@@ -180,10 +186,49 @@ class AdminServer {
     return false;
   }
 
-  String _mintSession() {
+  File _sessionsFile() {
+    final sec = SecurityStore.runtimeFile();
+    return File('${sec.parent.path}/sessions.json');
+  }
+
+  Future<void> loadPersistedSessions() async {
+    try {
+      final file = _sessionsFile();
+      if (!await file.exists()) return;
+      final map = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      final now = DateTime.now();
+      for (final e in map.entries) {
+        final exp = DateTime.tryParse('${e.value}');
+        if (exp != null && exp.isAfter(now)) {
+          _sessions[e.key] = exp;
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _persistSessions() async {
+    try {
+      final now = DateTime.now();
+      _sessions.removeWhere((_, exp) => now.isAfter(exp));
+      final file = _sessionsFile();
+      await file.parent.create(recursive: true);
+      final payload = <String, String>{
+        for (final e in _sessions.entries)
+          if (e.value.isAfter(now)) e.key: e.value.toUtc().toIso8601String(),
+      };
+      await file.writeAsString('${jsonEncode(payload)}\n', flush: true);
+      try {
+        await Process.run('chmod', ['600', file.path]);
+      } catch (_) {}
+    } catch (_) {}
+  }
+
+  String _mintSession({Duration? ttl}) {
+    final lifetime = ttl ?? _sessionTtl;
     final bytes = List<int>.generate(24, (_) => _rng.nextInt(256));
     final token = base64Url.encode(bytes);
-    _sessions[token] = DateTime.now().add(_sessionTtl);
+    _sessions[token] = DateTime.now().add(lifetime);
+    unawaited(_persistSessions());
     return token;
   }
 
@@ -197,13 +242,18 @@ class AdminServer {
     return token;
   }
 
-  void _setSessionCookie(HttpRequest request, String token) {
+  void _setSessionCookie(
+    HttpRequest request,
+    String token, {
+    Duration? ttl,
+  }) {
+    final lifetime = ttl ?? _sessionTtl;
     request.response.cookies.add(
       Cookie(_sessionCookie, token)
         ..httpOnly = true
         ..path = '/'
-        ..sameSite = SameSite.strict
-        ..maxAge = _sessionTtl.inSeconds,
+        ..sameSite = SameSite.lax
+        ..maxAge = lifetime.inSeconds,
     );
   }
 
@@ -335,14 +385,23 @@ class AdminServer {
     final wantsJson = ct.contains('json');
     String mfaToken = '';
     String code = '';
+    var remember = false;
     if (wantsJson) {
       final map = jsonDecode(raw.isEmpty ? '{}' : raw) as Map<String, dynamic>;
       mfaToken = (map['mfaToken'] ?? map['t'] ?? '').toString();
       code = (map['code'] ?? map['totp'] ?? '').toString();
+      final r = map['remember'];
+      remember = r == true ||
+          r == 1 ||
+          '$r'.toLowerCase() == 'true' ||
+          '$r' == '1' ||
+          '$r'.toLowerCase() == 'on';
     } else {
       final params = Uri.splitQueryString(raw, encoding: utf8);
       mfaToken = params['mfaToken'] ?? params['t'] ?? '';
       code = params['code'] ?? params['totp'] ?? '';
+      final r = (params['remember'] ?? '').toLowerCase();
+      remember = r == '1' || r == 'true' || r == 'on' || r == 'yes';
     }
 
     final pending = _mfaPending[mfaToken];
@@ -386,10 +445,15 @@ class AdminServer {
 
     _mfaPending.remove(mfaToken);
     _clearLoginFails(request);
-    final token = _mintSession();
-    _setSessionCookie(request, token);
+    final ttl = remember ? _sessionTtlRemember : _sessionTtl;
+    final token = _mintSession(ttl: ttl);
+    _setSessionCookie(request, token, ttl: ttl);
     if (wantsJson) {
-      _json(request, {'ok': true});
+      _json(request, {
+        'ok': true,
+        'remember': remember,
+        'sessionDays': remember ? 30 : null,
+      });
       return;
     }
     request.response
@@ -447,6 +511,7 @@ class AdminServer {
       if (request.method == 'POST' && path == '/logout') {
         final token = _sessionToken(request);
         if (token != null) _sessions.remove(token);
+        unawaited(_persistSessions());
         _clearSessionCookie(request);
         request.response
           ..statusCode = HttpStatus.found
@@ -457,6 +522,7 @@ class AdminServer {
       if (request.method == 'GET' && path == '/logout') {
         final token = _sessionToken(request);
         if (token != null) _sessions.remove(token);
+        unawaited(_persistSessions());
         _clearSessionCookie(request);
         request.response
           ..statusCode = HttpStatus.found
@@ -465,7 +531,7 @@ class AdminServer {
         return;
       }
 
-      // Spotify callback ; n8n/docker local ; setup MFA initial.
+      // Spotify callback ; docker local ; setup MFA initial.
       // Pas de bypass pour le LAN (192.168.x) → MFA / Basic requis.
       final skipAuth = path == '/api/spotify/callback' ||
           _isTrustedLocal(request) ||
@@ -539,200 +605,13 @@ class AdminServer {
       if (request.method == 'GET' && path == '/api/info') {
         await AppVersion.load();
         _json(request, {
-          'name': 'Salon Benjamin',
+          'name': 'Salon',
           'host': Platform.localHostname,
           'port': port,
           'version': AppVersion.label,
           'builtAt': AppVersion.builtAt,
-          'remoteApk': await RemoteApkStore.infoJson(),
         });
         return;
-      }
-      if (request.method == 'GET' && path == '/api/adguard/health') {
-        final svc = AdGuardHealthService(controller.config);
-        final health = await svc.probe();
-        _json(request, {
-          'ok': health.ok,
-          'enabled': svc.enabled,
-          'alert': health.alert.name,
-          'detail': health.detail,
-          'hostSummary': health.hostSummary,
-          'endpoints': health.endpoints
-              .map(
-                (e) => {
-                  'role': e.role,
-                  'host': e.host,
-                  'httpPort': e.httpPort,
-                  'reachable': e.reachable,
-                  'protectionEnabled': e.protectionEnabled,
-                  'protectionOff': e.protectionOff,
-                  'detail': e.detail,
-                },
-              )
-              .toList(),
-          'checkedAt': health.checkedAt?.toUtc().toIso8601String(),
-        });
-        return;
-      }
-      if (request.method == 'GET' && path == '/api/remote/version') {
-        _json(request, await RemoteApkStore.infoJson());
-        return;
-      }
-      if (request.method == 'GET' && path == '/api/remote/apk') {
-        final file = RemoteApkStore.apkFile;
-        if (!await file.exists()) {
-          request.response.statusCode = HttpStatus.notFound;
-          _json(request, {'ok': false, 'error': 'APK absent — push-remote-apk.ps1'});
-          return;
-        }
-        request.response.headers.contentType =
-            ContentType('application', 'vnd.android.package-archive');
-        request.response.headers.set(
-          'Content-Disposition',
-          'attachment; filename="salon-remote.apk"',
-        );
-        await request.response.addStream(file.openRead());
-        await request.response.close();
-        return;
-      }
-      if (request.method == 'POST' && path == '/api/remote/apk') {
-        final builder = BytesBuilder(copy: false);
-        await for (final chunk in request) {
-          builder.add(chunk);
-        }
-        final bytes = builder.takeBytes();
-        final code = int.tryParse(
-              request.headers.value('x-version-code') ?? '',
-            ) ??
-            0;
-        final name = request.headers.value('x-version-name') ?? 'unknown';
-        if (bytes.length < 1000) {
-          request.response.statusCode = HttpStatus.badRequest;
-          _json(request, {'ok': false, 'error': 'APK trop petit'});
-          return;
-        }
-        await RemoteApkStore.saveApk(
-          bytes,
-          versionCode: code,
-          versionName: name,
-        );
-        _json(request, {
-          'ok': true,
-          'remoteApk': await RemoteApkStore.infoJson(),
-        });
-        return;
-      }
-      if (request.method == 'GET' && path == '/api/chevet/version') {
-        _json(request, await ChevetApkStore.infoJson());
-        return;
-      }
-      if (request.method == 'GET' && path == '/api/chevet/apk') {
-        final file = ChevetApkStore.apkFile;
-        if (!await file.exists()) {
-          request.response.statusCode = HttpStatus.notFound;
-          _json(request, {'ok': false, 'error': 'APK absent — push-chevet-apk.ps1'});
-          return;
-        }
-        request.response.headers.contentType =
-            ContentType('application', 'vnd.android.package-archive');
-        request.response.headers.set(
-          'Content-Disposition',
-          'attachment; filename="salon-chevet.apk"',
-        );
-        await request.response.addStream(file.openRead());
-        await request.response.close();
-        return;
-      }
-      if (request.method == 'POST' && path == '/api/chevet/apk') {
-        final builder = BytesBuilder(copy: false);
-        await for (final chunk in request) {
-          builder.add(chunk);
-        }
-        final bytes = builder.takeBytes();
-        final code = int.tryParse(
-              request.headers.value('x-version-code') ?? '',
-            ) ??
-            0;
-        final name = request.headers.value('x-version-name') ?? 'unknown';
-        if (bytes.length < 1000) {
-          request.response.statusCode = HttpStatus.badRequest;
-          _json(request, {'ok': false, 'error': 'APK trop petit'});
-          return;
-        }
-        await ChevetApkStore.saveApk(
-          bytes,
-          versionCode: code,
-          versionName: name,
-        );
-        _json(request, {
-          'ok': true,
-          'chevetApk': await ChevetApkStore.infoJson(),
-        });
-        return;
-      }
-      if (request.method == 'GET' && path == '/api/photos') {
-        final list = await PhotoLibraryStore.list();
-        _json(request, {
-          'ok': true,
-          'photos': list.map((p) => p.toJson()).toList(),
-        });
-        return;
-      }
-      if (request.method == 'POST' && path == '/api/photos') {
-        final builder = BytesBuilder(copy: false);
-        await for (final chunk in request) {
-          builder.add(chunk);
-        }
-        final bytes = builder.takeBytes();
-        if (bytes.length < 64) {
-          request.response.statusCode = HttpStatus.badRequest;
-          _json(request, {'ok': false, 'error': 'Fichier trop petit'});
-          return;
-        }
-        if (bytes.length > 12 * 1024 * 1024) {
-          request.response.statusCode = HttpStatus.badRequest;
-          _json(request, {'ok': false, 'error': 'Max 12 Mo'});
-          return;
-        }
-        final filename = request.headers.value('x-filename') ??
-            request.headers.value('X-Filename') ??
-            'photo.jpg';
-        final meta =
-            await PhotoLibraryStore.saveBytes(Uint8List.fromList(bytes), filename);
-        _json(request, {'ok': true, 'photo': meta.toJson()});
-        return;
-      }
-      final photoMatch = RegExp(r'^/api/photos/([^/]+)$').firstMatch(path);
-      if (photoMatch != null) {
-        final id = photoMatch.group(1)!;
-        if (request.method == 'GET') {
-          final file = PhotoLibraryStore.fileForId(id);
-          if (file == null || !await file.exists()) {
-            request.response.statusCode = HttpStatus.notFound;
-            _json(request, {'ok': false, 'error': 'Photo introuvable'});
-            return;
-          }
-          final lower = file.path.toLowerCase();
-          final ct = lower.endsWith('.png')
-              ? ContentType('image', 'png')
-              : lower.endsWith('.webp')
-                  ? ContentType('image', 'webp')
-                  : ContentType('image', 'jpeg');
-          request.response.headers.contentType = ct;
-          await request.response.addStream(file.openRead());
-          await request.response.close();
-          return;
-        }
-        if (request.method == 'DELETE') {
-          final ok = await PhotoLibraryStore.delete(id);
-          if (!ok) {
-            request.response.statusCode = HttpStatus.notFound;
-            _json(request, {'ok': false, 'error': 'Photo introuvable'});
-            return;
-          }
-          _json(request, {'ok': true});
-          return;
-        }
       }
       if (request.method == 'GET' && path == '/api/climate/history') {
         final hours =
@@ -783,6 +662,45 @@ class AdminServer {
       }
       if (request.method == 'GET' && path == '/api/status') {
         _json(request, runtime.toStatusJson());
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/announce') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = body.isEmpty
+            ? <String, dynamic>{}
+            : jsonDecode(body) as Map<String, dynamic>;
+        try {
+          final id = (map['id'] as String? ?? '').trim();
+          if (id.isNotEmpty) {
+            final presets = controller.config.announcements;
+            final match = presets.where((a) => a.id == id);
+            if (match.isEmpty) {
+              request.response.statusCode = HttpStatus.badRequest;
+              _json(request, {'ok': false, 'error': 'Annonce inconnue: $id'});
+              return;
+            }
+            await _announce.sendPreset(match.first);
+          } else {
+            final title = (map['title'] as String? ?? '').trim();
+            final text = (map['body'] as String? ?? '').trim();
+            if (title.isEmpty) {
+              request.response.statusCode = HttpStatus.badRequest;
+              _json(request, {
+                'ok': false,
+                'error': 'id ou title requis',
+              });
+              return;
+            }
+            await _announce.send(
+              title: title,
+              body: text.isEmpty ? title : text,
+            );
+          }
+          _json(request, {'ok': true});
+        } catch (e) {
+          request.response.statusCode = HttpStatus.badRequest;
+          _json(request, {'ok': false, 'error': '$e'});
+        }
         return;
       }
       if (request.method == 'POST' && path == '/api/remote/approve') {
@@ -888,6 +806,54 @@ class AdminServer {
         _json(request, {'ok': true, 'status': runtime.toStatusJson()});
         return;
       }
+      if (request.method == 'POST' && path == '/api/goal/test') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = body.isEmpty
+            ? <String, dynamic>{}
+            : jsonDecode(body) as Map<String, dynamic>;
+        final team = (map['team'] as String? ?? 'ls').trim().toLowerCase();
+        if (team != 'ls' && team != 'fribourg' && team != 'fri') {
+          throw StateError('team invalide (ls | fribourg)');
+        }
+        final normalized = team == 'fri' ? 'fribourg' : team;
+        await runtime.triggerGoal(normalized);
+        _json(request, {'ok': true, 'team': normalized});
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/match-event/test') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = body.isEmpty
+            ? <String, dynamic>{}
+            : jsonDecode(body) as Map<String, dynamic>;
+        final kind = (map['kind'] as String? ?? 'yellow').trim().toLowerCase();
+        const allowed = {
+          'yellow',
+          'red',
+          'sub',
+          'substitution',
+          'kickoff',
+          'debut',
+          'start',
+          'ht',
+          'halftime',
+          'mitemps',
+          '2nd',
+          'secondhalf',
+          'reprise',
+          'ft',
+          'fulltime',
+          'fin',
+        };
+        if (!allowed.contains(kind)) {
+          throw StateError(
+            'kind invalide (yellow | red | sub | kickoff | ht | reprise | fin)',
+          );
+        }
+        final normalized = kind == 'substitution' ? 'sub' : kind;
+        await runtime.triggerMatchEvent(normalized);
+        _json(request, {'ok': true, 'kind': normalized});
+        return;
+      }
       if (request.method == 'POST' && path == '/api/screen/dnd') {
         final body = await utf8.decoder.bind(request).join();
         final map = body.isEmpty
@@ -944,15 +910,6 @@ class AdminServer {
         final body = await utf8.decoder.bind(request).join();
         final map = jsonDecode(body) as Map<String, dynamic>;
         await runtime.setDevice(id, map['on'] == true);
-        _json(request, {'ok': true, 'status': runtime.toStatusJson()});
-        return;
-      }
-      final sceneMatch =
-          RegExp(r'^/api/scenes/(soir|dodo|fete)$').firstMatch(path);
-      if (request.method == 'POST' && sceneMatch != null) {
-        final name = sceneMatch.group(1)!;
-        final scene = HomeScene.values.firstWhere((s) => s.name == name);
-        await runtime.runScene(scene);
         _json(request, {'ok': true, 'status': runtime.toStatusJson()});
         return;
       }
@@ -1051,7 +1008,7 @@ class AdminServer {
             'ok': true,
             'brief': null,
             'hint':
-                'POST /api/brief depuis n8n. Contexte = planning manuel '
+                'POST /api/brief (script externe). Contexte = planning manuel '
                 '(réglages Brief matin). Trajet = OSRM/OSM.',
           });
           return;
@@ -1083,11 +1040,6 @@ class AdminServer {
           password: map['password'] as String? ?? '',
           country: map['country'] as String? ?? 'FR',
         );
-        _json(request, {'ok': true, 'status': status});
-        return;
-      }
-      if (request.method == 'POST' && path == '/api/wifi/hotspot') {
-        final status = await wifi.startHotspot();
         _json(request, {'ok': true, 'status': status});
         return;
       }
@@ -1462,6 +1414,27 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
       }
       if (request.method == 'DELETE' && path == '/api/files') {
         await _handleFilesDelete(request);
+        return;
+      }
+
+      if (request.method == 'GET' && path == '/api/wallpapers') {
+        await _handleWallpapersList(request);
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/wallpapers/upload') {
+        await _handleWallpapersUpload(request);
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/wallpapers/select') {
+        await _handleWallpapersSelect(request);
+        return;
+      }
+      if (request.method == 'DELETE' && path == '/api/wallpapers') {
+        await _handleWallpapersDelete(request);
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/wallpapers/file') {
+        await _handleWallpapersFile(request);
         return;
       }
 
@@ -1856,6 +1829,135 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
     _json(request, {'ok': true});
   }
 
+  Map<String, dynamic> _wallpaperItem(File f) {
+    final id = f.uri.pathSegments.isEmpty
+        ? f.path.split(Platform.pathSeparator).last
+        : f.uri.pathSegments.last;
+    final stat = f.statSync();
+    return {
+      'id': id,
+      'url': '/api/wallpapers/file?id=${Uri.encodeQueryComponent(id)}',
+      'size': stat.size,
+      'modifiedAt': stat.modified.toUtc().toIso8601String(),
+    };
+  }
+
+  Future<void> _handleWallpapersList(HttpRequest request) async {
+    try {
+      final files = await WallpaperStore.listFiles();
+      final selected = controller.config.wallpaperId.trim();
+      _json(request, {
+        'ok': true,
+        'selected': selected,
+        'items': [for (final f in files) _wallpaperItem(f)],
+      });
+    } catch (e) {
+      request.response.statusCode = HttpStatus.internalServerError;
+      _json(request, {'ok': false, 'error': 'Galerie: $e'});
+    }
+  }
+
+  Future<void> _handleWallpapersUpload(HttpRequest request) async {
+    await WallpaperStore.ensureDir();
+    var name = request.headers.value('x-filename') ??
+        request.headers.value('X-Filename') ??
+        'fond.jpg';
+    name = name.replaceAll(RegExp(r'[\\/]+'), '').trim();
+    final id = WallpaperStore.newId(name);
+    if (WallpaperStore.sanitizeId(id) == null) {
+      request.response.statusCode = HttpStatus.badRequest;
+      _json(request, {'ok': false, 'error': 'Format: jpg, png ou webp'});
+      return;
+    }
+    final dest = WallpaperStore.fileForId(id)!;
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in request) {
+      builder.add(chunk);
+      if (builder.length > 25 * 1024 * 1024) {
+        request.response.statusCode = HttpStatus.badRequest;
+        _json(request, {'ok': false, 'error': 'Max 25 Mo'});
+        return;
+      }
+    }
+    final bytes = builder.takeBytes();
+    if (bytes.isEmpty) {
+      request.response.statusCode = HttpStatus.badRequest;
+      _json(request, {'ok': false, 'error': 'Fichier vide'});
+      return;
+    }
+    await dest.writeAsBytes(bytes, flush: true);
+    await controller.replace(
+      controller.config.copyWith(wallpaperId: id),
+    );
+    _json(request, {
+      'ok': true,
+      'item': _wallpaperItem(dest),
+      'selected': id,
+    });
+  }
+
+  Future<void> _handleWallpapersSelect(HttpRequest request) async {
+    final map = await _readJsonBody(request);
+    final raw = (map['id'] as String? ?? '').trim();
+    if (raw.isEmpty) {
+      await controller.replace(controller.config.copyWith(wallpaperId: ''));
+      _json(request, {'ok': true, 'selected': ''});
+      return;
+    }
+    final id = WallpaperStore.sanitizeId(raw);
+    final file = id == null ? null : WallpaperStore.fileForId(id);
+    if (id == null || file == null || !await file.exists()) {
+      request.response.statusCode = HttpStatus.notFound;
+      _json(request, {'ok': false, 'error': 'Image introuvable'});
+      return;
+    }
+    await controller.replace(controller.config.copyWith(wallpaperId: id));
+    _json(request, {'ok': true, 'selected': id});
+  }
+
+  Future<void> _handleWallpapersDelete(HttpRequest request) async {
+    final id = WallpaperStore.sanitizeId(request.uri.queryParameters['id']);
+    final file = id == null ? null : WallpaperStore.fileForId(id);
+    if (id == null || file == null) {
+      request.response.statusCode = HttpStatus.badRequest;
+      _json(request, {'ok': false, 'error': 'Id invalide'});
+      return;
+    }
+    if (await file.exists()) {
+      await file.delete();
+    }
+    if (controller.config.wallpaperId.trim() == id) {
+      await controller.replace(controller.config.copyWith(wallpaperId: ''));
+    }
+    _json(request, {
+      'ok': true,
+      'selected': controller.config.wallpaperId,
+    });
+  }
+
+  Future<void> _handleWallpapersFile(HttpRequest request) async {
+    final id = WallpaperStore.sanitizeId(request.uri.queryParameters['id']);
+    final file = id == null ? null : WallpaperStore.fileForId(id);
+    if (id == null || file == null || !await file.exists()) {
+      request.response.statusCode = HttpStatus.notFound;
+      _json(request, {'ok': false, 'error': 'Introuvable'});
+      return;
+    }
+    final lower = id.toLowerCase();
+    final ct = lower.endsWith('.png')
+        ? ContentType('image', 'png')
+        : lower.endsWith('.webp')
+            ? ContentType('image', 'webp')
+            : ContentType('image', 'jpeg');
+    request.response.headers.contentType = ct;
+    request.response.headers.set(
+      HttpHeaders.cacheControlHeader,
+      'private, max-age=3600',
+    );
+    await request.response.addStream(file.openRead());
+    await request.response.close();
+  }
+
   bool _isSecurityPath(String path) {
     return path == '/setup' ||
         path == '/api/security/status' ||
@@ -2085,6 +2187,15 @@ String _authShellCss() => '''
     border: 1px solid rgba(224,112,112,0.3);
   }
   .hint { color: var(--muted); font-size: 12.5px; line-height: 1.4; margin: 0 0 14px; }
+  .check {
+    display: flex; align-items: center; gap: 10px;
+    margin: 4px 0 14px; color: var(--text); font-size: 13px;
+    text-transform: none; letter-spacing: 0; cursor: pointer; font-weight: 400;
+  }
+  .check input {
+    width: 16px; height: 16px; margin: 0; padding: 0;
+    accent-color: var(--sand); cursor: pointer; flex: 0 0 auto;
+  }
   code { color: var(--sand); word-break: break-all; font-size: 12px; font-family: "IBM Plex Mono", monospace; }
   #qrImg { display:block; margin: 12px auto 16px; width: 220px; height: 220px; background:#fff; padding:8px; border-radius:8px; }
 ''';
@@ -2141,6 +2252,10 @@ String _mfaHtml({required String mfaToken, bool error = false}) {
     <input type="hidden" name="t" value="$safe"/>
     <label for="code">Code MFA</label>
     <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus/>
+    <label class="check" for="remember">
+      <input id="remember" name="remember" type="checkbox" value="1" checked/>
+      Se souvenir de moi pendant 30 jours
+    </label>
     <button type="submit">Valider</button>
   </form>
 </body>

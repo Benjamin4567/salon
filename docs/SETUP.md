@@ -10,24 +10,10 @@
 Dossiers utiles sur le Pi (créés au déploiement) :
 
 - `/opt/salon` — bundle Flutter
-- `/var/lib/salon` — data (config **chiffrée**, photos, rapports, APK OTA)
+- `/var/lib/salon` — data (config **chiffrée**, photos, rapports)
 - `/etc/salon/master.key` — clé AES-256 (hors backups data)
 - `/var/lib/salon/config.enc` — config AES-GCM
 - `/var/lib/salon/security.enc` — hash mdp admin + secret TOTP
-- `/opt/AdGuardHome` — AdGuard Home (DNS de secours), UI `:3000`, DNS `:53`
-
-### AdGuard Home (DNS de secours)
-
-Primaire maison : **192.168.0.40** (DS415play). Secours : IP du Pi.
-
-```bash
-# depuis le PC, après push-pi (script copié dans /opt/salon) :
-ssh salon@192.168.0.17 'echo salon | sudo -S bash /opt/salon/install-adguard.sh'
-```
-
-1. Ouvre `http://192.168.0.17:3000` → wizard (admin + upstreams Cloudflare/Quad9).
-2. Sur le routeur / DHCP : **DNS1** = `192.168.0.40`, **DNS2** = IP du Pi.
-3. Le mural continue de surveiller `.40` ; le Pi utilise `127.0.0.1` pour ne pas dépendre du primaire.
 
 ## 2. PC de développement (Windows)
 
@@ -57,24 +43,10 @@ Optionnel (migration initiale seulement) : `SALON_ADMIN_USER` / `SALON_ADMIN_PAS
 2. Ou SSH : supprimer `/var/lib/salon/security.enc` puis redémarrer `salon` (re-setup).
 3. Rotation clé : supprimer `/etc/salon/master.key` **et** `config.enc` / `security.enc` (perte des secrets stockés — à reconfigurer).
 
-## 4. App Android
-
-1. Android Studio → ouvrir le dossier `android-remote/`
-2. Ou OTA :
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\push-remote-apk.ps1 192.168.x.x
-```
-
-Dans l’app : URL du Pi (`http://…:8080`) + identifiants admin.
-
-## 5. Photos Frameo
+## 4. Photos Frameo
 
 - Portail → **Photos Frameo** (glisser-déposer)
-- Ou app → onglet **Photos** (multi-sélection)
-- Ou **Partager** depuis la galerie Android vers Salon
 
-## 6. Chauffage / PDF
+## 5. Chauffage / PDF
 
 Le déploiement peut installer `python3-matplotlib` pour des PDF soignés (`pi/install-heating-report.sh`).  
-Courbe 24 h : portail **Chauffage** ou onglet téléphone.

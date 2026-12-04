@@ -1,50 +1,138 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../models.dart';
 
+class CalendarFetchResult {
+  const CalendarFetchResult({
+    this.events = const [],
+    this.errors = const [],
+  });
+
+  final List<CalendarEvent> events;
+
+  /// Messages courts en français (ex. « Impossible de joindre « Team Maman » »).
+  final List<String> errors;
+}
+
 class CalendarService {
   Future<List<CalendarEvent>> fetch(AppConfig config) async {
+    return (await fetchDetailed(config)).events;
+  }
+
+  Future<CalendarFetchResult> fetchDetailed(AppConfig config) async {
     final sources = config.effectiveCalendars
         .where((c) => c.url.trim().isNotEmpty)
         .toList();
     if (sources.isEmpty) {
-      return _demo(DateTime.now());
+      return CalendarFetchResult(events: _demo(DateTime.now()));
     }
 
     final now = DateTime.now();
-    final all = <CalendarEvent>[];
-    for (final source in sources) {
+    final parts = await Future.wait(
+      sources.map((source) => _fetchOne(source, now)),
+    );
+    final all = <CalendarEvent>[
+      for (final p in parts) ...p.events,
+    ];
+    final errors = <String>[
+      for (final p in parts)
+        if (p.error != null) p.error!,
+    ];
+
+    all.sort((a, b) => a.start.compareTo(b.start));
+    return CalendarFetchResult(
+      events: all.take(24).toList(),
+      errors: errors,
+    );
+  }
+
+  Future<({List<CalendarEvent> events, String? error})> _fetchOne(
+    CalendarSource source,
+    DateTime now,
+  ) async {
+    final url =
+        source.url.trim().replaceFirst(RegExp(r'^webcal://'), 'https://');
+    Object? lastError;
+    for (var attempt = 0; attempt < 2; attempt++) {
       try {
-        var url =
-            source.url.trim().replaceFirst(RegExp(r'^webcal://'), 'https://');
-        final response = await http.get(Uri.parse(url)).timeout(
-              const Duration(seconds: 10),
-            );
+        final response = await http
+            .get(
+              Uri.parse(url),
+              headers: const {
+                'User-Agent': 'SalonKiosk/1.0',
+                'Accept': 'text/calendar, text/plain, */*',
+              },
+            )
+            .timeout(const Duration(seconds: 22));
         if (response.statusCode != 200) {
-          throw Exception('${source.name} ${response.statusCode}');
+          throw _HttpStatus(response.statusCode);
         }
-        all.addAll(
-          parseIcs(
+        return (
+          events: parseIcs(
             response.body,
             now,
             label: source.label,
             calendarName: source.name,
           ),
+          error: null,
         );
       } catch (error) {
-        all.add(
-          CalendarEvent(
-            start: now,
-            title: 'Erreur ${source.name}: $error',
-            label: source.label,
-            calendarName: source.name,
-          ),
-        );
+        lastError = error;
+        if (attempt == 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 600));
+        }
       }
     }
+    final msg = friendlyError(source.name, lastError);
+    debugPrint('Agenda « ${source.name} »: $lastError → $msg');
+    return (events: const <CalendarEvent>[], error: msg);
+  }
 
-    all.sort((a, b) => a.start.compareTo(b.start));
-    return all.take(12).toList();
+  /// Message lisible pour le mural (jamais de TimeoutException brut).
+  static String friendlyError(String calendarName, Object? error) {
+    final name = calendarName.trim().isEmpty ? 'Agenda' : calendarName.trim();
+    if (error == null) {
+      return 'Impossible de charger « $name »';
+    }
+    if (error is TimeoutException) {
+      return '« $name » ne répond pas (délai dépassé)';
+    }
+    if (error is SocketException) {
+      final m = (error.message).toLowerCase();
+      if (m.contains('failed host lookup') || m.contains('name or service')) {
+        return '« $name » : serveur introuvable';
+      }
+      return '« $name » : pas de réseau';
+    }
+    if (error is HandshakeException) {
+      return '« $name » : connexion sécurisée impossible';
+    }
+    if (error is _HttpStatus) {
+      return switch (error.code) {
+        401 || 403 => '« $name » : accès refusé (lien iCal à vérifier)',
+        404 => '« $name » : lien iCal introuvable',
+        >= 500 => '« $name » : serveur calendrier indisponible',
+        _ => '« $name » : erreur de téléchargement (${error.code})',
+      };
+    }
+    final raw = '$error'.toLowerCase();
+    if (raw.contains('timeout')) {
+      return '« $name » ne répond pas (délai dépassé)';
+    }
+    if (raw.contains('socket') || raw.contains('network')) {
+      return '« $name » : pas de réseau';
+    }
+    if (raw.contains('handshake') || raw.contains('certificate')) {
+      return '« $name » : connexion sécurisée impossible';
+    }
+    if (raw.contains('format') || raw.contains('ics')) {
+      return '« $name » : fichier calendrier invalide';
+    }
+    return 'Impossible de charger « $name »';
   }
 
   List<CalendarEvent> _demo(DateTime now) {
@@ -52,13 +140,13 @@ class CalendarService {
     return [
       CalendarEvent(
         start: today.add(const Duration(hours: 9)),
-        title: 'Ajoute tes agendas iCal (perso / famille) sur :8080',
+        title: 'Ajoute tes agendas iCal sur :8080',
         label: 'perso',
         calendarName: 'Perso',
       ),
       CalendarEvent(
         start: today.add(const Duration(hours: 19, minutes: 30)),
-        title: 'Exemple famille — soirée',
+        title: 'Exemple — soirée',
         label: 'famille',
         calendarName: 'Famille',
       ),
@@ -98,7 +186,13 @@ class CalendarService {
           ),
         );
       } else {
-        if (parsed.end.isBefore(now) || parsed.start.isAfter(horizon)) continue;
+        // Garde la semaine courante (événements déjà passés inclus).
+        final weekStart = DateTime(now.year, now.month, now.day)
+            .subtract(Duration(days: (now.weekday + 6) % 7));
+        if (parsed.end.isBefore(weekStart) ||
+            parsed.start.isAfter(horizon)) {
+          continue;
+        }
         events.add(
           CalendarEvent(
             start: parsed.start,
@@ -189,7 +283,9 @@ class CalendarService {
           freq == 'DAILY' || weekdays.contains(cursor.weekday);
       if (matchesDay) {
         final end = allDay ? cursor.add(const Duration(days: 1)) : cursor;
-        if (!end.isBefore(now) && !cursor.isAfter(horizon)) {
+        final weekStart = DateTime(now.year, now.month, now.day)
+            .subtract(Duration(days: (now.weekday + 6) % 7));
+        if (!end.isBefore(weekStart) && !cursor.isAfter(horizon)) {
           out.add(
             CalendarEvent(
               start: cursor,
@@ -298,4 +394,11 @@ class CalendarService {
         .replaceAll(r'\;', ';')
         .replaceAll(r'\\', r'\');
   }
+}
+
+class _HttpStatus implements Exception {
+  _HttpStatus(this.code);
+  final int code;
+  @override
+  String toString() => 'HTTP $code';
 }

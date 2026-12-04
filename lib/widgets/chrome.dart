@@ -70,12 +70,16 @@ class GlassCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(18),
     this.filled = true,
     this.glow = false,
+    this.clipContent = true,
   });
 
   final Widget child;
   final EdgeInsets padding;
   final bool filled;
   final bool glow;
+
+  /// false = laisse les glyphes/ombres dépasser (évite coupe horloge).
+  final bool clipContent;
 
   @override
   Widget build(BuildContext context) {
@@ -90,49 +94,58 @@ class GlassCard extends StatelessWidget {
       );
     }
 
-    return ClipRRect(
+    final decoration = BoxDecoration(
       borderRadius: radius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            color: SalonTheme.glass,
-            border: Border.all(color: SalonTheme.glassBorder),
-            boxShadow: SalonTheme.softLift,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Colors.white.withValues(alpha: 0.10),
-                Colors.white.withValues(alpha: 0.03),
-                Colors.black.withValues(alpha: 0.22),
-              ],
-            ),
-          ),
-          child: Stack(
-            children: [
-              if (glow)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          center: const Alignment(-0.5, -0.7),
-                          radius: 1.15,
-                          colors: [
-                            SalonTheme.accent.withValues(alpha: 0.10),
-                            Colors.transparent,
-                          ],
-                        ),
-                      ),
-                    ),
+      color: SalonTheme.glass,
+      border: Border.all(color: SalonTheme.glassBorder),
+      boxShadow: SalonTheme.softLift,
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Colors.white.withValues(alpha: 0.10),
+          Colors.white.withValues(alpha: 0.03),
+          Colors.black.withValues(alpha: 0.22),
+        ],
+      ),
+    );
+
+    final body = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        if (glow)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(-0.5, -0.7),
+                    radius: 1.15,
+                    colors: [
+                      SalonTheme.accent.withValues(alpha: 0.10),
+                      Colors.transparent,
+                    ],
                   ),
                 ),
-              Padding(padding: padding, child: child),
-            ],
+              ),
+            ),
           ),
-        ),
+        Padding(padding: padding, child: child),
+      ],
+    );
+
+    // clipContent:false → pas de ClipRRect ni BackdropFilter :
+    // le blur crée un saveLayer qui coupe les glyphes (bande sur HH:mm).
+    if (!clipContent) {
+      return DecoratedBox(decoration: decoration, child: body);
+    }
+
+    return ClipRRect(
+      borderRadius: radius,
+      clipBehavior: Clip.antiAlias,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+        child: DecoratedBox(decoration: decoration, child: body),
       ),
     );
   }

@@ -3,7 +3,6 @@ import 'package:intl/intl.dart';
 
 import '../models.dart';
 import '../services/brief_store.dart';
-import '../services/ls_match_service.dart';
 import '../services/weather_service.dart';
 import '../theme.dart';
 
@@ -19,7 +18,6 @@ class MorningBriefSheet extends StatefulWidget {
     this.roomTemp,
     this.roomHumidity,
     this.todayEvents = const [],
-    this.nextMatch,
   });
 
   final MorningBrief brief;
@@ -30,7 +28,6 @@ class MorningBriefSheet extends StatefulWidget {
   final double? roomTemp;
   final double? roomHumidity;
   final List<CalendarEvent> todayEvents;
-  final LsMatch? nextMatch;
 
   @override
   State<MorningBriefSheet> createState() => _MorningBriefSheetState();
@@ -247,7 +244,7 @@ class _MorningBriefSheetState extends State<MorningBriefSheet>
       else if (brief.context != 'off')
         const _InfoBanner(
           icon: Icons.hourglass_top_rounded,
-          text: 'Heure de départ : en attente du trajet (n8n / OSRM)',
+          text: 'Heure de départ : en attente du trajet (OSRM)',
         ),
       if (brief.leaveAt != null ||
           brief.startAt != null ||
@@ -259,10 +256,6 @@ class _MorningBriefSheetState extends State<MorningBriefSheet>
           destination: brief.destination,
           homeLabel: widget.homeLabel,
         ),
-      ],
-      if (widget.nextMatch != null) ...[
-        const SizedBox(height: 12),
-        _MatchStrip(match: widget.nextMatch!),
       ],
       if (brief.note != null && brief.note!.isNotEmpty) ...[
         const SizedBox(height: 10),
@@ -1013,67 +1006,6 @@ class _RoomStrip extends StatelessWidget {
               ),
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class _MatchStrip extends StatelessWidget {
-  const _MatchStrip({required this.match});
-
-  final LsMatch match;
-
-  @override
-  Widget build(BuildContext context) {
-    final when = LsMatchService.formatChipDate(match.date);
-    final time = DateFormat('HH:mm').format(match.date);
-    final comp = LsMatchService.shortCompetition(match.competition);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: SalonTheme.sand.withValues(alpha: 0.16),
-        ),
-        color: SalonTheme.bgElevated.withValues(alpha: 0.55),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.sports_soccer_rounded,
-            size: 18,
-            color: SalonTheme.sand.withValues(alpha: 0.8),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'LS vs ${match.shortOpponent}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: SalonTheme.uiFont,
-                    fontFamilyFallback: SalonTheme.fontFallbacks,
-                    color: SalonTheme.text,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  '$when · $time${comp.isNotEmpty ? ' · $comp' : ''}',
-                  style: TextStyle(
-                    fontFamily: SalonTheme.uiFont,
-                    fontFamilyFallback: SalonTheme.fontFallbacks,
-                    color: SalonTheme.muted,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );

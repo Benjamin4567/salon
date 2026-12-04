@@ -6,19 +6,23 @@ import '../services/agenda_helpers.dart';
 import '../theme.dart';
 import 'chrome.dart';
 
-/// Agenda style Google Calendar — vue mois.
+enum _AgendaMode { week, upcoming }
+
+/// Agenda : semaine courante (défaut) ou liste des prochains.
 class AgendaPage extends StatefulWidget {
   const AgendaPage({
     super.key,
     required this.events,
     required this.now,
     this.usingDemo = false,
+    this.errors = const [],
     this.onRefresh,
   });
 
   final List<CalendarEvent> events;
   final DateTime now;
   final bool usingDemo;
+  final List<String> errors;
   final VoidCallback? onRefresh;
 
   @override
@@ -26,20 +30,13 @@ class AgendaPage extends StatefulWidget {
 }
 
 class _AgendaPageState extends State<AgendaPage> {
-  late DateTime _month;
+  _AgendaMode _mode = _AgendaMode.week;
   String? _calendarFilter;
-
-  @override
-  void initState() {
-    super.initState();
-    _month = DateTime(widget.now.year, widget.now.month);
-  }
 
   List<String> get _calendars {
     final set = <String>{};
     for (final e in widget.events) {
-      final l = e.label.trim().isEmpty ? 'autre' : e.label.trim().toLowerCase();
-      set.add(l);
+      set.add(AgendaHelpers.calendarName(e));
     }
     final list = set.toList()..sort();
     return list;
@@ -47,40 +44,22 @@ class _AgendaPageState extends State<AgendaPage> {
 
   List<CalendarEvent> get _filtered {
     if (_calendarFilter == null) return widget.events;
-    return widget.events.where((e) {
-      final l = e.label.trim().isEmpty ? 'autre' : e.label.trim().toLowerCase();
-      return l == _calendarFilter;
-    }).toList();
+    return widget.events
+        .where((e) => AgendaHelpers.calendarName(e) == _calendarFilter)
+        .toList();
   }
 
-  Color _labelColor(String label) {
-    switch (label.toLowerCase()) {
-      case 'famille':
-        return SalonTheme.tagFamille;
-      case 'perso':
-        return const Color(0xFF7EB6FF);
-      default:
-        return SalonTheme.accent;
-    }
+  DateTime get _weekStart {
+    final d = DateTime(widget.now.year, widget.now.month, widget.now.day);
+    return d.subtract(Duration(days: (widget.now.weekday + 6) % 7));
   }
 
-  void _shiftMonth(int delta) {
-    setState(() {
-      _month = DateTime(_month.year, _month.month + delta);
-    });
-  }
-
-  List<DateTime> _daysInGrid() {
-    final first = DateTime(_month.year, _month.month, 1);
-    // Lundi = 1 … Dimanche = 7
-    final startOffset = (first.weekday + 6) % 7; // 0 = lundi
-    final gridStart = first.subtract(Duration(days: startOffset));
-    return List.generate(42, (i) => gridStart.add(Duration(days: i)));
-  }
+  List<DateTime> get _weekDays =>
+      List.generate(7, (i) => _weekStart.add(Duration(days: i)));
 
   List<CalendarEvent> _eventsOn(DateTime day) {
     final d = DateTime(day.year, day.month, day.day);
-    final list = _filtered.where((e) {
+    return _filtered.where((e) {
       final s = DateTime(e.start.year, e.start.month, e.start.day);
       return s == d;
     }).toList()
@@ -88,14 +67,42 @@ class _AgendaPageState extends State<AgendaPage> {
         if (a.allDay != b.allDay) return a.allDay ? -1 : 1;
         return a.start.compareTo(b.start);
       });
-    return list;
+  }
+
+  /// Prochains = à venir + en cours ; la semaine garde aussi le passé.
+  List<CalendarEvent> get _upcoming {
+    final now = widget.now;
+    return _filtered.where((e) {
+      final end = e.allDay
+          ? DateTime(e.start.year, e.start.month, e.start.day, 23, 59)
+          : e.start.add(const Duration(hours: 2));
+      return !end.isBefore(now.subtract(const Duration(minutes: 5)));
+    }).toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
+  }
+
+  static const _palette = <Color>[
+    SalonTheme.accent,
+    Color(0xFF7EB6FF),
+    Color(0xFF8FD694),
+    Color(0xFFE8B86D),
+    Color(0xFFD99BE0),
+    Color(0xFF7AD6D0),
+  ];
+
+  Color _calendarColor(String name) {
+    var h = 0;
+    for (final c in name.toLowerCase().codeUnits) {
+      h = (h * 31 + c) & 0x7fffffff;
+    }
+    return _palette[h % _palette.length];
   }
 
   @override
   Widget build(BuildContext context) {
-    final days = _daysInGrid();
-    final monthLabel = DateFormat('MMMM yyyy', 'fr_FR').format(_month);
     final today = DateTime(widget.now.year, widget.now.month, widget.now.day);
+    final weekLabel =
+        'Semaine du ${DateFormat('d MMM', 'fr_FR').format(_weekStart)}';
 
     return GlassCard(
       glow: true,
@@ -115,35 +122,34 @@ class _AgendaPageState extends State<AgendaPage> {
                 ),
               ),
               const SizedBox(width: 14),
-              _HeaderBtn(
-                label: 'Aujourd’hui',
-                onTap: () => setState(() {
-                  _month = DateTime(widget.now.year, widget.now.month);
-                }),
+              _ModeChip(
+                label: 'Semaine',
+                selected: _mode == _AgendaMode.week,
+                onTap: () => setState(() => _mode = _AgendaMode.week),
               ),
-              IconButton(
-                onPressed: () => _shiftMonth(-1),
-                icon: const Icon(Icons.chevron_left_rounded),
-                color: Colors.white70,
-              ),
-              IconButton(
-                onPressed: () => _shiftMonth(1),
-                icon: const Icon(Icons.chevron_right_rounded),
-                color: Colors.white70,
-              ),
-              Text(
-                monthLabel[0].toUpperCase() + monthLabel.substring(1),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                ),
+              const SizedBox(width: 8),
+              _ModeChip(
+                label: 'Prochains',
+                selected: _mode == _AgendaMode.upcoming,
+                onTap: () => setState(() => _mode = _AgendaMode.upcoming),
               ),
               const Spacer(),
+              if (_mode == _AgendaMode.week)
+                Text(
+                  weekLabel,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.55),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               if (widget.usingDemo)
-                const Text(
-                  'Mode démo',
-                  style: TextStyle(color: SalonTheme.muted, fontSize: 12),
+                const Padding(
+                  padding: EdgeInsets.only(left: 10),
+                  child: Text(
+                    'Mode démo',
+                    style: TextStyle(color: SalonTheme.muted, fontSize: 12),
+                  ),
                 ),
               if (widget.onRefresh != null)
                 IconButton(
@@ -153,7 +159,50 @@ class _AgendaPageState extends State<AgendaPage> {
                 ),
             ],
           ),
-          const SizedBox(height: 6),
+          if (widget.errors.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            ...widget.errors.take(4).map(
+              (msg) => Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: SalonTheme.surfaceDanger,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: SalonTheme.danger.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.event_busy_rounded,
+                        color: SalonTheme.danger,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          msg,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: SalonTheme.danger,
+                            fontSize: 13,
+                            height: 1.3,
+                            fontFamily: SalonTheme.uiFont,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -167,66 +216,32 @@ class _AgendaPageState extends State<AgendaPage> {
                 for (final c in _calendars) ...[
                   const SizedBox(width: 8),
                   _Chip(
-                    label: c[0].toUpperCase() + c.substring(1),
+                    label: c,
                     selected: _calendarFilter == c,
-                    color: _labelColor(c),
+                    color: _calendarColor(c),
                     onTap: () => setState(() => _calendarFilter = c),
                   ),
                 ],
               ],
             ),
           ),
-          const SizedBox(height: 8),
-          // Jours de la semaine
-          Row(
-            children: [
-              for (final w in const [
-                'Lun.',
-                'Mar.',
-                'Mer.',
-                'Jeu.',
-                'Ven.',
-                'Sam.',
-                'Dim.',
-              ])
-                Expanded(
-                  child: Text(
-                    w,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.45),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 10),
           Expanded(
-            child: Column(
-              children: [
-                for (var row = 0; row < 6; row++)
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var col = 0; col < 7; col++)
-                          Expanded(
-                            child: _DayCell(
-                              day: days[row * 7 + col],
-                              inMonth: days[row * 7 + col].month == _month.month,
-                              isToday: days[row * 7 + col] == today,
-                              events: _eventsOn(days[row * 7 + col]),
-                              colorOf: _labelColor,
-                              onEventTap: (e) => _showEvent(e),
-                            ),
-                          ),
-                      ],
-                    ),
+            child: _mode == _AgendaMode.week
+                ? _WeekView(
+                    days: _weekDays,
+                    today: today,
+                    now: widget.now,
+                    eventsOn: _eventsOn,
+                    colorOf: _calendarColor,
+                    onEventTap: _showEvent,
+                  )
+                : _UpcomingList(
+                    events: _upcoming,
+                    now: widget.now,
+                    colorOf: _calendarColor,
+                    onEventTap: _showEvent,
                   ),
-              ],
-            ),
           ),
         ],
       ),
@@ -237,7 +252,10 @@ class _AgendaPageState extends State<AgendaPage> {
     final when = e.allDay
         ? DateFormat('EEEE d MMMM', 'fr_FR').format(e.start)
         : DateFormat('EEEE d MMMM · HH:mm', 'fr_FR').format(e.start);
-    final countdown = AgendaHelpers.countdownLabel(e, widget.now);
+    final past = e.start.isBefore(widget.now);
+    final countdown = past
+        ? 'passé'
+        : AgendaHelpers.countdownLabel(e, widget.now);
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -250,13 +268,18 @@ class _AgendaPageState extends State<AgendaPage> {
             Text(when, style: const TextStyle(color: SalonTheme.muted)),
             if (countdown.isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text(countdown, style: const TextStyle(color: Color(0xFFB3D0FF))),
+              Text(
+                countdown,
+                style: TextStyle(
+                  color: past ? SalonTheme.muted : const Color(0xFFB3D0FF),
+                ),
+              ),
             ],
-            if (e.label.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text('Agenda : ${e.label}',
-                  style: const TextStyle(color: SalonTheme.sand)),
-            ],
+            const SizedBox(height: 8),
+            Text(
+              'Agenda : ${AgendaHelpers.calendarName(e)}',
+              style: const TextStyle(color: SalonTheme.sand),
+            ),
           ],
         ),
         actions: [
@@ -270,44 +293,98 @@ class _AgendaPageState extends State<AgendaPage> {
   }
 }
 
-class _DayCell extends StatelessWidget {
-  const _DayCell({
+class _WeekView extends StatelessWidget {
+  const _WeekView({
+    required this.days,
+    required this.today,
+    required this.now,
+    required this.eventsOn,
+    required this.colorOf,
+    required this.onEventTap,
+  });
+
+  final List<DateTime> days;
+  final DateTime today;
+  final DateTime now;
+  final List<CalendarEvent> Function(DateTime) eventsOn;
+  final Color Function(String) colorOf;
+  final ValueChanged<CalendarEvent> onEventTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const labels = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < 7; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(
+            child: _WeekDayColumn(
+              label: labels[i],
+              day: days[i],
+              isToday: days[i] == today,
+              now: now,
+              events: eventsOn(days[i]),
+              colorOf: colorOf,
+              onEventTap: onEventTap,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _WeekDayColumn extends StatelessWidget {
+  const _WeekDayColumn({
+    required this.label,
     required this.day,
-    required this.inMonth,
     required this.isToday,
+    required this.now,
     required this.events,
     required this.colorOf,
     required this.onEventTap,
   });
 
+  final String label;
   final DateTime day;
-  final bool inMonth;
   final bool isToday;
+  final DateTime now;
   final List<CalendarEvent> events;
   final Color Function(String) colorOf;
   final ValueChanged<CalendarEvent> onEventTap;
 
   @override
   Widget build(BuildContext context) {
-    final shown = events.take(4).toList();
-    final more = events.length - shown.length;
-
     return Container(
-      margin: const EdgeInsets.all(1),
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 2),
+      padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: inMonth ? 0.04 : 0.015),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
-        borderRadius: BorderRadius.circular(6),
+        color: Colors.white.withValues(alpha: isToday ? 0.08 : 0.035),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isToday
+              ? SalonTheme.accent.withValues(alpha: 0.55)
+              : Colors.white.withValues(alpha: 0.07),
+        ),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Align(
-            alignment: Alignment.topRight,
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.45),
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.4,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Center(
             child: Container(
-              width: 24,
-              height: 24,
+              width: 28,
+              height: 28,
               alignment: Alignment.center,
               decoration: isToday
                   ? const BoxDecoration(
@@ -320,43 +397,48 @@ class _DayCell extends StatelessWidget {
                 style: TextStyle(
                   color: isToday
                       ? Colors.white
-                      : Colors.white.withValues(alpha: inMonth ? 0.85 : 0.28),
-                  fontSize: 12,
-                  fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+                      : Colors.white.withValues(alpha: 0.88),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 8),
           Expanded(
-            child: ListView(
-              padding: EdgeInsets.zero,
-              physics: const NeverScrollableScrollPhysics(),
-              children: [
-                for (final e in shown)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: _EventChip(
-                      event: e,
-                      color: colorOf(
-                        e.label.trim().isEmpty
-                            ? 'autre'
-                            : e.label.trim().toLowerCase(),
+            child: events.isEmpty
+                ? Center(
+                    child: Text(
+                      '—',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.2),
+                        fontSize: 16,
                       ),
-                      onTap: () => onEventTap(e),
                     ),
+                  )
+                : ListView.separated(
+                    padding: EdgeInsets.zero,
+                    itemCount: events.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 5),
+                    itemBuilder: (context, i) {
+                      final e = events[i];
+                      final past = !e.allDay &&
+                          e.start.isBefore(now.subtract(
+                            const Duration(minutes: 1),
+                          ));
+                      final pastAllDay = e.allDay &&
+                          DateTime(e.start.year, e.start.month, e.start.day)
+                              .isBefore(
+                            DateTime(now.year, now.month, now.day),
+                          );
+                      return _EventTile(
+                        event: e,
+                        color: colorOf(AgendaHelpers.calendarName(e)),
+                        past: past || pastAllDay,
+                        onTap: () => onEventTap(e),
+                      );
+                    },
                   ),
-                if (more > 0)
-                  Text(
-                    '+$more',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.45),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-              ],
-            ),
           ),
         ],
       ),
@@ -364,93 +446,186 @@ class _DayCell extends StatelessWidget {
   }
 }
 
-class _EventChip extends StatelessWidget {
-  const _EventChip({
+class _UpcomingList extends StatelessWidget {
+  const _UpcomingList({
+    required this.events,
+    required this.now,
+    required this.colorOf,
+    required this.onEventTap,
+  });
+
+  final List<CalendarEvent> events;
+  final DateTime now;
+  final Color Function(String) colorOf;
+  final ValueChanged<CalendarEvent> onEventTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (events.isEmpty) {
+      return Center(
+        child: Text(
+          'Aucun prochain événement',
+          style: TextStyle(color: Colors.white.withValues(alpha: 0.45)),
+        ),
+      );
+    }
+    return ListView.separated(
+      itemCount: events.length.clamp(0, 40),
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (context, i) {
+        final e = events[i];
+        final dayLabel = DateFormat('EEEE d MMMM', 'fr_FR').format(e.start);
+        final time = e.allDay ? 'Journée' : DateFormat('HH:mm').format(e.start);
+        final past = e.start.isBefore(now);
+        return Material(
+          color: Colors.white.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            onTap: () => onEventTap(e),
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: colorOf(AgendaHelpers.calendarName(e)),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          e.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white.withValues(
+                              alpha: past ? 0.55 : 0.95,
+                            ),
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '$dayLabel · $time'
+                          '${past ? '' : ' · ${AgendaHelpers.countdownLabel(e, now)}'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.45),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    AgendaHelpers.calendarName(e),
+                    style: TextStyle(
+                      color: colorOf(AgendaHelpers.calendarName(e)),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _EventTile extends StatelessWidget {
+  const _EventTile({
     required this.event,
     required this.color,
+    required this.past,
     required this.onTap,
   });
 
   final CalendarEvent event;
   final Color color;
+  final bool past;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    if (event.allDay) {
-      return Material(
-        color: color.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(4),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(4),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-            child: Text(
-              event.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
+    final time = event.allDay ? 'Jour' : DateFormat('H:mm').format(event.start);
+    return Material(
+      color: color.withValues(alpha: past ? 0.22 : 0.75),
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                time,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: past ? 0.55 : 0.9),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-            ),
+              Text(
+                event.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: past ? 0.55 : 0.95),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  height: 1.15,
+                ),
+              ),
+            ],
           ),
         ),
-      );
-    }
-
-    final time = DateFormat('H:mm').format(event.start);
-    return InkWell(
-      onTap: onTap,
-      child: Row(
-        children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 3),
-          Expanded(
-            child: Text(
-              '$time ${event.title}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.88),
-                fontSize: 10,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
 }
 
-class _HeaderBtn extends StatelessWidget {
-  const _HeaderBtn({required this.label, required this.onTap});
+class _ModeChip extends StatelessWidget {
+  const _ModeChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
   final String label;
+  final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white.withValues(alpha: 0.08),
+      color: selected
+          ? SalonTheme.accent.withValues(alpha: 0.9)
+          : Colors.white.withValues(alpha: 0.08),
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           child: Text(
             label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
+            style: TextStyle(
+              color: selected ? Colors.white : Colors.white70,
+              fontWeight: FontWeight.w700,
               fontSize: 12,
             ),
           ),
@@ -476,7 +651,9 @@ class _Chip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? color.withValues(alpha: 0.9) : Colors.white.withValues(alpha: 0.06),
+      color: selected
+          ? color.withValues(alpha: 0.9)
+          : Colors.white.withValues(alpha: 0.06),
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         onTap: onTap,

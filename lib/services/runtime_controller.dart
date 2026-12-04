@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 
 import '../models.dart';
-import 'home_service.dart';
 import 'nest_music_service.dart';
 import 'system_health.dart';
 
@@ -53,7 +52,6 @@ class RuntimeController extends ChangeNotifier {
   String presenceMode = 'live';
   NestPlayback? playback;
   bool musicBusy = false;
-  String? activeScene;
   double? roomTemperature;
   double? roomHumidity;
   String? roomTempError;
@@ -73,13 +71,14 @@ class RuntimeController extends ChangeNotifier {
   Future<void> Function()? _reboot;
   Future<void> Function()? _restartApp;
   Future<void> Function(String id, bool on)? _setDevice;
-  Future<void> Function(HomeScene scene)? _runScene;
   Future<void> Function()? _musicPlayToggle;
   Future<void> Function()? _musicNext;
   Future<void> Function()? _musicPrevious;
   Future<void> Function()? _musicStart;
   Future<void> Function()? _musicStop;
   Future<void> Function(double ratio)? _musicVolume;
+  Future<void> Function(String team)? _triggerGoal;
+  Future<void> Function(String kind)? _triggerMatchEvent;
 
   bool get bound => _owner != null && _setBrightness != null;
 
@@ -92,13 +91,14 @@ class RuntimeController extends ChangeNotifier {
     required Future<void> Function() reboot,
     required Future<void> Function() restartApp,
     required Future<void> Function(String id, bool on) setDevice,
-    required Future<void> Function(HomeScene scene) runScene,
     required Future<void> Function() musicPlayToggle,
     required Future<void> Function() musicNext,
     required Future<void> Function() musicPrevious,
     required Future<void> Function() musicStart,
     required Future<void> Function() musicStop,
     required Future<void> Function(double ratio) musicVolume,
+    Future<void> Function(String team)? triggerGoal,
+    Future<void> Function(String kind)? triggerMatchEvent,
   }) {
     _owner = owner;
     _setBrightness = setBrightness;
@@ -108,13 +108,14 @@ class RuntimeController extends ChangeNotifier {
     _reboot = reboot;
     _restartApp = restartApp;
     _setDevice = setDevice;
-    _runScene = runScene;
     _musicPlayToggle = musicPlayToggle;
     _musicNext = musicNext;
     _musicPrevious = musicPrevious;
     _musicStart = musicStart;
     _musicStop = musicStop;
     _musicVolume = musicVolume;
+    _triggerGoal = triggerGoal;
+    _triggerMatchEvent = triggerMatchEvent;
   }
 
   /// N'efface les handlers que si [owner] est toujours le binder actuel
@@ -129,13 +130,14 @@ class RuntimeController extends ChangeNotifier {
     _reboot = null;
     _restartApp = null;
     _setDevice = null;
-    _runScene = null;
     _musicPlayToggle = null;
     _musicNext = null;
     _musicPrevious = null;
     _musicStart = null;
     _musicStop = null;
     _musicVolume = null;
+    _triggerGoal = null;
+    _triggerMatchEvent = null;
   }
 
   void publish({
@@ -150,8 +152,6 @@ class RuntimeController extends ChangeNotifier {
     NestPlayback? playback,
     bool clearPlayback = false,
     bool? musicBusy,
-    String? activeScene,
-    bool clearActiveScene = false,
     double? roomTemperature,
     double? roomHumidity,
     String? roomTempError,
@@ -212,9 +212,6 @@ class RuntimeController extends ChangeNotifier {
     });
     setField(musicBusy != null && musicBusy != this.musicBusy, () {
       this.musicBusy = musicBusy!;
-    });
-    setField(clearActiveScene || activeScene != null, () {
-      this.activeScene = clearActiveScene ? null : activeScene;
     });
     setField(
       roomTemperature != null && roomTemperature != this.roomTemperature,
@@ -296,12 +293,6 @@ class RuntimeController extends ChangeNotifier {
     await handler(id, on);
   }
 
-  Future<void> runScene(HomeScene scene) async {
-    final handler = _runScene;
-    if (handler == null) throw StateError('Tableau pas encore pret');
-    await handler(scene);
-  }
-
   Future<void> musicPlayToggle() async {
     final handler = _musicPlayToggle;
     if (handler == null) throw StateError('Tableau pas encore pret');
@@ -336,6 +327,20 @@ class RuntimeController extends ChangeNotifier {
     final handler = _musicVolume;
     if (handler == null) throw StateError('Tableau pas encore pret');
     await handler(ratio.clamp(0.0, 1.0));
+  }
+
+  /// Affiche l’animation GOAL. [team] = `ls` | `fribourg`.
+  Future<void> triggerGoal(String team) async {
+    final handler = _triggerGoal;
+    if (handler == null) throw StateError('Tableau pas encore pret');
+    await handler(team);
+  }
+
+  /// Affiche carton/changement. [kind] = `yellow` | `red` | `sub`.
+  Future<void> triggerMatchEvent(String kind) async {
+    final handler = _triggerMatchEvent;
+    if (handler == null) throw StateError('Tableau pas encore pret');
+    await handler(kind);
   }
 
   String requestPendingAction({
@@ -408,7 +413,6 @@ class RuntimeController extends ChangeNotifier {
         'batteryPercent': roomBatteryPercent,
         'batteryAlert': roomBatteryAlert,
       },
-      'activeScene': activeScene,
       'devices': devices.map((d) => d.toJson()).toList(),
       'music': {
         'playing': p?.playing ?? false,

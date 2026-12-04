@@ -5,6 +5,8 @@ class BacklightService {
   File? _powerFile;
   int _max = 255;
   int _current = 255;
+  /// null = inconnu, 0 = allumé, 1 = éteint (bl_power).
+  int? _power;
 
   Future<void> discover() async {
     final root = Directory('/sys/class/backlight');
@@ -50,14 +52,20 @@ class BacklightService {
     final file = _file;
     if (file == null) return;
     final value = (ratio.clamp(0.05, 1.0) * _max).round().clamp(1, _max);
+    // Évite les écritures sysfs inutiles (source de clignotements).
+    if (_power == 0 && _current == value) return;
     try {
       final power = _powerFile;
-      if (power != null && await power.exists()) {
+      if (power != null && await power.exists() && _power != 0) {
         // 0 = backlight allumé
         await power.writeAsString('0');
+        _power = 0;
       }
-      await file.writeAsString('$value');
-      _current = value;
+      if (_current != value) {
+        await file.writeAsString('$value');
+        _current = value;
+      }
+      _power ??= 0;
     } on FileSystemException {
       // Droits : service salon doit tourner en root.
     }
@@ -70,9 +78,11 @@ class BacklightService {
   Future<void> setOff() async {
     final power = _powerFile;
     if (power == null) return;
+    if (_power == 1) return;
     try {
       if (await power.exists()) {
         await power.writeAsString('1');
+        _power = 1;
       }
     } on FileSystemException {
       // Droits insuffisants.

@@ -29,10 +29,11 @@ class WeatherService {
       'longitude': '$longitude',
       'current':
           'temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m,precipitation',
-      'hourly': 'precipitation,weather_code,temperature_2m',
+      'hourly':
+          'precipitation,precipitation_probability,weather_code,temperature_2m,wind_speed_10m',
       'daily': 'weather_code,temperature_2m_max,temperature_2m_min',
       'timezone': timezone,
-      'forecast_days': '7',
+      'forecast_days': '8',
     });
     final response = await http.get(uri).timeout(const Duration(seconds: 10));
     if (response.statusCode != 200) {
@@ -66,7 +67,8 @@ class WeatherService {
       );
     }
 
-    final hours = _parseUpcomingHours(hourly, limit: 12);
+    final hours = _parseUpcomingHours(hourly, limit: 24);
+    final precipProbNow = hours.isNotEmpty ? hours.first.precipProb : null;
 
     final code = (current['weather_code'] as num).toInt();
     final precipNow = (current['precipitation'] as num?)?.toDouble() ?? 0;
@@ -80,6 +82,7 @@ class WeatherService {
       maxTemp: (maxList.first as num).toDouble(),
       minTemp: (minList.first as num).toDouble(),
       humidity: (current['relative_humidity_2m'] as num?)?.toDouble(),
+      precipProb: precipProbNow,
       tomorrowCode: codeList.length > 1 ? (codeList[1] as num).toInt() : null,
       tomorrowMax: maxList.length > 1 ? (maxList[1] as num).toDouble() : null,
       tomorrowMin: minList.length > 1 ? (minList[1] as num).toDouble() : null,
@@ -93,13 +96,15 @@ class WeatherService {
 
   static List<WeatherHour> _parseUpcomingHours(
     Map<String, dynamic>? hourly, {
-    int limit = 12,
+    int limit = 24,
   }) {
     if (hourly == null) return const [];
     final times = hourly['time'] as List? ?? const [];
     final temps = hourly['temperature_2m'] as List? ?? const [];
     final codes = hourly['weather_code'] as List? ?? const [];
     final precip = hourly['precipitation'] as List? ?? const [];
+    final probs = hourly['precipitation_probability'] as List? ?? const [];
+    final winds = hourly['wind_speed_10m'] as List? ?? const [];
     final now = DateTime.now();
     final out = <WeatherHour>[];
     for (var i = 0; i < times.length && out.length < limit; i++) {
@@ -115,6 +120,10 @@ class WeatherService {
               i < temps.length ? (temps[i] as num).toDouble() : 0,
           precipMm:
               i < precip.length ? (precip[i] as num?)?.toDouble() ?? 0 : 0,
+          precipProb:
+              i < probs.length ? (probs[i] as num?)?.toDouble() ?? 0 : 0,
+          windKmh:
+              i < winds.length ? (winds[i] as num?)?.toDouble() ?? 0 : 0,
         ),
       );
     }

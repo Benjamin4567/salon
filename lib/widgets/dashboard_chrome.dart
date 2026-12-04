@@ -12,13 +12,11 @@ class DashSideRail extends StatelessWidget {
     super.key,
     required this.page,
     required this.onSelect,
-    required this.onSettings,
     required this.onRest,
   });
 
   final DashPage page;
   final ValueChanged<DashPage> onSelect;
-  final VoidCallback onSettings;
   final VoidCallback onRest;
 
   @override
@@ -48,19 +46,9 @@ class DashSideRail extends StatelessWidget {
                 onTap: () => onSelect(DashPage.agenda),
               ),
               _RailIcon(
-                icon: Icons.checklist_rounded,
-                selected: page == DashPage.notes,
-                onTap: () => onSelect(DashPage.notes),
-              ),
-              _RailIcon(
                 icon: Icons.wb_cloudy_rounded,
                 selected: page == DashPage.weather,
                 onTap: () => onSelect(DashPage.weather),
-              ),
-              _RailIcon(
-                icon: Icons.show_chart_rounded,
-                selected: page == DashPage.climate,
-                onTap: () => onSelect(DashPage.climate),
               ),
               _RailIcon(
                 icon: Icons.music_note_rounded,
@@ -68,23 +56,19 @@ class DashSideRail extends StatelessWidget {
                 onTap: () => onSelect(DashPage.music),
               ),
               _RailIcon(
-                icon: Icons.sports_soccer_rounded,
-                selected: page == DashPage.lausanne,
-                onTap: () => onSelect(DashPage.lausanne),
+                icon: Icons.emoji_events_rounded,
+                selected: page == DashPage.sports,
+                onTap: () => onSelect(DashPage.sports),
               ),
               _RailIcon(
-                icon: Icons.hub_rounded,
-                selected: page == DashPage.zigbee,
-                onTap: () => onSelect(DashPage.zigbee),
+                icon: Icons.campaign_rounded,
+                selected: page == DashPage.announce,
+                onTap: () => onSelect(DashPage.announce),
               ),
               const Spacer(),
               _RailIcon(
                 icon: Icons.nightlight_round,
                 onTap: onRest,
-              ),
-              _RailIcon(
-                icon: Icons.settings_rounded,
-                onTap: onSettings,
               ),
             ],
           ),
@@ -140,13 +124,11 @@ class DashHeader extends StatelessWidget {
     super.key,
     required this.place,
     required this.onRest,
-    required this.onSettings,
     this.pageTitle,
   });
 
   final String place;
   final VoidCallback onRest;
-  final VoidCallback onSettings;
   final String? pageTitle;
 
   @override
@@ -184,20 +166,6 @@ class DashHeader extends StatelessWidget {
           icon: Icons.nightlight_round,
           label: 'En veille',
           onTap: onRest,
-        ),
-        const SizedBox(width: 8),
-        Material(
-          color: Colors.black.withValues(alpha: 0.35),
-          shape: const CircleBorder(),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onSettings,
-            child: const SizedBox(
-              width: 40,
-              height: 40,
-              child: Icon(Icons.settings_rounded, color: Colors.white70, size: 20),
-            ),
-          ),
         ),
       ],
     );

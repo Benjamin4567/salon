@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../models.dart';
-import '../services/app_version.dart';
 import '../services/config_controller.dart';
 import '../services/wifi_service.dart';
 import '../theme.dart';
@@ -29,10 +28,8 @@ enum _SettingsTab {
   display,
   screen,
   place,
-  brief,
   calendars,
   music,
-  more,
   wifi,
 }
 
@@ -52,46 +49,22 @@ class _LocalSettingsSheetState extends State<LocalSettingsSheet> {
   late final TextEditingController _blackoutStart;
   late final TextEditingController _blackoutEnd;
   late final TextEditingController _blackoutPeek;
-  late final TextEditingController _homeLabel;
-  late final TextEditingController _homeAddress;
-  late final TextEditingController _schoolAddress;
-  late final TextEditingController _workAddress;
-  late final TextEditingController _schoolStart;
-  late final TextEditingController _workStart;
-  late final TextEditingController _commuteMargin;
-  late final TextEditingController _briefEnd;
-  late final TextEditingController _partyUrl;
   late final TextEditingController _dataRefresh;
   late final TextEditingController _deviceSync;
-  late final TextEditingController _climateRefresh;
   late final TextEditingController _musicPoll;
   late final TextEditingController _nightBright;
   late final TextEditingController _dndBright;
   late final TextEditingController _dayBright;
-  late final TextEditingController _frameoSlide;
-  late final TextEditingController _frameoFade;
 
   bool _blackoutEnabled = false;
-  bool _showDayStrip = true;
   bool _showMusic = true;
   bool _showWeather = true;
   bool _showCalendar = true;
-  bool _showClimate = true;
   bool _showHome = true;
-  bool _showParty = true;
-  bool _showLsMatches = true;
   bool _showClockSeconds = true;
-  bool _briefEnabled = true;
-  bool _autoShowMorningBrief = true;
-  bool _restShowClimate = true;
   bool _restShowWeather = true;
   bool _restShowNextEvent = true;
-  bool _frameoShuffle = false;
-  bool _frameoShowClock = true;
-  String _restMode = 'frameo';
-  bool _vacationMode = false;
-  String _presenceMode = 'live';
-  List<String> _weekdayPlan = List<String>.from(AppConfig.defaultWeekdayPlan);
+  bool _restShowSnow = true;
   List<_CalDraft> _calendars = [];
 
   Map<String, dynamic>? _wifiStatus;
@@ -106,15 +79,6 @@ class _LocalSettingsSheetState extends State<LocalSettingsSheet> {
 
   static const bercherLat = 46.6921;
   static const bercherLon = 6.7085;
-  static const _dayLabels = [
-    'Lun',
-    'Mar',
-    'Mer',
-    'Jeu',
-    'Ven',
-    'Sam',
-    'Dim',
-  ];
 
   @override
   void initState() {
@@ -139,19 +103,8 @@ class _LocalSettingsSheetState extends State<LocalSettingsSheet> {
           '${c.blackoutEndHour.toString().padLeft(2, '0')}:${c.blackoutEndMinute.toString().padLeft(2, '0')}',
     );
     _blackoutPeek = TextEditingController(text: '${c.blackoutPeekSeconds}');
-    _homeLabel = TextEditingController(text: c.homeLabel);
-    _homeAddress = TextEditingController(text: c.homeAddress);
-    _schoolAddress = TextEditingController(text: c.schoolAddress);
-    _workAddress = TextEditingController(text: c.workAddress);
-    _schoolStart = TextEditingController(text: c.schoolStartAt);
-    _workStart = TextEditingController(text: c.workStartAt);
-    _commuteMargin = TextEditingController(text: '${c.commuteMarginMinutes}');
-    _briefEnd = TextEditingController(text: '${c.briefMorningEndHour}');
-    _partyUrl = TextEditingController(text: c.partyListUrl);
     _dataRefresh = TextEditingController(text: '${c.dataRefreshMinutes}');
     _deviceSync = TextEditingController(text: '${c.deviceSyncMinutes}');
-    _climateRefresh =
-        TextEditingController(text: '${c.climateRefreshMinutes}');
     _musicPoll = TextEditingController(text: '${c.musicPollSeconds}');
     _nightBright = TextEditingController(
       text: (c.nightDimBrightness * 100).round().toString(),
@@ -162,30 +115,14 @@ class _LocalSettingsSheetState extends State<LocalSettingsSheet> {
     _dayBright = TextEditingController(
       text: (c.dayBrightness * 100).round().toString(),
     );
-    _showDayStrip = c.showDayStrip;
     _showMusic = c.showMusic;
     _showWeather = c.showWeather;
     _showCalendar = c.showCalendar;
-    _showClimate = c.showClimate;
     _showHome = c.showHome;
-    _showParty = c.showParty;
-    _showLsMatches = c.showLsMatches;
     _showClockSeconds = c.showClockSeconds;
-    _briefEnabled = c.briefEnabled;
-    _autoShowMorningBrief = c.autoShowMorningBrief;
-    _restShowClimate = c.restShowClimate;
     _restShowWeather = c.restShowWeather;
     _restShowNextEvent = c.restShowNextEvent;
-    _frameoShuffle = c.frameoShuffle;
-    _frameoShowClock = c.frameoShowClock;
-    _restMode = c.restMode == 'classic' ? 'classic' : 'frameo';
-    _frameoSlide = TextEditingController(text: '${c.frameoSlideSeconds}');
-    _frameoFade = TextEditingController(text: '${c.frameoCrossfadeMs}');
-    _vacationMode = c.vacationMode;
-    _presenceMode = c.presenceMode;
-    _weekdayPlan = List<String>.from(
-      c.weekdayPlan.length == 7 ? c.weekdayPlan : AppConfig.defaultWeekdayPlan,
-    );
+    _restShowSnow = c.restShowSnow;
     _calendars = c.effectiveCalendars
         .map(
           (cal) => _CalDraft(
@@ -224,24 +161,12 @@ class _LocalSettingsSheetState extends State<LocalSettingsSheet> {
       _blackoutStart,
       _blackoutEnd,
       _blackoutPeek,
-      _homeLabel,
-      _homeAddress,
-      _schoolAddress,
-      _workAddress,
-      _schoolStart,
-      _workStart,
-      _commuteMargin,
-      _briefEnd,
-      _partyUrl,
       _dataRefresh,
       _deviceSync,
-      _climateRefresh,
       _musicPoll,
       _nightBright,
       _dndBright,
       _dayBright,
-      _frameoSlide,
-      _frameoFade,
       for (final cal in _calendars) ...[cal.name, cal.url],
     ];
     for (final c in controllers) {
@@ -272,24 +197,12 @@ class _LocalSettingsSheetState extends State<LocalSettingsSheet> {
     _blackoutStart.dispose();
     _blackoutEnd.dispose();
     _blackoutPeek.dispose();
-    _homeLabel.dispose();
-    _homeAddress.dispose();
-    _schoolAddress.dispose();
-    _workAddress.dispose();
-    _schoolStart.dispose();
-    _workStart.dispose();
-    _commuteMargin.dispose();
-    _briefEnd.dispose();
-    _partyUrl.dispose();
     _dataRefresh.dispose();
     _deviceSync.dispose();
-    _climateRefresh.dispose();
     _musicPoll.dispose();
     _nightBright.dispose();
     _dndBright.dispose();
     _dayBright.dispose();
-    _frameoSlide.dispose();
-    _frameoFade.dispose();
     for (final cal in _calendars) {
       cal.dispose();
     }
@@ -369,6 +282,17 @@ class _LocalSettingsSheetState extends State<LocalSettingsSheet> {
     }
   }
 
+  /// Étiquette technique (jamais affichée) : garde l'ancien JSON valide.
+  String _labelSlug(String name, String previous) {
+    final slug = name
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    if (slug.isNotEmpty) return slug;
+    return previous.isNotEmpty ? previous : 'perso';
+  }
+
   Future<void> _saveAll({bool bercher = false, bool silent = false}) async {
     final lat = bercher
         ? bercherLat
@@ -397,11 +321,8 @@ class _LocalSettingsSheetState extends State<LocalSettingsSheet> {
     final start = _parseHm(_blackoutStart.text, 23, 0);
     final end = _parseHm(_blackoutEnd.text, 7, 0);
     final peek = int.tryParse(_blackoutPeek.text.trim()) ?? 12;
-    final margin = int.tryParse(_commuteMargin.text.trim()) ?? 10;
-    final briefEnd = int.tryParse(_briefEnd.text.trim()) ?? 11;
     final dataRefresh = int.tryParse(_dataRefresh.text.trim()) ?? 2;
     final deviceSync = int.tryParse(_deviceSync.text.trim()) ?? 2;
-    final climateRefresh = int.tryParse(_climateRefresh.text.trim()) ?? 10;
     final musicPoll = int.tryParse(_musicPoll.text.trim()) ?? 4;
     final nightBright =
         ((int.tryParse(_nightBright.text.trim()) ?? 45) / 100).clamp(0.05, 1.0);
@@ -415,7 +336,7 @@ class _LocalSettingsSheetState extends State<LocalSettingsSheet> {
           (c) => CalendarSource(
             id: c.id,
             name: c.name.text.trim().isEmpty ? 'Agenda' : c.name.text.trim(),
-            label: c.label,
+            label: _labelSlug(c.name.text, c.label),
             url: c.url.text.trim(),
           ),
         )
@@ -438,7 +359,7 @@ class _LocalSettingsSheetState extends State<LocalSettingsSheet> {
               ? 'Europe/Zurich'
               : _timezone.text.trim(),
           nestDeviceName: _nest.text.trim().isEmpty
-              ? 'Salon Benjamin'
+              ? 'Salon'
               : _nest.text.trim(),
           spotifyPlaylistUri: _playlist.text.trim(),
           idleSeconds: idle.clamp(15, 3600),
@@ -450,54 +371,23 @@ class _LocalSettingsSheetState extends State<LocalSettingsSheet> {
           blackoutEndHour: end.$1,
           blackoutEndMinute: end.$2,
           blackoutPeekSeconds: peek.clamp(3, 120),
-          homeLabel: _homeLabel.text.trim().isEmpty
-              ? 'Bercher'
-              : _homeLabel.text.trim(),
-          homeAddress: _homeAddress.text.trim().isEmpty
-              ? 'Bercher, Switzerland'
-              : _homeAddress.text.trim(),
-          schoolAddress: _schoolAddress.text.trim(),
-          workAddress: _workAddress.text.trim(),
-          schoolStartAt: _schoolStart.text.trim().isEmpty
-              ? '08:00'
-              : _schoolStart.text.trim(),
-          workStartAt: _workStart.text.trim().isEmpty
-              ? '09:00'
-              : _workStart.text.trim(),
-          weekdayPlan: List<String>.from(_weekdayPlan),
-          vacationMode: _vacationMode,
-          commuteMarginMinutes: margin.clamp(0, 60),
-          briefMorningEndHour: briefEnd.clamp(6, 14),
-          partyListUrl: _partyUrl.text.trim(),
           calendars: calendars,
-          presenceMode: _presenceMode,
-          showDayStrip: _showDayStrip,
           showMusic: _showMusic,
           showWeather: _showWeather,
           showCalendar: _showCalendar,
-          showClimate: _showClimate,
           showHome: _showHome,
-          showParty: _showParty,
-          showLsMatches: _showLsMatches,
           showClockSeconds: _showClockSeconds,
-          briefEnabled: _briefEnabled,
-          autoShowMorningBrief: _autoShowMorningBrief,
-          restShowClimate: _restShowClimate,
+          briefEnabled: false,
+          autoShowMorningBrief: false,
           restShowWeather: _restShowWeather,
           restShowNextEvent: _restShowNextEvent,
-          restMode: _restMode,
-          frameoSlideSeconds:
-              (int.tryParse(_frameoSlide.text.trim()) ?? 10).clamp(3, 120),
-          frameoCrossfadeMs:
-              (int.tryParse(_frameoFade.text.trim()) ?? 900).clamp(200, 3000),
-          frameoShuffle: _frameoShuffle,
-          frameoShowClock: _frameoShowClock,
+          restShowSnow: _restShowSnow,
+          restMode: 'classic',
           nightDimBrightness: nightBright,
           dndBrightness: dndBright,
           dayBrightness: dayBright,
           dataRefreshMinutes: dataRefresh.clamp(1, 60),
           deviceSyncMinutes: deviceSync.clamp(1, 30),
-          climateRefreshMinutes: climateRefresh.clamp(1, 60),
           musicPollSeconds: musicPoll.clamp(2, 60),
         ),
       );
@@ -677,14 +567,10 @@ class _LocalSettingsSheetState extends State<LocalSettingsSheet> {
         return 'Écran';
       case _SettingsTab.place:
         return 'Lieu';
-      case _SettingsTab.brief:
-        return 'Brief';
       case _SettingsTab.calendars:
         return 'Agendas';
       case _SettingsTab.music:
         return 'Musique';
-      case _SettingsTab.more:
-        return 'Plus';
       case _SettingsTab.wifi:
         return 'Wi‑Fi';
     }
@@ -698,14 +584,10 @@ class _LocalSettingsSheetState extends State<LocalSettingsSheet> {
         return _screenTab();
       case _SettingsTab.place:
         return _placeTab();
-      case _SettingsTab.brief:
-        return _briefTab();
       case _SettingsTab.calendars:
         return _calendarsTab();
       case _SettingsTab.music:
         return _musicTab();
-      case _SettingsTab.more:
-        return _moreTab();
       case _SettingsTab.wifi:
         return _wifiTab();
     }
@@ -715,57 +597,22 @@ class _LocalSettingsSheetState extends State<LocalSettingsSheet> {
     return [
       _section('Blocs du tableau'),
       _hint('Masque ou affiche chaque zone du mur.'),
-      _toggle('Bandeau du jour', _showDayStrip, (v) => _showDayStrip = v),
       _toggle('Barre musique', _showMusic, (v) => _showMusic = v),
       _toggle('Météo', _showWeather, (v) => _showWeather = v),
       _toggle('Calendrier', _showCalendar, (v) => _showCalendar = v),
-      _toggle('Climat salon', _showClimate, (v) => _showClimate = v),
-      _toggle('Maison / scènes', _showHome, (v) => _showHome = v),
-      _toggle('Compteur fête', _showParty, (v) => _showParty = v),
-      _toggle('Matchs Lausanne-Sport', _showLsMatches, (v) => _showLsMatches = v),
+      _toggle('Lumières (maison)', _showHome, (v) => _showHome = v),
       _toggle('Secondes sur l’horloge', _showClockSeconds, (v) {
         _showClockSeconds = v;
       }),
       const SizedBox(height: 14),
       _section('Mode repos'),
-      _toggle('Climat en veille', _restShowClimate, (v) => _restShowClimate = v),
       _toggle('Météo en veille', _restShowWeather, (v) => _restShowWeather = v),
       _toggle('Prochain RDV en veille', _restShowNextEvent, (v) {
         _restShowNextEvent = v;
       }),
-      const SizedBox(height: 14),
-      _section('Mode veille'),
-      _hint('Frameo = photos. Classique = horloge, match, agenda.'),
-      SegmentedButton<String>(
-        segments: const [
-          ButtonSegment(value: 'frameo', label: Text('Frameo')),
-          ButtonSegment(value: 'classic', label: Text('Classique')),
-        ],
-        selected: {_restMode},
-        onSelectionChanged: (s) {
-          setState(() => _restMode = s.first);
-          _scheduleSave();
-        },
-      ),
-      if (_restMode == 'frameo') ...[
-        const SizedBox(height: 12),
-        _section('Frameo'),
-        TextField(
-          controller: _frameoSlide,
-          keyboardType: TextInputType.number,
-          style: const TextStyle(color: SalonTheme.text),
-          decoration: _fieldDeco('Temps entre photos (sec)'),
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _frameoFade,
-          keyboardType: TextInputType.number,
-          style: const TextStyle(color: SalonTheme.text),
-          decoration: _fieldDeco('Fondue (ms)'),
-        ),
-        _toggle('Ordre aléatoire', _frameoShuffle, (v) => _frameoShuffle = v),
-        _toggle('Heure + météo', _frameoShowClock, (v) => _frameoShowClock = v),
-      ],
+      _toggle('Neige (tableau + veille)', _restShowSnow, (v) {
+        _restShowSnow = v;
+      }),
     ];
   }
 
@@ -899,26 +746,11 @@ class _LocalSettingsSheetState extends State<LocalSettingsSheet> {
         ],
       ),
       const SizedBox(height: 10),
-      Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _climateRefresh,
-              keyboardType: TextInputType.number,
-              style: const TextStyle(color: SalonTheme.text),
-              decoration: _fieldDeco('Température salon (min)'),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TextField(
-              controller: _musicPoll,
-              keyboardType: TextInputType.number,
-              style: const TextStyle(color: SalonTheme.text),
-              decoration: _fieldDeco('Musique (sec)'),
-            ),
-          ),
-        ],
+      TextField(
+        controller: _musicPoll,
+        keyboardType: TextInputType.number,
+        style: const TextStyle(color: SalonTheme.text),
+        decoration: _fieldDeco('Musique (sec)'),
       ),
     ];
   }
@@ -977,149 +809,10 @@ class _LocalSettingsSheetState extends State<LocalSettingsSheet> {
     ];
   }
 
-  List<Widget> _briefTab() {
-    return [
-      _section('Brief matin'),
-      _toggle('Activer le brief', _briefEnabled, (v) => _briefEnabled = v),
-      _toggle(
-        'Afficher au réveil auto',
-        _autoShowMorningBrief,
-        (v) => _autoShowMorningBrief = v,
-      ),
-      const SizedBox(height: 8),
-      Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _homeLabel,
-              style: const TextStyle(color: SalonTheme.text),
-              decoration: _fieldDeco('Nom maison'),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TextField(
-              controller: _homeAddress,
-              style: const TextStyle(color: SalonTheme.text),
-              decoration: _fieldDeco('Adresse départ'),
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 10),
-      TextField(
-        controller: _schoolAddress,
-        style: const TextStyle(color: SalonTheme.text),
-        decoration: _fieldDeco('Adresse école'),
-      ),
-      const SizedBox(height: 10),
-      TextField(
-        controller: _workAddress,
-        style: const TextStyle(color: SalonTheme.text),
-        decoration: _fieldDeco('Adresse travail'),
-      ),
-      const SizedBox(height: 10),
-      Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _schoolStart,
-              style: const TextStyle(color: SalonTheme.text),
-              decoration: _fieldDeco('Début école HH:MM'),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TextField(
-              controller: _workStart,
-              style: const TextStyle(color: SalonTheme.text),
-              decoration: _fieldDeco('Début travail HH:MM'),
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 10),
-      Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _commuteMargin,
-              keyboardType: TextInputType.number,
-              style: const TextStyle(color: SalonTheme.text),
-              decoration: _fieldDeco('Marge trajet (min)'),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TextField(
-              controller: _briefEnd,
-              keyboardType: TextInputType.number,
-              style: const TextStyle(color: SalonTheme.text),
-              decoration: _fieldDeco('Brief jusqu’à (h)'),
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 16),
-      _section('Planning semaine'),
-      _toggle(
-        'Mode vacances',
-        _vacationMode,
-        (v) => _vacationMode = v,
-      ),
-      _hint(
-        _vacationMode
-            ? 'Activé : l’écran de veille affiche « En vacances ».'
-            : 'École · Travail · Off (sinon mode vacances ci-dessus).',
-      ),
-      for (var i = 0; i < 7; i++)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 44,
-                child: Text(
-                  _dayLabels[i],
-                  style: const TextStyle(color: SalonTheme.muted),
-                ),
-              ),
-              Expanded(
-                child: SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'ecole', label: Text('École')),
-                    ButtonSegment(value: 'travail', label: Text('Travail')),
-                    ButtonSegment(value: 'off', label: Text('Off')),
-                  ],
-                  selected: {_weekdayPlan[i]},
-                  onSelectionChanged: (s) {
-                    setState(() => _weekdayPlan[i] = s.first);
-                    _scheduleSave();
-                  },
-                  style: ButtonStyle(
-                    foregroundColor: WidgetStateProperty.resolveWith((states) {
-                      return states.contains(WidgetState.selected)
-                          ? SalonTheme.bg
-                          : SalonTheme.text;
-                    }),
-                    backgroundColor: WidgetStateProperty.resolveWith((states) {
-                      return states.contains(WidgetState.selected)
-                          ? SalonTheme.sand
-                          : const Color(0xFF1B202B);
-                    }),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-    ];
-  }
-
   List<Widget> _calendarsTab() {
     return [
       _section('Agendas iCal'),
-      _hint('URL secrète Google Calendar (webcal → https).'),
+      _hint('Nom affiché sur le mur + URL secrète Google Calendar (webcal → https).'),
       for (var i = 0; i < _calendars.length; i++) ...[
         Container(
           margin: const EdgeInsets.only(bottom: 12),
@@ -1139,29 +832,6 @@ class _LocalSettingsSheetState extends State<LocalSettingsSheet> {
                       style: const TextStyle(color: SalonTheme.text),
                       decoration: _fieldDeco('Nom'),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  DropdownButton<String>(
-                    value: _calendars[i].label,
-                    dropdownColor: const Color(0xFF1B202B),
-                    style: const TextStyle(color: SalonTheme.text),
-                    items: const [
-                      DropdownMenuItem(value: 'perso', child: Text('perso')),
-                      DropdownMenuItem(
-                        value: 'famille',
-                        child: Text('famille'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'travail',
-                        child: Text('travail'),
-                      ),
-                      DropdownMenuItem(value: 'autre', child: Text('autre')),
-                    ],
-                    onChanged: (v) {
-                      if (v == null) return;
-                      setState(() => _calendars[i].label = v);
-                      _scheduleSave();
-                    },
                   ),
                   IconButton(
                     onPressed: _calendars.length <= 1
@@ -1228,51 +898,6 @@ class _LocalSettingsSheetState extends State<LocalSettingsSheet> {
         controller: _playlist,
         style: const TextStyle(color: SalonTheme.text),
         decoration: _fieldDeco('Playlist URI (spotify:playlist:…)'),
-      ),
-    ];
-  }
-
-  List<Widget> _moreTab() {
-    return [
-      _section('Version'),
-      _hint(
-        'v${AppVersion.label}'
-        '${AppVersion.builtAt != null ? ' · build ${AppVersion.builtAt}' : ''}'
-        ' — MAJ sans reflash : admin :8080 → Mise à jour, ou push-pi.ps1',
-      ),
-      const SizedBox(height: 12),
-      _section('Présence téléphone'),
-      _hint('live = GPS réel · fake = lieu fictif · disabled = masqué'),
-      SegmentedButton<String>(
-        segments: const [
-          ButtonSegment(value: 'live', label: Text('Live')),
-          ButtonSegment(value: 'fake', label: Text('Fake')),
-          ButtonSegment(value: 'disabled', label: Text('Off')),
-        ],
-        selected: {_presenceMode},
-        onSelectionChanged: (s) {
-          setState(() => _presenceMode = s.first);
-          _scheduleSave();
-        },
-        style: ButtonStyle(
-          foregroundColor: WidgetStateProperty.resolveWith((states) {
-            return states.contains(WidgetState.selected)
-                ? SalonTheme.bg
-                : SalonTheme.text;
-          }),
-          backgroundColor: WidgetStateProperty.resolveWith((states) {
-            return states.contains(WidgetState.selected)
-                ? SalonTheme.sand
-                : const Color(0xFF1B202B);
-          }),
-        ),
-      ),
-      const SizedBox(height: 18),
-      _section('Fête / Zonko'),
-      TextField(
-        controller: _partyUrl,
-        style: const TextStyle(color: SalonTheme.text),
-        decoration: _fieldDeco('Lien liste publique Zonko'),
       ),
     ];
   }

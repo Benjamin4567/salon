@@ -46,6 +46,7 @@ class TuyaLocalService {
     final id = device.tuyaDeviceId!.trim();
     final key = device.tuyaLocalKey!.trim();
     final ip = (device.tuyaLocalIp ?? '').trim();
+    final switchCode = (device.tuyaSwitchCode ?? '').trim();
     final result = await _run([
       script,
       'switch',
@@ -53,6 +54,7 @@ class TuyaLocalService {
       key,
       if (ip.isNotEmpty) ip,
       on ? 'on' : 'off',
+      if (switchCode.isNotEmpty) switchCode,
     ]);
     if (result['ok'] != true) {
       throw StateError(result['error']?.toString() ?? 'Local Tuya échoué');
@@ -80,6 +82,7 @@ class TuyaLocalService {
       );
     }
     final ip = (device.tuyaLocalIp ?? '').trim();
+    final switchCode = (device.tuyaSwitchCode ?? '').trim();
     try {
       final result = await _run([
         script,
@@ -87,6 +90,7 @@ class TuyaLocalService {
         id,
         key,
         if (ip.isNotEmpty) ip,
+        if (switchCode.isNotEmpty) switchCode,
       ]);
       final resolved = (result['ip'] ?? '').toString().trim();
       final resolvedOrNull = resolved.isEmpty ? null : resolved;
@@ -99,18 +103,55 @@ class TuyaLocalService {
           ip: resolvedOrNull,
         );
       }
+      // Sécurité : ne jamais interpréter un DP numérique (ex. voltage) comme ON.
+      var isOn = result['on'] == true;
+      if (result['on'] != true && result['on'] != false) {
+        isOn = _onFromDps(result['dps'], switchCode) ?? false;
+      } else if (result['dps'] is Map) {
+        final parsed = _onFromDps(result['dps'], switchCode);
+        if (parsed != null) isOn = parsed;
+      }
       return (
         state: DeviceLightState(
-          on: result['on'] == true,
+          on: isOn,
           online: true,
-          supportsBrightness: true,
-          supportsColor: true,
+          supportsBrightness: device.isLight,
+          supportsColor: device.isLight,
         ),
         ip: resolvedOrNull,
       );
     } catch (e) {
       return (state: DeviceLightState(online: false, error: '$e'), ip: null);
     }
+  }
+
+  bool? _onFromDps(dynamic raw, String preferred) {
+    if (raw is! Map) return null;
+    final dps = raw.map((k, v) => MapEntry(k.toString(), v));
+    final aliases = <String, String>{
+      'switch_led': '20',
+      'switch_1': '1',
+      'switch': '1',
+      'led': '20',
+    };
+    final keys = <String>[];
+    if (preferred.isNotEmpty) {
+      keys.add(aliases[preferred] ?? preferred);
+      keys.add(preferred);
+    }
+    for (final k in ['1', '20', '101', '102', 'switch_led', 'switch_1']) {
+      if (!keys.contains(k)) keys.add(k);
+    }
+    for (final k in keys) {
+      final v = dps[k];
+      if (v is bool) return v;
+    }
+    for (final e in dps.entries) {
+      if (e.value is bool && int.tryParse(e.key) != null) {
+        return e.value as bool;
+      }
+    }
+    return null;
   }
 
   /// Lit température / humidité / piles en LAN (capteur Tuya).
