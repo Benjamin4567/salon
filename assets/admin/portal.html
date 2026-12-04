@@ -1104,60 +1104,17 @@
         <div class="card">
           <h2>Sécurité du portail</h2>
           <p class="lead">
-            Config chiffrée sur le disque (AES-256-GCM). Connexion = mot de passe + MFA TOTP.
-            Les secrets ne sont plus renvoyés en clair par l’API.
+            Accès portail via compte Active Directory.
+            La gestion MFA se fait sur le compte connecté (Authenticator AD).
           </p>
           <p id="secStatus" class="hint">Chargement…</p>
-          <h3 style="margin-top:18px">Changer le mot de passe</h3>
-          <div class="grid2">
-            <div>
-              <label for="secUser">Utilisateur</label>
-              <input id="secUser" autocomplete="username"/>
-            </div>
-            <div>
-              <label for="secCurrent">Mot de passe actuel</label>
-              <input id="secCurrent" type="password" autocomplete="current-password"/>
-            </div>
-          </div>
-          <div class="grid2">
-            <div>
-              <label for="secNew">Nouveau (≥12)</label>
-              <input id="secNew" type="password" autocomplete="new-password"/>
-            </div>
-            <div>
-              <label for="secNew2">Confirmation</label>
-              <input id="secNew2" type="password" autocomplete="new-password"/>
-            </div>
-          </div>
-          <button type="button" class="btn-primary" id="secSavePass">Enregistrer le mot de passe</button>
-          <p id="secPassMsg" class="hint"></p>
-
-          <h3 style="margin-top:22px">MFA (Authenticator)</h3>
-          <p class="hint">Ré-enrôler un nouvel appareil (invalide l’ancien secret après confirmation).</p>
-          <button type="button" class="btn-ghost" id="secTotpStart">Générer un nouveau QR</button>
-          <div id="secTotpBox" style="display:none;margin-top:12px">
-            <img id="secQr" alt="QR MFA" style="display:block;width:180px;height:180px;background:#fff;padding:8px;border-radius:12px"/>
-            <p class="hint">Secret : <code id="secTotpSecret"></code></p>
-            <label for="secTotpCode">Code à 6 chiffres</label>
-            <input id="secTotpCode" type="text" inputmode="numeric" maxlength="6"/>
-            <button type="button" class="btn-primary" id="secTotpConfirm">Confirmer le MFA</button>
-          </div>
-          <p id="secTotpMsg" class="hint"></p>
-
-          <h3 style="margin-top:22px">Réinitialiser le MFA</h3>
-          <p class="hint">Désactive le MFA (il faudra le reconfigurer). Demande mdp + code actuel.</p>
-          <div class="grid2">
-            <div>
-              <label for="secResetPass">Mot de passe</label>
-              <input id="secResetPass" type="password"/>
-            </div>
-            <div>
-              <label for="secResetCode">Code MFA actuel</label>
-              <input id="secResetCode" type="text" inputmode="numeric" maxlength="6"/>
-            </div>
-          </div>
-          <button type="button" class="btn-ghost" id="secTotpReset">Réinitialiser MFA</button>
-          <p id="secResetMsg" class="hint"></p>
+          <h3 style="margin-top:18px">Compte connecté</h3>
+          <p id="secConnected" class="hint">—</p>
+          <h3 style="margin-top:16px">MFA</h3>
+          <p class="hint">
+            Le MFA du portail est désormais celui de ton compte AD.
+            Configure ou réinitialise le MFA dans Active Directory (Entra/ADFS selon ton infra).
+          </p>
         </div>
       </section>
 
@@ -2331,93 +2288,20 @@ if ($('wpRefresh')) $('wpRefresh').onclick = () => loadWallpapers();
 
 async function loadSecurityStatus() {
   const el = $('secStatus');
+  const who = $('secConnected');
   if (!el) return;
   try {
     const r = await fetch('/api/security/status', { credentials: 'same-origin' });
     const s = await r.json();
     if (!r.ok) throw new Error(s.error || 'HTTP ' + r.status);
-    if ($('secUser')) $('secUser').value = s.adminUser || 'admin';
-    el.textContent = 'Utilisateur « ' + (s.adminUser || '') + ' » · MFA '
-      + (s.hasTotp ? 'actif' : 'inactif')
-      + (s.setupComplete ? '' : ' · setup incomplet');
+    const connected = s.connectedUser || s.adminUser || 'inconnu';
+    if (who) who.textContent = 'Connecté en tant que « ' + connected + ' ».';
+    el.textContent = 'Auth portail: Active Directory';
   } catch (e) {
     el.textContent = 'Impossible de lire le statut : ' + (e.message || e);
+    if (who) who.textContent = '—';
   }
 }
-
-async function secPost(url, body) {
-  const r = await fetch(url, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body || {}),
-  });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok || data.ok === false) throw new Error(data.error || ('HTTP ' + r.status));
-  return data;
-}
-
-if ($('secSavePass')) $('secSavePass').onclick = async () => {
-  const msg = $('secPassMsg');
-  msg.textContent = '';
-  if (($('secNew').value || '') !== ($('secNew2').value || '')) {
-    msg.textContent = 'Les mots de passe ne correspondent pas';
-    return;
-  }
-  try {
-    await secPost('/api/security/password', {
-      username: ($('secUser').value || '').trim(),
-      currentPassword: $('secCurrent').value || '',
-      newPassword: $('secNew').value || '',
-    });
-    msg.textContent = 'Mot de passe mis à jour.';
-    $('secCurrent').value = '';
-    $('secNew').value = '';
-    $('secNew2').value = '';
-    loadSecurityStatus();
-  } catch (e) {
-    msg.textContent = String(e.message || e);
-  }
-};
-
-if ($('secTotpStart')) $('secTotpStart').onclick = async () => {
-  const msg = $('secTotpMsg');
-  msg.textContent = '';
-  try {
-    const data = await secPost('/api/security/totp/setup', {});
-    $('secTotpBox').style.display = 'block';
-    $('secTotpSecret').textContent = data.secret;
-    if ($('secQr') && data.qrDataUri) $('secQr').src = data.qrDataUri;
-  } catch (e) {
-    msg.textContent = String(e.message || e);
-  }
-};
-
-if ($('secTotpConfirm')) $('secTotpConfirm').onclick = async () => {
-  const msg = $('secTotpMsg');
-  try {
-    await secPost('/api/security/totp/confirm', { code: ($('secTotpCode').value || '').trim() });
-    msg.textContent = 'MFA confirmé.';
-    $('secTotpBox').style.display = 'none';
-    loadSecurityStatus();
-  } catch (e) {
-    msg.textContent = String(e.message || e);
-  }
-};
-
-if ($('secTotpReset')) $('secTotpReset').onclick = async () => {
-  const msg = $('secResetMsg');
-  try {
-    await secPost('/api/security/totp/reset', {
-      password: $('secResetPass').value || '',
-      code: ($('secResetCode').value || '').trim(),
-    });
-    msg.textContent = 'MFA réinitialisé — va sur /setup pour le réactiver.';
-    loadSecurityStatus();
-  } catch (e) {
-    msg.textContent = String(e.message || e);
-  }
-};
 
 loadSecurityStatus();
 

@@ -169,6 +169,24 @@ class AdminServer {
   bool _authorized(HttpRequest request) =>
       _hasValidSession(request) || _hasBasicAuth(request);
 
+  /// Utilisateur portail connecté (proxy AD ou Basic local).
+  String? _connectedPortalUser(HttpRequest request) {
+    final proxyUser = request.headers.value('x-remote-user')?.trim();
+    if (proxyUser != null && proxyUser.isNotEmpty) return proxyUser;
+
+    final header = request.headers.value(HttpHeaders.authorizationHeader);
+    if (header == null || !header.startsWith('Basic ')) return null;
+    try {
+      final decoded = utf8.decode(base64.decode(header.substring(6).trim()));
+      final sep = decoded.indexOf(':');
+      if (sep < 0) return null;
+      final user = decoded.substring(0, sep).trim();
+      return user.isEmpty ? null : user;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Scripts sur le même Pi (loopback + bridge Docker 172.16–31).
   /// Le LAN 192.168.x reste protégé (session / Basic / MFA).
   bool _isTrustedLocal(HttpRequest request) {
@@ -1972,6 +1990,7 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
       final s = security.state;
       _json(request, {
         'ok': true,
+        'connectedUser': _connectedPortalUser(request),
         'adminUser': s.adminUser,
         'hasPassword': s.hasPassword,
         'hasTotp': s.hasTotp,
