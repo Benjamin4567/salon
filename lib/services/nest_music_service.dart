@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../models.dart';
@@ -19,7 +18,6 @@ class NestPlayback {
     this.progressMs,
     this.durationMs,
     this.onNest = false,
-    this.viaCast = false,
   });
 
   final bool playing;
@@ -38,11 +36,8 @@ class NestPlayback {
   final int? progressMs;
   final int? durationMs;
 
-  /// True si l’appareil actif matche le Nest configuré.
+  /// True si l’appareil actif est une enceinte (Nest / Connect), pas le téléphone.
   final bool onNest;
-
-  /// True si lecture vue / pilotée via Google Cast (autre compte Spotify, etc.).
-  final bool viaCast;
 
   bool get hasTrack => (title ?? '').trim().isNotEmpty;
 
@@ -183,7 +178,7 @@ class NestNeedsActivation implements Exception {
   }
 }
 
-/// Contrôle Spotify (Premium) → Nest / enceinte Connect « Salon ».
+/// Contrôle Spotify (Premium) → enceintes Nest / Connect actives.
 class NestMusicService {
   NestMusicService(this.config, {this.onRememberNestId});
 
@@ -194,28 +189,14 @@ class NestMusicService {
 
   /// Persiste l'id Spotify Connect (+ nom) du Nest quand on le voit / choisit.
   final Future<void> Function(String deviceId, {String? name})? onRememberNestId;
-  /// Nest Cast actif (peut différer du nestDeviceName configuré).
-  String? _castHost;
-  String? _castUuid;
-  String? _castName;
-
-  /// Dernier statut piloté via Cast (autre compte / diffusion téléphone).
-  bool _viaCast = false;
-
-  DateTime? _lastCastProbe;
-
-  String get _castTargetName =>
-      (_castName ?? '').trim().isNotEmpty ? _castName!.trim() : deviceName;
-
-
-  /// Évite d’empiler les probes Cast pendant une action.
-  bool _castProbeRunning = false;
 
   static const _pcTypes = {
     'Computer',
     'Smartphone',
     'Tablet',
   };
+
+  bool _isSpeakerType(String type) => !_pcTypes.contains(type);
 
   void updateConfig(AppConfig next) {
     config = next;
@@ -225,10 +206,8 @@ class NestMusicService {
   }
 
   String get deviceName => config.nestDeviceName.trim().isEmpty
-      ? 'Salon'
+      ? 'Salon Benjamin'
       : config.nestDeviceName.trim();
-
-  bool get controlViaCast => _viaCast;
 
   bool get isConfigured =>
       config.spotifyClientId.trim().isNotEmpty &&
@@ -257,16 +236,6 @@ class NestMusicService {
     String? deviceName,
     String? deviceId,
   }) async {
-    // Déjà une lecture Cast (Ok Google / téléphone / autre Nest) → s’y brancher.
-    try {
-      final existing = await _castStatus().timeout(const Duration(seconds: 18));
-      if (existing != null && (existing.playing || existing.hasTrack)) {
-        _viaCast = true;
-        return;
-      }
-    } catch (_) {}
-
-    _viaCast = false;
     await _ensureToken();
     final nest = await _findNestDeviceWithWake(
       preferredName: deviceName,
@@ -283,10 +252,6 @@ class NestMusicService {
     String? deviceName,
     String? deviceId,
   }) async {
-    if (_viaCast) {
-      await _castControl('play');
-      return;
-    }
     await _ensureToken();
     final nest = await _findNestDeviceWithWake(
       preferredName: deviceName,
@@ -313,7 +278,6 @@ class NestMusicService {
     String? deviceName,
     String? deviceId,
   }) async {
-    _viaCast = false;
     await _ensureToken();
     final nest = await _findNestDeviceWithWake(
       preferredName: deviceName,
@@ -332,7 +296,6 @@ class NestMusicService {
     String? deviceName,
     String? deviceId,
   }) async {
-    _viaCast = false;
     await _ensureToken();
     final nest = await _findNestDeviceWithWake(
       preferredName: deviceName,
@@ -350,7 +313,6 @@ class NestMusicService {
     String? deviceName,
     String? deviceId,
   }) async {
-    _viaCast = false;
     await _ensureToken();
     final nest = await _findNestDeviceWithWake(
       preferredName: deviceName,
@@ -741,40 +703,27 @@ class NestMusicService {
   }
 
   Future<void> pause() async {
-    if (_viaCast) {
-      await _castControl('pause');
-      return;
-    }
-    try {
-      await _ensureToken();
-      final nestId = await _resolveDeviceId();
-      final res = await http
+    await _ensureToken();
+    // Sans device_id = pause sur la lecture active (Nest déjà en cours).
+    Future<http.Response> put([String? deviceId]) {
+      final uri = Uri.parse('https://api.spotify.com/v1/me/player/pause');
+      return http
           .put(
-            Uri.parse('https://api.spotify.com/v1/me/player/pause').replace(
-              queryParameters: {'device_id': nestId},
-            ),
+            deviceId == null || deviceId.isEmpty
+                ? uri
+                : uri.replace(queryParameters: {'device_id': deviceId}),
             headers: _authHeaders(),
           )
           .timeout(const Duration(seconds: 12));
-      if (res.statusCode >= 300 && res.statusCode != 204) {
-        // Device peut être périmé — refresh + retry.
-        final nest = await _findNestDevice(forceRefresh: true);
-        final retry = await http
-            .put(
-              Uri.parse('https://api.spotify.com/v1/me/player/pause').replace(
-                queryParameters: {'device_id': nest.id},
-              ),
-              headers: _authHeaders(),
-            )
-            .timeout(const Duration(seconds: 12));
-        if (retry.statusCode >= 300 && retry.statusCode != 204) {
-          throw StateError(_spotifyErr(retry));
-        }
-      }
-    } catch (_) {
-      // Autre compte sur le Nest → Cast.
-      await _castControl('pause');
-      _viaCast = true;
+    }
+
+    var res = await put();
+    if (res.statusCode >= 300 && res.statusCode != 204) {
+      final nestId = await _resolveDeviceId(preferActive: true);
+      res = await put(nestId);
+    }
+    if (res.statusCode >= 300 && res.statusCode != 204) {
+      throw StateError(_spotifyErr(res));
     }
   }
 
@@ -784,58 +733,41 @@ class NestMusicService {
     String? deviceName,
     String? deviceId,
   }) async {
-    if (_viaCast) {
-      await _castControl('play_pause');
-      return;
-    }
     final playing = currentlyPlaying ?? (await status()).playing;
     if (playing) {
       await pause();
     } else {
-      try {
-        await play(deviceName: deviceName, deviceId: deviceId);
-      } catch (_) {
-        await _castControl('play');
-        _viaCast = true;
-      }
+      await play(deviceName: deviceName, deviceId: deviceId);
     }
   }
 
-  Future<void> stop() async {
-    if (_viaCast) {
-      await _castControl('stop');
-      return;
-    }
-    await pause();
-  }
+  Future<void> stop() => pause();
 
-  /// [ratio] 0..1 — volume Spotify Connect sur le Nest.
+  /// [ratio] 0..1 — volume Spotify Connect sur l’enceinte active / Nest.
   Future<void> setVolume(double ratio) async {
+    await _ensureToken();
     final percent = (ratio.clamp(0.0, 1.0) * 100).round();
-    if (_viaCast) {
-      await _castControl('volume', value: percent.toDouble());
-      return;
-    }
-    try {
-      await _ensureToken();
-      final nest = await _resolveDeviceId();
-      final res = await http
+    Future<http.Response> put([String? deviceId]) {
+      final params = <String, String>{'volume_percent': '$percent'};
+      if (deviceId != null && deviceId.isNotEmpty) {
+        params['device_id'] = deviceId;
+      }
+      return http
           .put(
-            Uri.parse('https://api.spotify.com/v1/me/player/volume').replace(
-              queryParameters: {
-                'volume_percent': '$percent',
-                'device_id': nest,
-              },
-            ),
+            Uri.parse('https://api.spotify.com/v1/me/player/volume')
+                .replace(queryParameters: params),
             headers: _authHeaders(),
           )
           .timeout(const Duration(seconds: 12));
-      if (res.statusCode >= 300 && res.statusCode != 204) {
-        throw StateError(_spotifyErr(res));
-      }
-    } catch (_) {
-      await _castControl('volume', value: percent.toDouble());
-      _viaCast = true;
+    }
+
+    var res = await put();
+    if (res.statusCode >= 300 && res.statusCode != 204) {
+      final nest = await _resolveDeviceId(preferActive: true);
+      res = await put(nest);
+    }
+    if (res.statusCode >= 300 && res.statusCode != 204) {
+      throw StateError(_spotifyErr(res));
     }
   }
 
@@ -850,41 +782,42 @@ class NestMusicService {
 
   Future<void> previous() => _skip('previous');
 
-  /// Skip sans transfert systématique (plus rapide si déjà sur le Nest).
+  /// Skip sur la lecture active ; fallback enceinte si besoin.
   Future<void> _skip(String action) async {
-    if (_viaCast) {
-      await _castControl(action == 'next' ? 'next' : 'previous');
-      return;
-    }
-    try {
-      await _ensureToken();
-      final id = await _resolveDeviceId();
-      Future<http.Response> post(String deviceId) => http
+    await _ensureToken();
+    Future<http.Response> post([String? deviceId]) {
+      final uri = Uri.parse('https://api.spotify.com/v1/me/player/$action');
+      return http
           .post(
-            Uri.parse('https://api.spotify.com/v1/me/player/$action').replace(
-              queryParameters: {'device_id': deviceId},
-            ),
+            deviceId == null || deviceId.isEmpty
+                ? uri
+                : uri.replace(queryParameters: {'device_id': deviceId}),
             headers: _authHeaders(),
           )
           .timeout(const Duration(seconds: 12));
+    }
 
-      var res = await post(id);
-      if (res.statusCode >= 300 && res.statusCode != 204) {
-        final nest = await _findNestDevice(forceRefresh: true);
-        await _transferTo(nest.id, play: false);
-        res = await post(nest.id);
-      }
-      if (res.statusCode >= 300 && res.statusCode != 204) {
-        throw StateError(_spotifyErr(res));
-      }
-    } catch (_) {
-      await _castControl(action == 'next' ? 'next' : 'previous');
-      _viaCast = true;
+    var res = await post();
+    if (res.statusCode >= 300 && res.statusCode != 204) {
+      final id = await _resolveDeviceId(preferActive: true);
+      res = await post(id);
+    }
+    if (res.statusCode >= 300 && res.statusCode != 204) {
+      throw StateError(_spotifyErr(res));
     }
   }
 
-  /// Id Nest en cache / mémorisé, sinon lookup.
-  Future<String> _resolveDeviceId() async {
+  /// Id de l’enceinte à contrôler : lecture active → cache → nom → 1re enceinte.
+  Future<String> _resolveDeviceId({bool preferActive = true}) async {
+    if (preferActive) {
+      try {
+        final active = await _activeSpeakerFromPlayer();
+        if (active != null) {
+          await _remember(active.id, nameHint: active.name);
+          return active.id;
+        }
+      } catch (_) {}
+    }
     final cached = _deviceId?.trim() ?? '';
     if (cached.isNotEmpty) return cached;
     final remembered = config.spotifyNestDeviceId.trim();
@@ -892,258 +825,121 @@ class NestMusicService {
       _deviceId = remembered;
       return remembered;
     }
-    return (await _findNestDevice()).id;
+    return (await _findNestDevice(forceRefresh: true)).id;
+  }
+
+  /// Enceinte déjà en lecture / pause sur le compte Spotify (pas téléphone / PC).
+  Future<_SpotifyDevice?> _activeSpeakerFromPlayer() async {
+    final res = await http
+        .get(
+          Uri.parse('https://api.spotify.com/v1/me/player'),
+          headers: _authHeaders(),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (res.statusCode == 204 || res.body.trim().isEmpty) return null;
+    if (res.statusCode >= 300) return null;
+    final map = jsonDecode(res.body) as Map<String, dynamic>;
+    final deviceRaw = map['device'];
+    if (deviceRaw is! Map) return null;
+    final device = Map<String, dynamic>.from(deviceRaw);
+    final id = '${device['id'] ?? ''}'.trim();
+    final type = '${device['type'] ?? ''}';
+    final name = '${device['name'] ?? ''}'.trim();
+    if (id.isEmpty || !_isSpeakerType(type)) return null;
+    return _SpotifyDevice(
+      id: id,
+      name: name.isEmpty ? deviceName : name,
+      type: type,
+      active: device['is_active'] == true || map['is_playing'] == true,
+    );
   }
 
   Future<NestPlayback> status() async {
-    NestPlayback? spotify;
-    if (isConfigured) {
-      try {
-        await _ensureToken();
-        final res = await http
-            .get(
-              Uri.parse('https://api.spotify.com/v1/me/player'),
-              headers: _authHeaders(),
-            )
-            .timeout(const Duration(seconds: 12));
-        if (res.statusCode == 204 || res.body.trim().isEmpty) {
-          spotify = NestPlayback(
-            playing: false,
-            deviceName: deviceName,
-          );
-        } else if (res.statusCode >= 300) {
-          spotify = NestPlayback(
-            playing: false,
-            deviceName: deviceName,
-            error: _spotifyErr(res),
-          );
-        } else {
-          final map = jsonDecode(res.body) as Map<String, dynamic>;
-          final itemRaw = map['item'];
-          final item = itemRaw is Map
-              ? Map<String, dynamic>.from(itemRaw)
-              : null;
-          final artists = (item?['artists'] as List<dynamic>? ?? const [])
-              .whereType<Map>()
-              .map((a) => '${a['name'] ?? ''}')
-              .where((s) => s.isNotEmpty)
-              .join(', ');
-          final deviceRaw = map['device'];
-          final device = deviceRaw is Map
-              ? Map<String, dynamic>.from(deviceRaw)
-              : null;
-          final activeName = '${device?['name'] ?? ''}'.trim().isEmpty
-              ? deviceName
-              : '${device?['name']}';
-          final activeId = '${device?['id'] ?? ''}';
-          final activeType = '${device?['type'] ?? ''}';
-          final onNest = activeId.isNotEmpty && _isNestName(activeName);
-          // Mémorise toute enceinte Connect (pas le téléphone).
-          if (activeId.isNotEmpty && !_pcTypes.contains(activeType)) {
-            unawaited(_remember(activeId, nameHint: activeName));
-          }
-          final volPct = device?['volume_percent'];
-          final volume = volPct is num ? (volPct.toDouble() / 100.0) : null;
-          final album = item?['album'] as Map<String, dynamic>?;
-          final images = album?['images'] as List<dynamic>? ?? const [];
-          String? art;
-          if (images.isNotEmpty) {
-            final pick = images.length > 1 ? images[1] : images.first;
-            if (pick is Map) art = '${pick['url'] ?? ''}';
-            if (art != null && art.isEmpty) art = null;
-          }
-          final progress = map['progress_ms'];
-          final duration = item?['duration_ms'];
-          spotify = NestPlayback(
-            playing: map['is_playing'] == true,
-            title: item?['name'] as String?,
-            artist: artists.isEmpty ? null : artists,
-            deviceName: activeName,
-            volume: volume,
-            albumArtUrl: art,
-            progressMs: progress is num ? progress.toInt() : null,
-            durationMs: duration is num ? duration.toInt() : null,
-            onNest: onNest,
-          );
-        }
-      } catch (e) {
-        spotify = NestPlayback(
-          playing: false,
-          deviceName: deviceName,
-          error: _friendlyPlaybackError(e),
-        );
-      }
-    } else {
-      spotify = const NestPlayback(
+    if (!isConfigured) {
+      return const NestPlayback(
         playing: false,
         error: 'Connecte Spotify sur :8080 (Premium requis)',
       );
     }
-
-    // Compte Spotify du Pi actif sur le Nest → API Web.
-    if (spotify.onNest && (spotify.playing || spotify.hasTrack)) {
-      _viaCast = false;
-      return spotify;
-    }
-
-    // Cast : n’importe quel Google Cast qui joue (Salon, Chambre, téléphone…).
-    final now = DateTime.now();
-    final due = _lastCastProbe == null ||
-        now.difference(_lastCastProbe!) >=
-            Duration(seconds: _viaCast ? 3 : 5);
-    if (_viaCast || due) {
-      _lastCastProbe = now;
-      try {
-        final cast = await _castStatus().timeout(
-          const Duration(seconds: 18),
-        );
-        if (cast != null && (cast.playing || cast.hasTrack)) {
-          _viaCast = true;
-          return cast;
-        }
-      } catch (_) {}
-      if (_viaCast) {
-        _viaCast = false;
-        _castHost = null;
-        _castUuid = null;
-      }
-    }
-
-    return spotify;
-  }
-
-  void _rememberCastTarget(Map<String, dynamic> map) {
-    final host = '${map['host'] ?? ''}'.trim();
-    final uuid = '${map['uuid'] ?? ''}'.trim();
-    final name = '${map['name'] ?? ''}'.trim();
-    if (host.isNotEmpty) _castHost = host;
-    if (uuid.isNotEmpty) _castUuid = uuid;
-    if (name.isNotEmpty) _castName = name;
-  }
-
-  Future<NestPlayback?> _castStatus() async {
-    if (_castProbeRunning) return null;
-    _castProbeRunning = true;
     try {
-      // En session Cast : host rapide. Sinon scan toutes les enceintes
-      // (Ok Google / cast téléphone / Nest autre que « Salon »).
-      final map = await _runCastJson(
-        [
-          '--status',
-          deviceName,
-          if (_viaCast && (_castHost ?? '').isNotEmpty) ...[
-            '--host',
-            _castHost!,
-          ],
-          if (_viaCast && (_castUuid ?? '').isNotEmpty) ...[
-            '--uuid',
-            _castUuid!,
-          ],
-        ],
-        timeout: const Duration(seconds: 20),
-      );
-      if (map['ok'] != true) return null;
-      final playing = map['playing'] == true;
-      final title = '${map['title'] ?? ''}'.trim();
-      final artist = '${map['artist'] ?? ''}'.trim();
-      final statusText = '${map['statusText'] ?? ''}'.trim();
-      // Idle Spotify (app ouverte, pas de lecture) → ignorer.
-      if (!playing && title.isEmpty) return null;
-      var shownTitle = title;
-      if (shownTitle.isEmpty && statusText.isNotEmpty && statusText != 'Spotify') {
-        shownTitle = statusText.contains(':')
-            ? statusText.split(':').skip(1).join(':').trim()
-            : statusText;
+      await _ensureToken();
+      final res = await http
+          .get(
+            Uri.parse('https://api.spotify.com/v1/me/player'),
+            headers: _authHeaders(),
+          )
+          .timeout(const Duration(seconds: 12));
+      if (res.statusCode == 204 || res.body.trim().isEmpty) {
+        // Idle réel — pas de faux titre « En veille » (cassait la barre).
+        return NestPlayback(
+          playing: false,
+          deviceName: deviceName,
+        );
       }
-      if (shownTitle.isEmpty && playing) shownTitle = 'Spotify';
-      _rememberCastTarget(map);
-      final vol = map['volume'];
-      final progress = map['progressMs'];
-      final duration = map['durationMs'];
-      final art = '${map['albumArtUrl'] ?? ''}'.trim();
-      final shownName = '${map['name'] ?? _castTargetName}'.trim();
+      if (res.statusCode >= 300) {
+        return NestPlayback(
+          playing: false,
+          deviceName: deviceName,
+          error: _spotifyErr(res),
+        );
+      }
+      final map = jsonDecode(res.body) as Map<String, dynamic>;
+      final itemRaw = map['item'];
+      final item = itemRaw is Map
+          ? Map<String, dynamic>.from(itemRaw)
+          : null;
+      final artists = (item?['artists'] as List<dynamic>? ?? const [])
+          .whereType<Map>()
+          .map((a) => '${a['name'] ?? ''}')
+          .where((s) => s.isNotEmpty)
+          .join(', ');
+      final deviceRaw = map['device'];
+      final device = deviceRaw is Map
+          ? Map<String, dynamic>.from(deviceRaw)
+          : null;
+      final activeName = '${device?['name'] ?? ''}'.trim().isEmpty
+          ? deviceName
+          : '${device?['name']}';
+      final activeId = '${device?['id'] ?? ''}';
+      final activeType = '${device?['type'] ?? ''}';
+      // Enceinte Connect (Nest, etc.) = session contrôlable depuis le mur.
+      final onNest =
+          activeId.isNotEmpty && _isSpeakerType(activeType);
+      // Mémorise toute enceinte Connect (pas le téléphone) pour les prochains contrôles.
+      if (onNest) {
+        unawaited(_remember(activeId, nameHint: activeName));
+      }
+      final volPct = device?['volume_percent'];
+      final volume = volPct is num ? (volPct.toDouble() / 100.0) : null;
+      final album = item?['album'] as Map<String, dynamic>?;
+      final images = album?['images'] as List<dynamic>? ?? const [];
+      String? art;
+      if (images.isNotEmpty) {
+        // Prefère une taille moyenne si dispo.
+        final pick = images.length > 1 ? images[1] : images.first;
+        if (pick is Map) art = '${pick['url'] ?? ''}';
+        if (art != null && art.isEmpty) art = null;
+      }
+      final progress = map['progress_ms'];
+      final duration = item?['duration_ms'];
       return NestPlayback(
-        playing: playing,
-        title: shownTitle.isEmpty ? null : shownTitle,
-        artist: artist.isEmpty ? null : artist,
-        deviceName: shownName.isEmpty ? deviceName : shownName,
-        volume: vol is num ? vol.toDouble() : null,
-        albumArtUrl: art.isEmpty ? null : art,
+        playing: map['is_playing'] == true,
+        title: item?['name'] as String?,
+        artist: artists.isEmpty ? null : artists,
+        deviceName: activeName,
+        volume: volume,
+        albumArtUrl: art,
         progressMs: progress is num ? progress.toInt() : null,
         durationMs: duration is num ? duration.toInt() : null,
-        onNest: true,
-        viaCast: true,
+        onNest: onNest,
       );
-    } catch (_) {
-      return null;
-    } finally {
-      _castProbeRunning = false;
-    }
-  }
-
-  Future<void> _castControl(String action, {double? value}) async {
-    final target = _castTargetName;
-    final hostArgs = <String>[
-      if ((_castHost ?? '').isNotEmpty) ...['--host', _castHost!],
-      if ((_castUuid ?? '').isNotEmpty) ...['--uuid', _castUuid!],
-    ];
-    final args = action == 'volume' && value != null
-        ? <String>[
-            '--control',
-            'volume',
-            '${value.round()}',
-            target,
-            ...hostArgs,
-          ]
-        : <String>[
-            '--control',
-            action,
-            target,
-            ...hostArgs,
-          ];
-    final map = await _runCastJson(args);
-    if (map['ok'] != true) {
-      throw StateError('${map['error'] ?? 'Contrôle Cast échoué'}');
-    }
-    _rememberCastTarget(map);
-    _viaCast = true;
-  }
-
-  Future<Map<String, dynamic>> _runCastJson(
-    List<String> args, {
-    Duration timeout = const Duration(seconds: 28),
-  }) async {
-    final script = await _wakeScriptPath();
-    if (script == null) {
-      throw StateError('Script wake manquant (/opt/salon/wake_spotify_cast.py)');
-    }
-    final r = await Process.run(
-      '/usr/bin/python3',
-      [script, ...args],
-    ).timeout(timeout);
-    if (r.exitCode == 2) {
-      throw StateError(
-        'pychromecast manquant — sudo pip3 install --break-system-packages pychromecast',
+    } catch (e) {
+      return NestPlayback(
+        playing: false,
+        deviceName: deviceName,
+        error: '$e'.replaceFirst('Bad state: ', ''),
       );
     }
-    final out = '${r.stdout}'.trim();
-    Map<String, dynamic>? parsed;
-    for (final line in out.split('\n').reversed) {
-      final t = line.trim();
-      if (t.startsWith('{')) {
-        try {
-          parsed = jsonDecode(t) as Map<String, dynamic>;
-          break;
-        } catch (_) {}
-      }
-    }
-    if (parsed == null) {
-      final err = '${r.stderr}'.trim();
-      throw StateError(
-        err.isNotEmpty ? err.split('\n').last : 'Cast: pas de réponse',
-      );
-    }
-    return parsed;
   }
 
   Future<void> _ensureToken() async {
@@ -1210,7 +1006,8 @@ class NestMusicService {
     return s < 60 ? 3600 : s;
   }
 
-  /// Trouve le Nest dans Spotify Connect ; sinon réveil Cast ciblé (nom exact).
+  /// Trouve l’enceinte à cibler : lecture active → nom → id mémorisé → seule enceinte.
+  /// Pas de réveil Cast (évite TV / Chromecast parasites).
   Future<_SpotifyDevice> _findNestDeviceWithWake({
     String? preferredName,
     String? preferredId,
@@ -1221,13 +1018,19 @@ class NestMusicService {
 
     final explicitId = (preferredId ?? '').trim();
     final rememberedId = config.spotifyNestDeviceId.trim();
-    final rememberedMatchesName = rememberedId.isNotEmpty &&
-        _norm(config.nestDeviceName) == _norm(wantName);
-    final wantId = explicitId.isNotEmpty
-        ? explicitId
-        : (rememberedMatchesName ? rememberedId : '');
+    // Id explicite, sinon dernier Nest mémorisé (contrôle multi-enceintes).
+    final wantId = explicitId.isNotEmpty ? explicitId : rememberedId;
 
-    // 1) Déjà visible dans Spotify Connect.
+    // 0) Lecture déjà en cours / en pause sur une enceinte → on la reprend.
+    try {
+      final active = await _activeSpeakerFromPlayer();
+      if (active != null) {
+        await _remember(active.id, nameHint: active.name);
+        return active;
+      }
+    } catch (_) {}
+
+    // 1) Appareil déjà listé par Spotify (lancé à la voix / téléphone).
     try {
       final found = await _findNestDevice(
         forceRefresh: true,
@@ -1237,7 +1040,7 @@ class NestMusicService {
       return found;
     } catch (_) {}
 
-    // 2) Id mémorisé (Nest réveillé récemment).
+    // 2) Id mémorisé — transfert si le Nest vient d’être réveillé à la voix.
     if (wantId.isNotEmpty) {
       try {
         await _transferTo(wantId, play: false);
@@ -1247,79 +1050,10 @@ class NestMusicService {
       } catch (_) {}
     }
 
-    // 3) Réveil Cast uniquement sur le Nest nommé (pas TV / autres Cast).
-    try {
-      final woke = await _wakeNestViaCast(wantName);
-      final castId = '${woke['spotifyDeviceId'] ?? ''}'.trim();
-      if (castId.isNotEmpty) {
-        await _remember(castId, nameHint: wantName);
-        try {
-          await _transferTo(castId, play: false);
-        } catch (_) {}
-        return _SpotifyDevice(id: castId, name: wantName);
-      }
-    } catch (e) {
-      debugPrint('Réveil Cast « $wantName »: $e');
-    }
-
-    // 4) Poll Connect après ouverture Spotify Cast sur le Nest (~15 s).
-    for (var i = 0; i < 10; i++) {
-      await Future<void>.delayed(Duration(milliseconds: 900 + i * 200));
-      try {
-        final found = await _findNestDevice(
-          forceRefresh: true,
-          preferredName: wantName,
-        );
-        await _remember(found.id, nameHint: found.name);
-        return found;
-      } catch (_) {}
-      if (wantId.isNotEmpty) {
-        try {
-          await _transferTo(wantId, play: false);
-          _deviceId = wantId;
-          await _remember(wantId, nameHint: wantName);
-          return _SpotifyDevice(id: wantId, name: wantName);
-        } catch (_) {}
-      }
-    }
-
-    throw NestNeedsActivation(
-      wantName,
-      detail: 'Dis « Ok Google, joue Spotify » une fois, puis réessaie',
+    throw StateError(
+      'Aucune enceinte Nest visible. '
+      'Lance Spotify sur le Nest (voix ou téléphone), puis réessaie.',
     );
-  }
-
-  /// Ouvre Spotify Cast sur le Nest nommé + injecte le token du compte Pi.
-  Future<Map<String, dynamic>> _wakeNestViaCast([String? name]) async {
-    final target = (name ?? deviceName).trim().isEmpty
-        ? deviceName
-        : (name ?? deviceName).trim();
-    await _ensureToken();
-    final args = <String>[
-      target,
-      '--token',
-      _accessToken ?? '',
-      '--expires',
-      '$_tokenExpiresIn',
-      if ((_castHost ?? '').isNotEmpty &&
-          _norm(_castName ?? '') == _norm(target)) ...[
-        '--host',
-        _castHost!,
-      ],
-    ];
-    final parsed = await _runCastJson(
-      args,
-      timeout: const Duration(seconds: 55),
-    );
-    if (parsed['ok'] != true) {
-      final avail = parsed['available'];
-      final extra = avail is List && avail.isNotEmpty
-          ? ' (vus: ${avail.join(", ")})'
-          : '';
-      throw StateError('${parsed['error'] ?? 'Réveil Nest échoué'}$extra');
-    }
-    _rememberCastTarget(parsed);
-    return parsed;
   }
 
   Future<void> _remember(String id, {String? nameHint}) async {
@@ -1336,6 +1070,64 @@ class NestMusicService {
         await cb(id, name: nameHint);
       } catch (_) {}
     }
+  }
+
+  /// Réveille le Nest (ouvre l'app Spotify Cast + token compte).
+  Future<Map<String, dynamic>> _wakeNestViaCast([String? name]) async {
+    final script = await _wakeScriptPath();
+    if (script == null) {
+      throw StateError(
+        'Script wake manquant (/opt/salon/wake_spotify_cast.py) — push l’app',
+      );
+    }
+    final target = (name ?? deviceName).trim().isEmpty
+        ? deviceName
+        : (name ?? deviceName).trim();
+    await _ensureToken();
+    final args = <String>[
+      script,
+      target,
+      '--token',
+      _accessToken ?? '',
+      '--expires',
+      '$_tokenExpiresIn',
+    ];
+    final r = await Process.run(
+      '/usr/bin/python3',
+      args,
+    ).timeout(const Duration(seconds: 55));
+
+    final out = '${r.stdout}'.trim();
+    final err = '${r.stderr}'.trim();
+    Map<String, dynamic>? parsed;
+    for (final line in out.split('\n').reversed) {
+      final t = line.trim();
+      if (t.startsWith('{')) {
+        try {
+          parsed = jsonDecode(t) as Map<String, dynamic>;
+          break;
+        } catch (_) {}
+      }
+    }
+
+    if (r.exitCode == 2) {
+      throw StateError(
+        'pychromecast manquant — sudo pip3 install --break-system-packages pychromecast',
+      );
+    }
+    if (parsed == null) {
+      throw StateError(
+        err.isNotEmpty ? err.split('\n').last : 'Réveil Nest: pas de réponse',
+      );
+    }
+    if (parsed['ok'] != true) {
+      final avail = parsed['available'];
+      final extra = avail is List && avail.isNotEmpty
+          ? ' (vus: ${avail.join(", ")})'
+          : '';
+      throw StateError('${parsed['error'] ?? err}$extra');
+    }
+    return parsed;
   }
 
   Future<List<Map<String, dynamic>>> _listCastDevices() async {
@@ -1444,34 +1236,60 @@ class NestMusicService {
 
     if (devices.isEmpty) {
       throw StateError(
-        'Aucun appareil Spotify visible après réveil. '
-        'Le Nest « $label » est-il allumé ?',
+        'Aucun appareil Spotify visible. '
+        'Lance Spotify sur une enceinte Nest, puis réessaie.',
       );
     }
 
     final want = _norm(label);
-    final speakers = devices.where((d) => !_pcTypes.contains(d.type)).toList();
+    final speakers =
+        devices.where((d) => _isSpeakerType(d.type)).toList();
 
     _SpotifyDevice? match;
-    for (final d in speakers) {
-      final n = _norm(d.name);
-      if (n == want || n.contains(want) || want.contains(n)) {
-        match = d;
-        break;
-      }
-    }
-    if (match == null) {
-      final words = want.split(RegExp(r'\s+')).where((w) => w.length >= 3);
+    // 1) Nom configuré / préféré.
+    if (want.isNotEmpty) {
       for (final d in speakers) {
         final n = _norm(d.name);
-        if (words.isNotEmpty && words.every(n.contains)) {
+        if (n == want || n.contains(want) || want.contains(n)) {
+          match = d;
+          break;
+        }
+      }
+      if (match == null) {
+        final words = want.split(RegExp(r'\s+')).where((w) => w.length >= 3);
+        for (final d in speakers) {
+          final n = _norm(d.name);
+          if (words.isNotEmpty && words.every(n.contains)) {
+            match = d;
+            break;
+          }
+        }
+      }
+    }
+    // 2) Enceinte déjà active dans Spotify Connect.
+    if (match == null) {
+      for (final d in speakers) {
+        if (d.active) {
           match = d;
           break;
         }
       }
     }
+    // 3) Une seule enceinte visible.
     if (match == null && speakers.length == 1) {
       match = speakers.first;
+    }
+    // 4) Id mémorisé encore présent.
+    if (match == null) {
+      final remembered = config.spotifyNestDeviceId.trim();
+      if (remembered.isNotEmpty) {
+        for (final d in speakers) {
+          if (d.id == remembered) {
+            match = d;
+            break;
+          }
+        }
+      }
     }
 
     if (match == null) {
@@ -1479,22 +1297,13 @@ class NestMusicService {
           .map((d) => '${d.name} (${d.type}${d.active ? ', actif' : ''})')
           .join(' · ');
       throw StateError(
-        'Nest « $label » introuvable. Appareils : $listed.',
+        'Aucune enceinte Nest utilisable. Appareils : $listed.',
       );
     }
 
     _deviceId = match.id;
     await _remember(match.id, nameHint: match.name);
     return match;
-  }
-
-  bool _isNestName(String name) {
-    final want = _norm(deviceName);
-    final n = _norm(name);
-    if (n.isEmpty || want.isEmpty) return false;
-    if (n == want || n.contains(want) || want.contains(n)) return true;
-    final words = want.split(RegExp(r'\s+')).where((w) => w.length >= 3);
-    return words.isNotEmpty && words.every(n.contains);
   }
 
   String _norm(String s) => s
@@ -1510,44 +1319,15 @@ class NestMusicService {
         'Content-Type': 'application/json',
       };
 
-  String _friendlyPlaybackError(Object e) {
-    var s = '$e';
-    while (s.startsWith('Bad state: ')) {
-      s = s.substring('Bad state: '.length);
-    }
-    final lower = s.toLowerCase();
-    if (lower.contains('timeout')) {
-      return 'Spotify ne répond pas';
-    }
-    if (lower.contains('socket') ||
-        lower.contains('network') ||
-        lower.contains('failed host lookup')) {
-      return 'Pas de réseau';
-    }
-    if (lower.contains('unauthorized') || lower.contains('401')) {
-      return 'Reconnecte Spotify sur :8080';
-    }
-    if (s.length > 80) return 'Musique indisponible';
-    return s.isEmpty ? 'Musique indisponible' : s;
-  }
-
   String _spotifyErr(http.Response res) {
     try {
       final map = jsonDecode(res.body) as Map<String, dynamic>;
       final err = map['error'];
       if (err is Map) {
-        final code = err['status'] ?? res.statusCode;
-        final msg = '${err['message'] ?? ''}'.trim();
-        if (code == 401 || code == 403) {
-          return 'Reconnecte Spotify sur :8080';
-        }
-        if (msg.isNotEmpty) return msg;
+        return '${err['status'] ?? res.statusCode}: ${err['message'] ?? res.body}';
       }
     } catch (_) {}
-    if (res.statusCode == 401 || res.statusCode == 403) {
-      return 'Reconnecte Spotify sur :8080';
-    }
-    return 'Spotify indisponible (${res.statusCode})';
+    return 'HTTP ${res.statusCode}: ${res.body}';
   }
 }
 

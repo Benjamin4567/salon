@@ -54,7 +54,7 @@ class MusicBar extends StatelessWidget {
         ),
       ),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(12, hasSession ? 8 : 10, 10, hasSession ? 6 : 8),
+        padding: const EdgeInsets.fromLTRB(12, 10, 10, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -68,21 +68,25 @@ class MusicBar extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    hasSession
-                        ? p.displayTitle
-                        : (p?.error ?? 'Musique'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: SalonTheme.uiFont,
-                      fontFamilyFallback: SalonTheme.fontFallbacks,
-                      color: p?.error != null && !hasSession
-                          ? SalonTheme.danger
-                          : SalonTheme.text,
-                      fontWeight: FontWeight.w500,
-                      fontSize: 13,
-                      letterSpacing: 0.15,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 320),
+                    child: Text(
+                      hasSession
+                          ? p.displayTitle
+                          : (p?.error ?? 'Musique'),
+                      key: ValueKey(hasSession ? p.displayTitle : p?.error),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: SalonTheme.uiFont,
+                        fontFamilyFallback: SalonTheme.fontFallbacks,
+                        color: p?.error != null && !hasSession
+                            ? SalonTheme.danger
+                            : SalonTheme.text,
+                        fontWeight: FontWeight.w500,
+                        fontSize: 13,
+                        letterSpacing: 0.15,
+                      ),
                     ),
                   ),
                 ),
@@ -97,7 +101,7 @@ class MusicBar extends StatelessWidget {
                   ),
               ],
             ),
-            SizedBox(height: hasSession ? 4 : 8),
+            const SizedBox(height: 8),
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Row(
@@ -114,65 +118,37 @@ class MusicBar extends StatelessWidget {
                     _Ctrl(
                       icon: Icons.volume_down_rounded,
                       onTap: onVolumeDown,
-                      dense: true,
                     ),
-                    _Ctrl(
-                      icon: Icons.skip_previous_rounded,
-                      onTap: onPrevious,
-                      dense: true,
-                    ),
+                    _Ctrl(icon: Icons.skip_previous_rounded, onTap: onPrevious),
                     _Ctrl(
                       icon: playing
                           ? Icons.pause_rounded
                           : Icons.play_arrow_rounded,
                       onTap: onPlayPause,
                       emphasize: true,
-                      dense: true,
                     ),
-                    _Ctrl(
-                      icon: Icons.skip_next_rounded,
-                      onTap: onNext,
-                      dense: true,
-                    ),
+                    _Ctrl(icon: Icons.skip_next_rounded, onTap: onNext),
                     _Ctrl(
                       icon: Icons.volume_up_rounded,
                       onTap: onVolumeUp,
-                      dense: true,
                     ),
-                    _Ctrl(
-                      icon: Icons.stop_rounded,
-                      onTap: onStop,
-                      dense: true,
-                    ),
+                    _Ctrl(icon: Icons.stop_rounded, onTap: onStop),
                   ],
                 ],
               ),
             ),
-            if (hasSession) ...[
-              Builder(
-                builder: (_) {
-                  final device = (p!.deviceName ?? '').trim();
-                  final parts = <String>[
-                    if (device.isNotEmpty && device.toLowerCase() != 'spotify')
-                      device,
-                    if (volPct != null) 'Volume $volPct %',
-                  ];
-                  if (parts.isEmpty) return const SizedBox.shrink();
-                  return Text(
-                    parts.join(' · '),
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: SalonTheme.uiFont,
-                      fontFamilyFallback: SalonTheme.fontFallbacks,
-                      color: SalonTheme.muted,
-                      fontSize: 10,
-                      letterSpacing: 0.3,
-                      height: 1.2,
-                    ),
-                  );
-                },
+            if (hasSession && volPct != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                'Volume $volPct %',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontFamily: SalonTheme.uiFont,
+                  fontFamilyFallback: SalonTheme.fontFallbacks,
+                  color: SalonTheme.muted,
+                  fontSize: 11,
+                  letterSpacing: 0.3,
+                ),
               ),
             ],
           ],
@@ -188,24 +164,19 @@ class _Ctrl extends StatelessWidget {
     this.onTap,
     this.label,
     this.emphasize = false,
-    this.dense = false,
   });
 
   final IconData icon;
   final VoidCallback? onTap;
   final String? label;
   final bool emphasize;
-  final bool dense;
 
   @override
   Widget build(BuildContext context) {
-    final iconSize = dense
-        ? (emphasize ? 24.0 : 20.0)
-        : (emphasize ? 28.0 : 22.0);
     final child = label == null
         ? Icon(
             icon,
-            size: iconSize,
+            size: emphasize ? 28 : 22,
             color: emphasize ? SalonTheme.sand : SalonTheme.text,
           )
         : Row(
@@ -237,8 +208,8 @@ class _Ctrl extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         child: Padding(
           padding: EdgeInsets.symmetric(
-            horizontal: label != null ? 12 : (dense ? 4 : 6),
-            vertical: dense ? 4 : 6,
+            horizontal: label != null ? 12 : 6,
+            vertical: 6,
           ),
           child: child,
         ),

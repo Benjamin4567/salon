@@ -1,7 +1,7 @@
 name: salon
 description: Tableau mural Flutter natif pour Raspberry Pi 5 et écran Waveshare 10.1 DSI.
 publish_to: "none"
-version: 0.3.63+1
+version: 0.3.64+1
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
