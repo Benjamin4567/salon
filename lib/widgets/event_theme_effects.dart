@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../services/event_theme.dart';
+import 'snowfall.dart';
 
 /// Effets animés remarquables pour événements spéciaux (accueil).
 class EventThemeEffects extends StatelessWidget {
@@ -121,9 +122,10 @@ class _ChristmasFx extends StatelessWidget {
           colors: [Color(0x00FFD27A), Color(0x28FFD27A), Color(0x00FFD27A)],
           period: Duration(seconds: 7),
         ),
-        _SnowflakeField(
-          density: dense ? 7 : 14,
-          depthLayers: dense ? 2 : 3,
+        // Même physique que la neige plein écran (chute + balancement).
+        Snowfall(
+          flakeCount: dense ? 14 : 26,
+          opacity: dense ? 0.55 : 0.72,
         ),
         if (!dense) const _TwinkleLights(count: 7),
         const Positioned(
@@ -310,152 +312,6 @@ class _TwinklePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _TwinklePainter oldDelegate) =>
-      oldDelegate.t != t;
-}
-
-class _SnowflakeField extends StatefulWidget {
-  const _SnowflakeField({
-    this.density = 18,
-    this.depthLayers = 3,
-  });
-
-  final int density;
-  final int depthLayers;
-
-  @override
-  State<_SnowflakeField> createState() => _SnowflakeFieldState();
-}
-
-class _SnowflakeFieldState extends State<_SnowflakeField>
-    with SingleTickerProviderStateMixin {
-  late final Ticker _ticker;
-  late final List<_Flake> _flakes;
-  double _t = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    final rng = math.Random(11);
-    _flakes = List.generate(widget.density, (i) {
-      final layer = i % widget.depthLayers;
-      final depth = (layer + 1) / widget.depthLayers;
-      return _Flake(
-        x: rng.nextDouble(),
-        y: rng.nextDouble(),
-        size: (1.6 + rng.nextDouble() * 3.8) * depth,
-        speed: (0.025 + rng.nextDouble() * 0.04) * (0.55 + 0.7 * depth),
-        driftAmp: 0.012 + rng.nextDouble() * 0.025,
-        driftFreq: 0.25 + rng.nextDouble() * 0.55,
-        spin: (rng.nextDouble() - 0.5) * 0.55,
-        depth: depth,
-        crystal: depth > 0.55,
-      );
-    });
-    _ticker = createTicker((e) {
-      final n = e.inMicroseconds / 1e6;
-      if ((n - _t).abs() < 1 / 18) return;
-      setState(() => _t = n);
-    })..start();
-  }
-
-  @override
-  void dispose() {
-    _ticker.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _SnowflakePainter(flakes: _flakes, t: _t),
-    );
-  }
-}
-
-class _Flake {
-  const _Flake({
-    required this.x,
-    required this.y,
-    required this.size,
-    required this.speed,
-    required this.driftAmp,
-    required this.driftFreq,
-    required this.spin,
-    required this.depth,
-    required this.crystal,
-  });
-
-  final double x;
-  final double y;
-  final double size;
-  final double speed;
-  final double driftAmp;
-  final double driftFreq;
-  final double spin;
-  final double depth;
-  final bool crystal;
-}
-
-class _SnowflakePainter extends CustomPainter {
-  _SnowflakePainter({required this.flakes, required this.t});
-
-  final List<_Flake> flakes;
-  final double t;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    for (final f in flakes) {
-      final yNorm = _mod1(f.y + t * f.speed);
-      final sway = math.sin(t * f.driftFreq * math.pi * 2 + f.x * 10) *
-          f.driftAmp;
-      final xNorm = _mod1(f.x + sway);
-      final pos = Offset(xNorm * size.width, yNorm * size.height);
-      final alpha = 0.35 + 0.55 * f.depth;
-      final paint = Paint()
-        ..color = Colors.white.withValues(alpha: alpha)
-        ..strokeWidth = 1.1 + 0.6 * f.depth
-        ..strokeCap = StrokeCap.round
-        ..style = f.crystal ? PaintingStyle.stroke : PaintingStyle.fill;
-
-      if (!f.crystal) {
-        canvas.drawCircle(pos, f.size, paint);
-        continue;
-      }
-      canvas.save();
-      canvas.translate(pos.dx, pos.dy);
-      canvas.rotate(t * math.pi * 2 * f.spin);
-      final arm = f.size;
-      for (var i = 0; i < 3; i++) {
-        canvas.drawLine(Offset(-arm, 0), Offset(arm, 0), paint);
-        // branches
-        canvas.drawLine(
-          Offset(arm * 0.45, 0),
-          Offset(arm * 0.7, -arm * 0.35),
-          paint,
-        );
-        canvas.drawLine(
-          Offset(arm * 0.45, 0),
-          Offset(arm * 0.7, arm * 0.35),
-          paint,
-        );
-        canvas.rotate(math.pi / 3);
-      }
-      canvas.drawCircle(
-        Offset.zero,
-        1.2,
-        Paint()..color = Colors.white.withValues(alpha: alpha),
-      );
-      canvas.restore();
-    }
-  }
-
-  double _mod1(double v) {
-    final m = v % 1.0;
-    return m < 0 ? m + 1 : m;
-  }
-
-  @override
-  bool shouldRepaint(covariant _SnowflakePainter oldDelegate) =>
       oldDelegate.t != t;
 }
 
