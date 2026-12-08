@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../services/event_theme.dart';
-import 'snowfall.dart';
 
 /// Effets animés remarquables pour événements spéciaux (accueil).
 class EventThemeEffects extends StatelessWidget {
@@ -121,11 +120,6 @@ class _ChristmasFx extends StatelessWidget {
         const _ShimmerSweep(
           colors: [Color(0x00FFD27A), Color(0x28FFD27A), Color(0x00FFD27A)],
           period: Duration(seconds: 7),
-        ),
-        // Même physique que la neige plein écran (chute + balancement).
-        Snowfall(
-          flakeCount: dense ? 14 : 26,
-          opacity: dense ? 0.55 : 0.72,
         ),
         if (!dense) const _TwinkleLights(count: 7),
         const Positioned(
