@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -19,13 +18,14 @@ class EventThemeEffects extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return switch (kind) {
+    final fx = switch (kind) {
       EventThemeKind.christmas => _ChristmasFx(dense: dense),
       EventThemeKind.birthday => _BirthdayFx(dense: dense),
       EventThemeKind.valentine => _ValentineFx(dense: dense),
       EventThemeKind.wedding => _WeddingFx(dense: dense),
       EventThemeKind.none => const SizedBox.shrink(),
     };
+    return RepaintBoundary(child: fx);
   }
 }
 
@@ -118,19 +118,19 @@ class _ChristmasFx extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         const _ShimmerSweep(
-          colors: [Color(0x00FFD27A), Color(0x55FFD27A), Color(0x00FFD27A)],
-          period: Duration(seconds: 5),
+          colors: [Color(0x00FFD27A), Color(0x28FFD27A), Color(0x00FFD27A)],
+          period: Duration(seconds: 7),
         ),
         _SnowflakeField(
-          density: dense ? 14 : 22,
+          density: dense ? 10 : 16,
           depthLayers: dense ? 2 : 3,
         ),
-        if (!dense) const _TwinkleLights(count: 9),
+        if (!dense) const _TwinkleLights(count: 7),
         const Positioned(
           left: 0,
           top: 0,
           bottom: 0,
-          child: _GlowRibbon(width: 5),
+          child: _GlowRibbon(width: 4),
         ),
       ],
     );
@@ -186,9 +186,8 @@ class _GlowRibbonState extends State<_GlowRibbon>
             ),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFFFFD27A).withValues(alpha: 0.55 * g),
-                blurRadius: 10,
-                spreadRadius: 1,
+                color: const Color(0xFFFFD27A).withValues(alpha: 0.28 * g),
+                blurRadius: 6,
               ),
             ],
           ),
@@ -233,7 +232,8 @@ class _TwinkleLightsState extends State<_TwinkleLights>
     });
     _ticker = createTicker((e) {
       final n = e.inMicroseconds / 1e6;
-      if ((n - _t).abs() < 1 / 60) return;
+      // ~18 fps : assez fluide, beaucoup moins de clinotement GPU sur Pi.
+      if ((n - _t).abs() < 1 / 18) return;
       setState(() => _t = n);
     })..start();
   }
@@ -288,18 +288,20 @@ class _TwinklePainter extends CustomPainter {
       canvas.drawPath(path, wire);
     }
     for (final b in bulbs) {
-      final pulse = 0.35 +
-          0.65 * ((math.sin((_tPhase(b) ) * math.pi * 2) + 1) / 2);
+      final pulse = 0.55 +
+          0.45 * ((math.sin((_tPhase(b)) * math.pi * 2) + 1) / 2);
       final cx = b.x * size.width;
       final cy = y + 2 * math.sin(b.x * 6);
-      final glow = Paint()
-        ..color = b.color.withValues(alpha: 0.2 + 0.45 * pulse)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
-      canvas.drawCircle(Offset(cx, cy), 5 + 3 * pulse, glow);
+      // Glow soft sans MaskFilter (blur = clinotement fréquent sur Pi).
       canvas.drawCircle(
         Offset(cx, cy),
-        2.4,
-        Paint()..color = Color.lerp(b.color, Colors.white, 0.35 * pulse)!,
+        4.5 + 1.5 * pulse,
+        Paint()..color = b.color.withValues(alpha: 0.14 + 0.22 * pulse),
+      );
+      canvas.drawCircle(
+        Offset(cx, cy),
+        2.2,
+        Paint()..color = Color.lerp(b.color, Colors.white, 0.28 * pulse)!,
       );
     }
   }
@@ -351,7 +353,7 @@ class _SnowflakeFieldState extends State<_SnowflakeField>
     });
     _ticker = createTicker((e) {
       final n = e.inMicroseconds / 1e6;
-      if ((n - _t).abs() < 1 / 60) return;
+      if ((n - _t).abs() < 1 / 18) return;
       setState(() => _t = n);
     })..start();
   }
@@ -522,8 +524,8 @@ class _BirthdayFx extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        _FireworkShow(bursts: dense ? 2 : 3, sparksPerBurst: dense ? 14 : 20),
-        _ConfettiRain(count: dense ? 10 : 16),
+        _FireworkShow(bursts: dense ? 1 : 2, sparksPerBurst: dense ? 10 : 14),
+        _ConfettiRain(count: dense ? 8 : 12),
       ],
     );
   }
@@ -577,7 +579,7 @@ class _FireworkShowState extends State<_FireworkShow>
     });
     _ticker = createTicker((e) {
       final n = e.inMicroseconds / 1e6;
-      if ((n - _t).abs() < 1 / 60) return;
+      if ((n - _t).abs() < 1 / 18) return;
       setState(() => _t = n);
     })..start();
   }
@@ -644,13 +646,12 @@ class _FireworkPainter extends CustomPainter {
       final ox = b.ox * size.width;
       final oy = b.oy * size.height;
       // core flash
-      if (life < 0.25) {
+      if (life < 0.22) {
         canvas.drawCircle(
           Offset(ox, oy),
-          6 * (1 - life / 0.25),
+          5 * (1 - life / 0.22),
           Paint()
-            ..color = Colors.white.withValues(alpha: 0.55 * (1 - life / 0.25))
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+            ..color = Colors.white.withValues(alpha: 0.35 * (1 - life / 0.22)),
         );
       }
       for (final s in b.sparks) {
@@ -658,8 +659,7 @@ class _FireworkPainter extends CustomPainter {
         final dy = math.sin(s.angle) * s.dist * burst + 10 * life * life;
         final p = Offset(ox + dx, oy + dy);
         final paint = Paint()
-          ..color = s.color.withValues(alpha: 0.15 + 0.75 * fade)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5);
+          ..color = s.color.withValues(alpha: 0.18 + 0.55 * fade);
         canvas.drawCircle(p, s.size * (0.7 + 0.5 * fade), paint);
         // trail
         canvas.drawLine(
@@ -719,7 +719,7 @@ class _ConfettiRainState extends State<_ConfettiRain>
     });
     _ticker = createTicker((e) {
       final n = e.inMicroseconds / 1e6;
-      if ((n - _t).abs() < 1 / 60) return;
+      if ((n - _t).abs() < 1 / 18) return;
       setState(() => _t = n);
     })..start();
   }
@@ -804,10 +804,10 @@ class _ValentineFx extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         const _ShimmerSweep(
-          colors: [Color(0x00FF8AB5), Color(0x44FF8AB5), Color(0x00FF8AB5)],
-          period: Duration(seconds: 4),
+          colors: [Color(0x00FF8AB5), Color(0x28FF8AB5), Color(0x00FF8AB5)],
+          period: Duration(seconds: 6),
         ),
-        _HeartField(count: dense ? 8 : 12),
+        _HeartField(count: dense ? 6 : 9),
       ],
     );
   }
@@ -844,7 +844,7 @@ class _HeartFieldState extends State<_HeartField>
     });
     _ticker = createTicker((e) {
       final n = e.inMicroseconds / 1e6;
-      if ((n - _t).abs() < 1 / 60) return;
+      if ((n - _t).abs() < 1 / 18) return;
       setState(() => _t = n);
     })..start();
   }
@@ -927,8 +927,7 @@ class _HeartPainter extends CustomPainter {
       path,
       Paint()
         ..color = color
-        ..style = PaintingStyle.fill
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.8),
+        ..style = PaintingStyle.fill,
     );
   }
 
@@ -952,10 +951,10 @@ class _WeddingFx extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         const _ShimmerSweep(
-          colors: [Color(0x00F0D9B5), Color(0x55FFE7B0), Color(0x00F0D9B5)],
-          period: Duration(seconds: 4),
+          colors: [Color(0x00F0D9B5), Color(0x30FFE7B0), Color(0x00F0D9B5)],
+          period: Duration(seconds: 6),
         ),
-        _GoldDust(count: dense ? 12 : 20),
+        _GoldDust(count: dense ? 8 : 14),
       ],
     );
   }
@@ -992,7 +991,7 @@ class _GoldDustState extends State<_GoldDust>
     });
     _ticker = createTicker((e) {
       final n = e.inMicroseconds / 1e6;
-      if ((n - _t).abs() < 1 / 60) return;
+      if ((n - _t).abs() < 1 / 18) return;
       setState(() => _t = n);
     })..start();
   }
@@ -1043,8 +1042,8 @@ class _DustPainter extends CustomPainter {
       final twinkle =
           0.4 + 0.6 * ((math.sin((t * 3 + d.phase) * math.pi * 2) + 1) / 2);
       final paint = Paint()
-        ..color = const Color(0xFFFFE7B0).withValues(alpha: 0.25 + 0.55 * twinkle)
-        ..maskFilter = ui.MaskFilter.blur(BlurStyle.normal, 1.5 + twinkle);
+        ..color =
+            const Color(0xFFFFE7B0).withValues(alpha: 0.22 + 0.4 * twinkle);
       canvas.drawCircle(Offset(x, y), d.size * (0.7 + 0.4 * twinkle), paint);
       // cross sparkle
       if (twinkle > 0.75) {

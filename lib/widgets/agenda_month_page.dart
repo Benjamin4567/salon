@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -32,6 +34,32 @@ class AgendaPage extends StatefulWidget {
 class _AgendaPageState extends State<AgendaPage> {
   _AgendaMode _mode = _AgendaMode.week;
   String? _calendarFilter;
+  late DateTime _now;
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _now = widget.now;
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() => _now = DateTime.now());
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant AgendaPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.now != widget.now) {
+      _now = widget.now;
+    }
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
 
   List<String> get _calendars {
     final set = <String>{};
@@ -50,8 +78,8 @@ class _AgendaPageState extends State<AgendaPage> {
   }
 
   DateTime get _weekStart {
-    final d = DateTime(widget.now.year, widget.now.month, widget.now.day);
-    return d.subtract(Duration(days: (widget.now.weekday + 6) % 7));
+    final d = DateTime(_now.year, _now.month, _now.day);
+    return d.subtract(Duration(days: (_now.weekday + 6) % 7));
   }
 
   List<DateTime> get _weekDays =>
@@ -71,7 +99,7 @@ class _AgendaPageState extends State<AgendaPage> {
 
   /// Prochains = à venir + en cours ; la semaine garde aussi le passé.
   List<CalendarEvent> get _upcoming {
-    final now = widget.now;
+    final now = _now;
     return _filtered.where((e) {
       final end = e.allDay
           ? DateTime(e.start.year, e.start.month, e.start.day, 23, 59)
@@ -100,7 +128,7 @@ class _AgendaPageState extends State<AgendaPage> {
 
   @override
   Widget build(BuildContext context) {
-    final today = DateTime(widget.now.year, widget.now.month, widget.now.day);
+    final today = DateTime(_now.year, _now.month, _now.day);
     final weekLabel =
         'Semaine du ${DateFormat('d MMM', 'fr_FR').format(_weekStart)}';
 
@@ -231,14 +259,14 @@ class _AgendaPageState extends State<AgendaPage> {
                 ? _WeekView(
                     days: _weekDays,
                     today: today,
-                    now: widget.now,
+                    now: _now,
                     eventsOn: _eventsOn,
                     colorOf: _calendarColor,
                     onEventTap: _showEvent,
                   )
                 : _UpcomingList(
                     events: _upcoming,
-                    now: widget.now,
+                    now: _now,
                     colorOf: _calendarColor,
                     onEventTap: _showEvent,
                   ),
@@ -252,10 +280,10 @@ class _AgendaPageState extends State<AgendaPage> {
     final when = e.allDay
         ? DateFormat('EEEE d MMMM', 'fr_FR').format(e.start)
         : DateFormat('EEEE d MMMM · HH:mm', 'fr_FR').format(e.start);
-    final past = e.start.isBefore(widget.now);
+    final past = e.start.isBefore(_now);
     final countdown = past
         ? 'passé'
-        : AgendaHelpers.countdownLabel(e, widget.now);
+        : AgendaHelpers.countdownLabel(e, _now);
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(

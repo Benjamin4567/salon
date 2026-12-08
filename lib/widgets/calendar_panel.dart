@@ -1,3 +1,4 @@
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -29,152 +30,214 @@ class CalendarPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final next = AgendaHelpers.nextEvent(events, now);
-    final soon = next != null && AgendaHelpers.isSoon(next, now);
-    final nextTheme =
-        next == null ? const EventTheme(EventThemeKind.none) : EventTheme.detect(next.title);
-
+    // GlassCard hors du ticker → le BackdropFilter ne se reconstruit pas
+    // chaque seconde (source fréquente de clinotement sur le Pi).
     return GlassCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const SectionLabel('Aujourd’hui'),
-              const Spacer(),
-              if (staleLabel != null)
-                Text(
-                  staleLabel!,
-                  style: const TextStyle(
-                    fontFamily: SalonTheme.uiFont,
-                    fontFamilyFallback: SalonTheme.fontFallbacks,
-                    color: SalonTheme.danger,
-                    fontSize: 11,
-                  ),
-                )
-              else if (usingDemo)
-                const Text(
-                  ':8080',
-                  style: TextStyle(
-                    fontFamily: SalonTheme.uiFont,
-                    fontFamilyFallback: SalonTheme.fontFallbacks,
-                    color: SalonTheme.sandDim,
-                    fontSize: 12,
-                    letterSpacing: 0.8,
+      child: _CalendarLiveBody(
+        events: events,
+        now: now,
+        usingDemo: usingDemo,
+        staleLabel: staleLabel,
+        errors: errors,
+      ),
+    );
+  }
+}
+
+class _CalendarLiveBody extends StatefulWidget {
+  const _CalendarLiveBody({
+    required this.events,
+    required this.now,
+    required this.usingDemo,
+    required this.staleLabel,
+    required this.errors,
+  });
+
+  final List<CalendarEvent> events;
+  final DateTime now;
+  final bool usingDemo;
+  final String? staleLabel;
+  final List<String> errors;
+
+  @override
+  State<_CalendarLiveBody> createState() => _CalendarLiveBodyState();
+}
+
+class _CalendarLiveBodyState extends State<_CalendarLiveBody> {
+  late DateTime _now;
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _now = widget.now;
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() => _now = DateTime.now());
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _CalendarLiveBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.now != widget.now) {
+      _now = widget.now;
+    }
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final events = widget.events;
+    final next = AgendaHelpers.nextEvent(events, _now);
+    final soon = next != null && AgendaHelpers.isSoon(next, _now);
+    final nextTheme = next == null
+        ? const EventTheme(EventThemeKind.none)
+        : EventTheme.detect(next.title);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const SectionLabel('Aujourd’hui'),
+            const Spacer(),
+            if (widget.staleLabel != null)
+              Text(
+                widget.staleLabel!,
+                style: const TextStyle(
+                  fontFamily: SalonTheme.uiFont,
+                  fontFamilyFallback: SalonTheme.fontFallbacks,
+                  color: SalonTheme.danger,
+                  fontSize: 11,
+                ),
+              )
+            else if (widget.usingDemo)
+              const Text(
+                ':8080',
+                style: TextStyle(
+                  fontFamily: SalonTheme.uiFont,
+                  fontFamilyFallback: SalonTheme.fontFallbacks,
+                  color: SalonTheme.sandDim,
+                  fontSize: 12,
+                  letterSpacing: 0.8,
+                ),
+              ),
+          ],
+        ),
+        if (next != null) ...[
+          const SizedBox(height: 12),
+          _HeroEventCard(
+            event: next,
+            now: _now,
+            soon: soon,
+            theme: nextTheme,
+          ),
+        ],
+        if (widget.errors.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          ...widget.errors.take(3).map(
+            (msg) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  color: SalonTheme.surfaceDanger,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: SalonTheme.danger.withValues(alpha: 0.35),
                   ),
                 ),
-            ],
-          ),
-          if (next != null) ...[
-            const SizedBox(height: 12),
-            _HeroEventCard(
-              event: next,
-              now: now,
-              soon: soon,
-              theme: nextTheme,
-            ),
-          ],
-          if (errors.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            ...errors.take(3).map(
-              (msg) => Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Container(
-                  width: double.infinity,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                  decoration: BoxDecoration(
-                    color: SalonTheme.surfaceDanger,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: SalonTheme.danger.withValues(alpha: 0.35),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.event_busy_rounded,
+                      color: SalonTheme.danger,
+                      size: 18,
                     ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(
-                        Icons.event_busy_rounded,
-                        color: SalonTheme.danger,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          msg,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: SalonTheme.danger,
-                            fontSize: 12,
-                            height: 1.3,
-                            fontFamily: SalonTheme.uiFont,
-                          ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        msg,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: SalonTheme.danger,
+                          fontSize: 12,
+                          height: 1.3,
+                          fontFamily: SalonTheme.uiFont,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
-          ],
-          const SizedBox(height: 12),
-          const SectionLabel('Agenda'),
-          const SizedBox(height: 10),
-          Expanded(
-            child: Builder(
-              builder: (context) {
-                // Le prochain RDV est déjà dans le hero — pas de doublon en liste.
-                final list = next == null
-                    ? events
-                    : events
-                        .where((e) =>
-                            !(identical(e, next) ||
-                                (e.title == next.title &&
-                                    e.start == next.start &&
-                                    e.calendarName == next.calendarName)))
-                        .toList();
-                if (events.isEmpty) {
-                  return Center(
-                    child: Text(
-                      errors.isNotEmpty
-                          ? 'Aucun événement (agendas en erreur)'
-                          : 'Ajoute tes agendas sur :8080',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: SalonTheme.muted),
-                    ),
-                  );
-                }
-                if (list.isEmpty) {
-                  return const Center(
-                    child: Text(
-                      'Rien d’autre de prévu',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: SalonTheme.muted),
-                    ),
-                  );
-                }
-                return ListView.separated(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  clipBehavior: Clip.hardEdge,
-                  itemCount: list.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    final event = list[index];
-                    return _EventRow(
-                      key: ValueKey(
-                        '${event.calendarName}|${event.title}|${event.start.toIso8601String()}',
-                      ),
-                      event: event,
-                      now: now,
-                    );
-                  },
-                );
-              },
-            ),
           ),
         ],
-      ),
+        const SizedBox(height: 12),
+        const SectionLabel('Agenda'),
+        const SizedBox(height: 10),
+        Expanded(
+          child: Builder(
+            builder: (context) {
+              final list = next == null
+                  ? events
+                  : events
+                      .where((e) =>
+                          !(identical(e, next) ||
+                              (e.title == next.title &&
+                                  e.start == next.start &&
+                                  e.calendarName == next.calendarName)))
+                      .toList();
+              if (events.isEmpty) {
+                return Center(
+                  child: Text(
+                    widget.errors.isNotEmpty
+                        ? 'Aucun événement (agendas en erreur)'
+                        : 'Ajoute tes agendas sur :8080',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: SalonTheme.muted),
+                  ),
+                );
+              }
+              if (list.isEmpty) {
+                return const Center(
+                  child: Text(
+                    'Rien d’autre de prévu',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: SalonTheme.muted),
+                  ),
+                );
+              }
+              return ListView.separated(
+                padding: const EdgeInsets.only(bottom: 6),
+                clipBehavior: Clip.hardEdge,
+                itemCount: list.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (context, index) {
+                  final event = list[index];
+                  return _EventRow(
+                    key: ValueKey(
+                      '${event.calendarName}|${event.title}|${event.start.toIso8601String()}',
+                    ),
+                    event: event,
+                    now: _now,
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
@@ -277,7 +340,7 @@ class _HeroEventCard extends StatelessWidget {
           if (theme.isSpecial)
             Positioned.fill(
               child: IgnorePointer(
-                child: EventThemeEffects(kind: theme.kind),
+                child: EventThemeEffects(kind: theme.kind, dense: !soon),
               ),
             ),
         ],

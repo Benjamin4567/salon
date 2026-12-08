@@ -190,7 +190,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     widget.controller.addListener(_onConfigChanged);
     _bindRuntime();
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      setState(() => _now = DateTime.now());
+      // Pas de setState ici : rebuild complet = clinotement (BackdropFilter / fond).
+      // L’horloge et les countdowns tickent localement dans leurs widgets.
+      _now = DateTime.now();
       // Blackout seulement — plus de dim nuit (évite le clinotement backlight).
       unawaited(_applyBlackout());
       _publishRuntime();
@@ -823,10 +825,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (!mounted || _musicBusy) return;
     try {
       final p = await _music.status();
-      if (mounted) {
-        setState(() => _playback = p);
-        _publishRuntime();
+      if (!mounted) return;
+      final prev = _playback;
+      // Ignore les micro-variations de progression (évite rebuild / clinotement).
+      final same = prev != null &&
+          prev.playing == p.playing &&
+          prev.title == p.title &&
+          prev.artist == p.artist &&
+          prev.deviceName == p.deviceName &&
+          prev.error == p.error &&
+          prev.albumArtUrl == p.albumArtUrl &&
+          prev.onNest == p.onNest &&
+          ((prev.volume ?? -1) - (p.volume ?? -1)).abs() < 0.02;
+      if (same) {
+        _playback = p;
+        return;
       }
+      setState(() => _playback = p);
+      _publishRuntime();
     } catch (_) {}
   }
 

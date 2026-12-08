@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -120,7 +121,7 @@ class _RailIcon extends StatelessWidget {
 }
 
 /// En-tête SALON + lieu + horloge (toutes pages) + veille.
-class DashHeader extends StatelessWidget {
+class DashHeader extends StatefulWidget {
   const DashHeader({
     super.key,
     required this.place,
@@ -137,14 +138,46 @@ class DashHeader extends StatelessWidget {
   final bool showSeconds;
 
   @override
+  State<DashHeader> createState() => _DashHeaderState();
+}
+
+class _DashHeaderState extends State<DashHeader> {
+  late DateTime _now;
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _now = widget.now;
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() => _now = DateTime.now());
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant DashHeader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.now != widget.now) {
+      _now = widget.now;
+    }
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final time = showSeconds
-        ? DateFormat('HH:mm:ss').format(now)
-        : DateFormat('HH:mm').format(now);
-    final date = DateFormat('EEEE d MMMM', 'fr_FR').format(now);
-    final page = (pageTitle ?? '').trim();
+    final time = widget.showSeconds
+        ? DateFormat('HH:mm:ss').format(_now)
+        : DateFormat('HH:mm').format(_now);
+    final date = DateFormat('EEEE d MMMM', 'fr_FR').format(_now);
+    final page = (widget.pageTitle ?? '').trim();
     final showPage = page.isNotEmpty &&
-        page.toLowerCase() != place.toLowerCase();
+        page.toLowerCase() != widget.place.toLowerCase();
 
     return Row(
       children: [
@@ -167,7 +200,7 @@ class DashHeader extends StatelessWidget {
         ),
         const SizedBox(width: 10),
         Text(
-          place,
+          widget.place,
           style: TextStyle(
             fontFamily: SalonTheme.uiFont,
             color: Colors.white.withValues(alpha: 0.55),
@@ -216,7 +249,7 @@ class DashHeader extends StatelessWidget {
         _HeaderChip(
           icon: Icons.nightlight_round,
           label: 'En veille',
-          onTap: onRest,
+          onTap: widget.onRest,
         ),
       ],
     );

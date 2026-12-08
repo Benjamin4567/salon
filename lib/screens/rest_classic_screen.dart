@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -90,10 +91,16 @@ class _RestClassicScreenState extends State<RestClassicScreen>
   late final AnimationController _enter;
   late final AnimationController _breathe;
   late final AnimationController _pulse;
+  late final ValueNotifier<DateTime> _liveNow;
+  Timer? _clockTick;
 
   @override
   void initState() {
     super.initState();
+    _liveNow = ValueNotifier(widget.now);
+    _clockTick = Timer.periodic(const Duration(seconds: 1), (_) {
+      _liveNow.value = DateTime.now();
+    });
     _enter = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
@@ -109,7 +116,19 @@ class _RestClassicScreenState extends State<RestClassicScreen>
   }
 
   @override
+  void didUpdateWidget(covariant RestClassicScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Garde une base à jour si le parent pousse un nouvel instant (sans timer).
+    if (oldWidget.now != widget.now &&
+        widget.now.difference(_liveNow.value).abs() > const Duration(seconds: 2)) {
+      _liveNow.value = widget.now;
+    }
+  }
+
+  @override
   void dispose() {
+    _clockTick?.cancel();
+    _liveNow.dispose();
     _enter.dispose();
     _breathe.dispose();
     _pulse.dispose();
@@ -125,118 +144,131 @@ class _RestClassicScreenState extends State<RestClassicScreen>
       );
     }
 
-    final now = widget.now;
     final night = widget.dimmed;
-    final hour = DateFormat('HH').format(now);
-    final minute = DateFormat('mm').format(now);
-    final dateLabel =
-        DateFormat('EEEE d MMMM', 'fr_FR').format(now);
     final place = (widget.leaveHomeLabel ?? '').trim().isNotEmpty
         ? widget.leaveHomeLabel!.trim()
         : 'Bercher';
     final w = widget.showWeather ? widget.weather : null;
     final next = widget.showNextEvent ? widget.nextEvent : null;
+    final showMusic = RestMusicBubble.shouldShow(widget.playback) &&
+        widget.onMusicPlayPause != null &&
+        widget.onMusicPrevious != null &&
+        widget.onMusicNext != null;
 
+    // Fond / neige / dock hors des AnimatedBuilder → évite le clinotement
+    // (rebuild 60 fps du wallpaper + BackdropFilter musique).
     return Scaffold(
       backgroundColor: SalonTheme.bg,
-      body: AnimatedBuilder(
-        animation: Listenable.merge([_enter, _breathe, _pulse]),
-        builder: (context, _) {
-          final enter = Curves.easeOutCubic.transform(_enter.value);
-          final breath = _breathe.value;
-          final contentOpacity = (night ? 0.62 : 1.0) * enter;
-
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              AdaptiveWallpaper(
-                wallpaperId: widget.wallpaperId,
-                dimmed: night,
-              ),
-              if (widget.showSnow) const Snowfall(),
-              Align(
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          RepaintBoundary(
+            child: AdaptiveWallpaper(
+              wallpaperId: widget.wallpaperId,
+              dimmed: night,
+            ),
+          ),
+          if (widget.showSnow)
+            const RepaintBoundary(child: Snowfall()),
+          AnimatedBuilder(
+            animation: Listenable.merge([_enter, _breathe]),
+            builder: (context, _) {
+              final enter = Curves.easeOutCubic.transform(_enter.value);
+              final breath = _breathe.value;
+              return Align(
                 alignment: const Alignment(0, -0.06),
                 child: Opacity(
                   opacity: enter,
-                  child: Container(
-                    width: 460 + breath * 48,
-                    height: 300 + breath * 28,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          SalonTheme.sand.withValues(
-                            alpha: (night ? 0.12 : 0.22) + breath * 0.1,
-                          ),
-                          const Color(0xFFFF8A4C).withValues(alpha: 0.08),
-                          Colors.transparent,
-                        ],
-                        stops: const [0.0, 0.4, 1.0],
+                  child: IgnorePointer(
+                    child: Container(
+                      width: 460 + breath * 48,
+                      height: 300 + breath * 28,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: [
+                            SalonTheme.sand.withValues(
+                              alpha: (night ? 0.12 : 0.22) + breath * 0.1,
+                            ),
+                            const Color(0xFFFF8A4C).withValues(alpha: 0.08),
+                            Colors.transparent,
+                          ],
+                          stops: const [0.0, 0.4, 1.0],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              Opacity(
-                opacity: contentOpacity,
-                child: SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(28, 18, 28, 18),
-                    child: Column(
-                      children: [
-                        _TopRow(place: place),
-                        Expanded(
-                          child: Transform.translate(
-                            offset: Offset(0, (1 - enter) * 24),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                _CinemaClock(
-                                  hour: hour,
-                                  minute: minute,
-                                  colonGlow: 0.55 + _pulse.value * 0.45,
-                                ),
-                                const SizedBox(height: 14),
-                                Text(
-                                  dateLabel,
-                                  style: TextStyle(
-                                    fontFamily: SalonTheme.uiFont,
-                                    fontFamilyFallback:
-                                        SalonTheme.fontFallbacks,
-                                    color: Colors.white.withValues(alpha: 0.72),
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w500,
-                                    letterSpacing: 3.2,
-                                  ),
-                                ),
-                                const SizedBox(height: 16),
-                              ],
-                            ),
+              );
+            },
+          ),
+          AnimatedBuilder(
+            animation: _enter,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(28, 18, 28, 18),
+                child: Column(
+                  children: [
+                    _TopRow(place: place),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          ValueListenableBuilder<DateTime>(
+                            valueListenable: _liveNow,
+                            builder: (context, now, _) {
+                              return _CinemaClock(
+                                hour: DateFormat('HH').format(now),
+                                minute: DateFormat('mm').format(now),
+                                pulse: _pulse,
+                              );
+                            },
                           ),
-                        ),
-                        if (RestMusicBubble.shouldShow(widget.playback) &&
-                            widget.onMusicPlayPause != null &&
-                            widget.onMusicPrevious != null &&
-                            widget.onMusicNext != null) ...[
-                          // Absorbe le tap (évite de sortir de la veille).
-                          GestureDetector(
-                            onTap: () {},
-                            child: RestMusicBubble(
-                              playback: widget.playback!,
-                              onPlayPause: widget.onMusicPlayPause!,
-                              onPrevious: widget.onMusicPrevious!,
-                              onNext: widget.onMusicNext!,
-                              onStop: widget.onMusicStop,
-                              onOpen: widget.onOpenMusic,
-                            ),
+                          const SizedBox(height: 14),
+                          ValueListenableBuilder<DateTime>(
+                            valueListenable: _liveNow,
+                            builder: (context, now, _) {
+                              return Text(
+                                DateFormat('EEEE d MMMM', 'fr_FR').format(now),
+                                style: TextStyle(
+                                  fontFamily: SalonTheme.uiFont,
+                                  fontFamilyFallback: SalonTheme.fontFallbacks,
+                                  color: Colors.white.withValues(alpha: 0.72),
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w500,
+                                  letterSpacing: 3.2,
+                                ),
+                              );
+                            },
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 16),
                         ],
-                        _BottomDock(
+                      ),
+                    ),
+                    if (showMusic) ...[
+                      GestureDetector(
+                        onTap: () {},
+                        child: RestMusicBubble(
+                          playback: widget.playback!,
+                          onPlayPause: widget.onMusicPlayPause!,
+                          onPrevious: widget.onMusicPrevious!,
+                          onNext: widget.onMusicNext!,
+                          onStop: widget.onMusicStop,
+                          onOpen: widget.onOpenMusic,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    ValueListenableBuilder<DateTime>(
+                      valueListenable: _liveNow,
+                      builder: (context, now, _) {
+                        return _BottomDock(
                           weather: w,
-                          roomTemp: widget.showClimate ? widget.roomTemp : null,
-                          roomHumidity:
-                              widget.showClimate ? widget.roomHumidity : null,
+                          roomTemp:
+                              widget.showClimate ? widget.roomTemp : null,
+                          roomHumidity: widget.showClimate
+                              ? widget.roomHumidity
+                              : null,
                           nextEvent: next,
                           now: now,
                           lsMatches: widget.lsMatches,
@@ -244,15 +276,26 @@ class _RestClassicScreenState extends State<RestClassicScreen>
                           onOpenWeather: widget.onOpenWeather,
                           onOpenAgenda: widget.onOpenAgenda,
                           onOpenSports: widget.onOpenSports,
-                        ),
-                      ],
+                        );
+                      },
                     ),
-                  ),
+                  ],
                 ),
               ),
-            ],
-          );
-        },
+            ),
+            builder: (context, child) {
+              final enter = Curves.easeOutCubic.transform(_enter.value);
+              final contentOpacity = (night ? 0.62 : 1.0) * enter;
+              return Opacity(
+                opacity: contentOpacity,
+                child: Transform.translate(
+                  offset: Offset(0, (1 - enter) * 24),
+                  child: child,
+                ),
+              );
+            },
+          ),
+        ],
       ),
     );
   }
@@ -302,12 +345,12 @@ class _CinemaClock extends StatelessWidget {
   const _CinemaClock({
     required this.hour,
     required this.minute,
-    required this.colonGlow,
+    required this.pulse,
   });
 
   final String hour;
   final String minute;
-  final double colonGlow;
+  final Animation<double> pulse;
 
   @override
   Widget build(BuildContext context) {
@@ -339,15 +382,21 @@ class _CinemaClock extends StatelessWidget {
         Text(hour, style: digitStyle()),
         Padding(
           padding: const EdgeInsets.only(bottom: 10, left: 2, right: 2),
-          child: Opacity(
-            opacity: colonGlow.clamp(0.35, 1.0),
-            child: Text(
-              ':',
-              style: digitStyle().copyWith(
-                letterSpacing: 0,
-                color: SalonTheme.sand,
-              ),
-            ),
+          child: AnimatedBuilder(
+            animation: pulse,
+            builder: (context, _) {
+              final colonGlow = 0.55 + pulse.value * 0.45;
+              return Opacity(
+                opacity: colonGlow.clamp(0.35, 1.0),
+                child: Text(
+                  ':',
+                  style: digitStyle().copyWith(
+                    letterSpacing: 0,
+                    color: SalonTheme.sand,
+                  ),
+                ),
+              );
+            },
           ),
         ),
         Text(minute, style: digitStyle()),
