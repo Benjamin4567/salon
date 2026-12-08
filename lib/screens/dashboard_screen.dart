@@ -1694,46 +1694,40 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _playback != null &&
         (_playback!.playing || _playback!.hasTrack);
 
-    // Colonnes G/D jusqu'en bas ; météo compacte uniquement sous l'agenda.
-    // Accueil : prochains matchs seulement (pas de classements).
-    return Row(
+    // Accueil allégé : agenda au centre, météo à droite, matchs en bandeau bas.
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
-          width: 300,
-          child: Column(
+        Expanded(
+          flex: 7,
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (showMusic) ...[
-                // MusicBar a déjà son chrome — pas de GlassCard autour
-                // (sinon double padding + colonne trop haute → horloge coupée).
-                _musicBar(),
-                SizedBox(height: musicActive ? 8 : 10),
-              ],
-              // Slot réservé : l’horloge ne doit jamais être compressée.
-              ClockPanel(
-                now: _now,
-                showSeconds: _config.showClockSeconds,
-                compact: musicActive,
-              ),
-              SizedBox(height: musicActive ? 8 : 10),
-              Expanded(
-                child: LsFixturesPanel(
-                  matches: _lsMatches,
-                  error: _lsError,
+              SizedBox(
+                width: 280,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (showMusic) ...[
+                      _musicBar(),
+                      SizedBox(height: musicActive ? 8 : 10),
+                    ],
+                    ClockPanel(
+                      now: _now,
+                      showSeconds: _config.showClockSeconds,
+                      compact: musicActive,
+                    ),
+                    if (showHome) ...[
+                      SizedBox(height: musicActive ? 8 : 10),
+                      Expanded(child: _homeColumn(compact: true)),
+                    ] else
+                      const Spacer(),
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
-        if (showCalendar) ...[
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+              if (showCalendar) ...[
+                const SizedBox(width: 12),
                 Expanded(
-                  flex: 6,
                   child: CalendarPanel(
                     events: _events,
                     now: _now,
@@ -1742,10 +1736,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     errors: _calendarErrors,
                   ),
                 ),
-                if (showWeather) ...[
-                  const SizedBox(height: 10),
+              ],
+              if (showWeather) ...[
+                const SizedBox(width: 12),
+                if (showCalendar)
+                  SizedBox(
+                    width: 300,
+                    child: WeatherPanel(
+                      week: true,
+                      weather: _weatherData,
+                      placeName: _weatherPlaceName(),
+                      staleLabel: _ageLabel(_weatherFetchedAt),
+                    ),
+                  )
+                else
                   Expanded(
-                    flex: 4,
                     child: WeatherPanel(
                       week: true,
                       weather: _weatherData,
@@ -1753,35 +1758,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       staleLabel: _ageLabel(_weatherFetchedAt),
                     ),
                   ),
-                ],
               ],
-            ),
+            ],
           ),
-        ] else if (showWeather) ...[
-          const SizedBox(width: 12),
-          Expanded(
-            child: WeatherPanel(
-              week: true,
-              weather: _weatherData,
-              placeName: _weatherPlaceName(),
-              staleLabel: _ageLabel(_weatherFetchedAt),
-            ),
-          ),
-        ],
-        const SizedBox(width: 12),
+        ),
+        const SizedBox(height: 10),
         SizedBox(
-          width: 280,
-          child: Column(
+          height: 168,
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (showHome) ...[
-                _homeColumn(compact: true),
-                const SizedBox(height: 12),
-              ],
+              Expanded(
+                child: LsFixturesPanel(
+                  matches: _lsMatches,
+                  error: _lsError,
+                  maxRows: 4,
+                ),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: HockeyFixturesPanel(
                   matches: _hockeyMatches,
                   error: _hockeyError,
+                  maxRows: 4,
                 ),
               ),
             ],
@@ -1807,6 +1806,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           homePlaceName: _weatherPlaceName(),
         ),
       DashPage.music => MusicPage(
+          key: ValueKey(
+            'music-pl-${_config.spotifyVisiblePlaylistIds.join(',')}-'
+            '${_config.spotifyShowLiked}-${_music.lastSpotifyUserLabel ?? ''}',
+          ),
           playback: _playback,
           busy: _musicBusy,
           nestName: _config.nestDeviceName.trim().isEmpty

@@ -459,12 +459,19 @@ class NestMusicService {
   }
 
   /// Playlists de l’utilisateur (+ « Titres likés » en tête).
+  /// Dernier libellé compte Spotify (pour l’UI musique).
+  String? lastSpotifyUserLabel;
+
+  /// Total annoncé par Spotify (peut > liste si playlists privées inaccessibles).
+  int lastSpotifyPlaylistTotal = 0;
+
   Future<List<SpotifyPlaylist>> fetchPlaylists({
     int limit = 50,
     bool applyVisibilityFilter = true,
   }) async {
     await _ensureToken();
     final out = <SpotifyPlaylist>[];
+    final seen = <String>{};
     final includeLiked =
         !applyVisibilityFilter || config.spotifyShowLiked;
     if (includeLiked) {
@@ -478,6 +485,7 @@ class NestMusicService {
           canBrowse: true,
         ),
       );
+      seen.add('__liked__');
     }
     String? myId;
     try {
@@ -491,6 +499,9 @@ class NestMusicService {
         final meMap = jsonDecode(me.body) as Map<String, dynamic>;
         myId = '${meMap['id'] ?? ''}'.trim();
         if (myId.isEmpty) myId = null;
+        final display = '${meMap['display_name'] ?? ''}'.trim();
+        lastSpotifyUserLabel =
+            display.isNotEmpty ? display : (myId ?? lastSpotifyUserLabel);
       }
     } catch (_) {}
 
@@ -503,6 +514,8 @@ class NestMusicService {
       },
     );
     var pages = 0;
+    var apiTotal = 0;
+    var nullSkipped = 0;
     while (pageUri != null && pages < 20) {
       pages += 1;
       final res = await http
@@ -518,43 +531,35 @@ class NestMusicService {
         throw StateError(_spotifyErr(res));
       }
       final map = jsonDecode(res.body) as Map<String, dynamic>;
+      apiTotal = (map['total'] as num?)?.toInt() ?? apiTotal;
       final items = map['items'] as List<dynamic>? ?? const [];
       for (final raw in items) {
+        // Spotify met null pour playlists privées / inaccessibles.
+        if (raw == null) {
+          nullSkipped += 1;
+          continue;
+        }
         if (raw is! Map) continue;
-        final m = Map<String, dynamic>.from(raw);
-        final id = '${m['id'] ?? ''}';
-        final uri = '${m['uri'] ?? ''}';
-        if (id.isEmpty || uri.isEmpty) continue;
-        final images = m['images'] as List<dynamic>? ?? const [];
-        String? art;
-        if (images.isNotEmpty && images.first is Map) {
-          art = '${(images.first as Map)['url'] ?? ''}';
-          if (art.isEmpty) art = null;
-        }
-        int trackCount = 0;
-        final nestedItems = m['items'];
-        if (nestedItems is Map) {
-          trackCount = (nestedItems['total'] as num?)?.toInt() ?? 0;
-        } else if (m['tracks'] is Map) {
-          trackCount = ((m['tracks'] as Map)['total'] as num?)?.toInt() ?? 0;
-        }
-        final ownerId =
-            '${(m['owner'] is Map) ? (m['owner'] as Map)['id'] : ''}';
-        final owned = myId != null && ownerId.isNotEmpty && ownerId == myId;
-        out.add(
-          SpotifyPlaylist(
-            id: id,
-            name: '${m['name'] ?? 'Playlist'}',
-            uri: uri,
-            imageUrl: art,
-            trackCount: trackCount,
-            canBrowse: owned,
-          ),
+        final pl = _playlistFromApiMap(
+          Map<String, dynamic>.from(raw),
+          myId: myId,
         );
+        if (pl == null || seen.contains(pl.id)) continue;
+        seen.add(pl.id);
+        out.add(pl);
       }
       final next = '${map['next'] ?? ''}'.trim();
       pageUri = next.isEmpty ? null : Uri.tryParse(next);
     }
+    lastSpotifyPlaylistTotal = apiTotal;
+
+    // Complète avec les playlists vues récemment (scopes + Made for You).
+    await _mergeRecentlyPlayedPlaylists(out, seen, myId: myId);
+
+    if (nullSkipped > 0 && out.where((p) => !p.isLikedSongs).length < apiTotal) {
+      // L’UI pourra afficher lastSpotifyPlaylistTotal vs liste réelle.
+    }
+
     if (!applyVisibilityFilter) return out;
     final visible = config.spotifyVisiblePlaylistIds
         .map((e) => e.trim())
@@ -565,6 +570,84 @@ class NestMusicService {
     return out
         .where((p) => p.isLikedSongs || visible.contains(p.id))
         .toList();
+  }
+
+  SpotifyPlaylist? _playlistFromApiMap(
+    Map<String, dynamic> m, {
+    String? myId,
+  }) {
+    final id = '${m['id'] ?? ''}'.trim();
+    final uri = '${m['uri'] ?? ''}'.trim();
+    if (id.isEmpty || uri.isEmpty) return null;
+    final images = m['images'] as List<dynamic>? ?? const [];
+    String? art;
+    if (images.isNotEmpty && images.first is Map) {
+      art = '${(images.first as Map)['url'] ?? ''}';
+      if (art.isEmpty) art = null;
+    }
+    int trackCount = 0;
+    final nestedItems = m['items'];
+    if (nestedItems is Map) {
+      trackCount = (nestedItems['total'] as num?)?.toInt() ?? 0;
+    } else if (m['tracks'] is Map) {
+      trackCount = ((m['tracks'] as Map)['total'] as num?)?.toInt() ?? 0;
+    }
+    final ownerId = '${(m['owner'] is Map) ? (m['owner'] as Map)['id'] : ''}';
+    final owned = myId != null && ownerId.isNotEmpty && ownerId == myId;
+    return SpotifyPlaylist(
+      id: id,
+      name: '${m['name'] ?? 'Playlist'}',
+      uri: uri,
+      imageUrl: art,
+      trackCount: trackCount,
+      canBrowse: owned,
+    );
+  }
+
+  Future<void> _mergeRecentlyPlayedPlaylists(
+    List<SpotifyPlaylist> out,
+    Set<String> seen, {
+    String? myId,
+  }) async {
+    try {
+      final res = await http
+          .get(
+            Uri.parse('https://api.spotify.com/v1/me/player/recently-played')
+                .replace(queryParameters: {'limit': '50'}),
+            headers: _authHeaders(),
+          )
+          .timeout(const Duration(seconds: 12));
+      if (res.statusCode >= 300) return;
+      final map = jsonDecode(res.body) as Map<String, dynamic>;
+      final items = map['items'] as List<dynamic>? ?? const [];
+      final ids = <String>[];
+      for (final raw in items) {
+        if (raw is! Map) continue;
+        final ctx = raw['context'];
+        if (ctx is! Map) continue;
+        if ('${ctx['type'] ?? ''}' != 'playlist') continue;
+        final uri = '${ctx['uri'] ?? ''}'.trim();
+        final id = uri.split(':').isNotEmpty ? uri.split(':').last : '';
+        if (id.isEmpty || seen.contains(id) || ids.contains(id)) continue;
+        ids.add(id);
+      }
+      for (final id in ids.take(25)) {
+        try {
+          final detail = await http
+              .get(
+                Uri.parse('https://api.spotify.com/v1/playlists/$id'),
+                headers: _authHeaders(),
+              )
+              .timeout(const Duration(seconds: 10));
+          if (detail.statusCode >= 300) continue;
+          final m = jsonDecode(detail.body) as Map<String, dynamic>;
+          final pl = _playlistFromApiMap(m, myId: myId);
+          if (pl == null || seen.contains(pl.id)) continue;
+          seen.add(pl.id);
+          out.add(pl);
+        } catch (_) {}
+      }
+    } catch (_) {}
   }
 
   Future<List<SpotifyTrack>> fetchPlaylistTracks(

@@ -1273,7 +1273,8 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
           'scope':
               'user-read-playback-state user-modify-playback-state '
               'user-read-currently-playing playlist-read-private '
-              'playlist-read-collaborative user-library-read',
+              'playlist-read-collaborative user-library-read '
+              'user-read-recently-played',
           'show_dialog': 'true',
         });
         request.response

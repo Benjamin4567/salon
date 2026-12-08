@@ -206,59 +206,91 @@ class _HeroEventCard extends StatelessWidget {
               ),
               borderRadius: SalonTheme.radiusMd,
               border: Border.all(
-                color: colors.border.withValues(alpha: soon ? 0.65 : 0.35),
-                width: soon ? 1.2 : 1,
+                color: colors.border.withValues(alpha: soon ? 0.75 : 0.45),
+                width: theme.kind == EventThemeKind.christmas
+                    ? 1.4
+                    : (soon ? 1.2 : 1),
               ),
+              boxShadow: theme.kind == EventThemeKind.christmas
+                  ? [
+                      BoxShadow(
+                        color: const Color(0xFFFFD27A).withValues(alpha: 0.22),
+                        blurRadius: 18,
+                        offset: const Offset(0, 4),
+                      ),
+                    ]
+                  : null,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        AgendaHelpers.countdownLabel(event, now).toUpperCase(),
-                        style: TextStyle(
-                          fontFamily: SalonTheme.uiFont,
-                          fontFamilyFallback: SalonTheme.fontFallbacks,
-                          color: colors.label,
-                          fontWeight: FontWeight.w700,
-                          fontSize: soon ? 18 : 15,
-                          letterSpacing: 1.4,
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: theme.kind == EventThemeKind.christmas ? 8 : 0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          AgendaHelpers.countdownLabel(event, now).toUpperCase(),
+                          style: TextStyle(
+                            fontFamily: SalonTheme.uiFont,
+                            fontFamilyFallback: SalonTheme.fontFallbacks,
+                            color: colors.label,
+                            fontWeight: FontWeight.w700,
+                            fontSize: soon ? 18 : 15,
+                            letterSpacing: 1.4,
+                          ),
                         ),
                       ),
-                    ),
-                    if (emoji != null)
-                      Text(
-                        emoji,
-                        style: TextStyle(fontSize: soon ? 22 : 18),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  event.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: SalonTheme.displayFont,
-                    fontFamilyFallback: SalonTheme.fontFallbacks,
-                    color: Colors.white,
-                    fontWeight: FontWeight.w400,
-                    fontSize: soon ? 26 : 22,
-                    height: 1.15,
-                    letterSpacing: -0.3,
+                      if (emoji != null)
+                        Text(
+                          emoji,
+                          style: TextStyle(fontSize: soon ? 22 : 18),
+                        ),
+                    ],
                   ),
-                ),
-              ],
-            ),
-          ),
-          if (theme.kind == EventThemeKind.christmas)
-            const Positioned.fill(
-              child: IgnorePointer(
-                child: _SnowflakeOverlay(density: 10),
+                  const SizedBox(height: 4),
+                  Text(
+                    event.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: SalonTheme.displayFont,
+                      fontFamilyFallback: SalonTheme.fontFallbacks,
+                      color: theme.kind == EventThemeKind.christmas
+                          ? const Color(0xFFFFF6E0)
+                          : Colors.white,
+                      fontWeight: FontWeight.w400,
+                      fontSize: soon ? 26 : 22,
+                      height: 1.15,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                ],
               ),
             ),
+          ),
+          if (theme.kind == EventThemeKind.christmas) ...[
+            const Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                child: _ChristmasRibbon(),
+              ),
+            ),
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: _SnowflakeOverlay(density: 16, fancy: true),
+              ),
+            ),
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: _BokehOverlay(),
+              ),
+            ),
+          ],
           if (theme.kind == EventThemeKind.birthday)
             const Positioned.fill(
               child: IgnorePointer(
@@ -278,9 +310,17 @@ class _HeroEventCard extends StatelessWidget {
       case EventThemeKind.christmas:
         return (
           gradient: soon
-              ? const [Color(0xAA8B1E2D), Color(0x6620563A)]
-              : const [Color(0x668B1E2D), Color(0x3320563A)],
-          border: const Color(0xFFE8C47A),
+              ? const [
+                  Color(0xCC6E1420),
+                  Color(0xAA1A4D35),
+                  Color(0x99401610),
+                ]
+              : const [
+                  Color(0x996E1420),
+                  Color(0x771A4D35),
+                  Color(0x66301810),
+                ],
+          border: const Color(0xFFFFD27A),
           label: const Color(0xFFFFE7B0),
         );
       case EventThemeKind.birthday:
@@ -429,12 +469,19 @@ class _EventRow extends StatelessWidget {
               ),
             ),
           ),
-          if (theme.kind == EventThemeKind.christmas)
+          if (theme.kind == EventThemeKind.christmas) ...[
+            const Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              child: IgnorePointer(child: _ChristmasRibbon(width: 4)),
+            ),
             const Positioned.fill(
               child: IgnorePointer(
-                child: _SnowflakeOverlay(density: 6),
+                child: _SnowflakeOverlay(density: 9, fancy: true),
               ),
             ),
+          ],
           if (theme.kind == EventThemeKind.birthday)
             const Positioned.fill(
               child: IgnorePointer(
@@ -452,10 +499,10 @@ class _EventRow extends StatelessWidget {
     switch (theme.kind) {
       case EventThemeKind.christmas:
         return (
-          bg: const Color(0x3320563A),
-          border: const Color(0x55E8C47A),
-          time: const Color(0xFFE8C47A),
-          line: const Color(0x66E8C47A),
+          bg: const Color(0x556E1420),
+          border: const Color(0x88FFD27A),
+          time: const Color(0xFFFFD27A),
+          line: const Color(0x88FFD27A),
         );
       case EventThemeKind.birthday:
         return (
@@ -489,10 +536,136 @@ class _EventRow extends StatelessWidget {
   }
 }
 
+class _ChristmasRibbon extends StatelessWidget {
+  const _ChristmasRibbon({this.width = 6});
+
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      child: const DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFFFD27A),
+              Color(0xFFE8C47A),
+              Color(0xFFB8873C),
+              Color(0xFFFFD27A),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BokehOverlay extends StatefulWidget {
+  const _BokehOverlay();
+
+  @override
+  State<_BokehOverlay> createState() => _BokehOverlayState();
+}
+
+class _BokehOverlayState extends State<_BokehOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctl;
+  late final List<_Bokeh> _lights;
+
+  @override
+  void initState() {
+    super.initState();
+    final rng = math.Random(3);
+    const palette = [
+      Color(0xFFFFD27A),
+      Color(0xFFFF8A8A),
+      Color(0xFF7CFFB2),
+      Color(0xFFFFF1C1),
+    ];
+    _lights = List.generate(8, (i) {
+      return _Bokeh(
+        x: 0.12 + rng.nextDouble() * 0.8,
+        y: 0.15 + rng.nextDouble() * 0.7,
+        r: 3 + rng.nextDouble() * 5,
+        phase: rng.nextDouble(),
+        color: palette[i % palette.length],
+      );
+    });
+    _ctl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2800),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ctl,
+      builder: (context, _) {
+        return CustomPaint(
+          painter: _BokehPainter(lights: _lights, t: _ctl.value),
+        );
+      },
+    );
+  }
+}
+
+class _Bokeh {
+  const _Bokeh({
+    required this.x,
+    required this.y,
+    required this.r,
+    required this.phase,
+    required this.color,
+  });
+
+  final double x;
+  final double y;
+  final double r;
+  final double phase;
+  final Color color;
+}
+
+class _BokehPainter extends CustomPainter {
+  _BokehPainter({required this.lights, required this.t});
+
+  final List<_Bokeh> lights;
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final l in lights) {
+      final pulse = 0.35 + 0.65 * ((math.sin((t + l.phase) * math.pi * 2) + 1) / 2);
+      final paint = Paint()
+        ..color = l.color.withValues(alpha: 0.18 + 0.35 * pulse)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
+      canvas.drawCircle(
+        Offset(l.x * size.width, l.y * size.height),
+        l.r * (0.8 + 0.4 * pulse),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _BokehPainter oldDelegate) =>
+      oldDelegate.t != t;
+}
+
 class _SnowflakeOverlay extends StatefulWidget {
-  const _SnowflakeOverlay({this.density = 8});
+  const _SnowflakeOverlay({this.density = 8, this.fancy = false});
 
   final int density;
+  final bool fancy;
 
   @override
   State<_SnowflakeOverlay> createState() => _SnowflakeOverlayState();
@@ -511,14 +684,15 @@ class _SnowflakeOverlayState extends State<_SnowflakeOverlay>
       return _Flake(
         x: rng.nextDouble(),
         y: rng.nextDouble(),
-        size: 2 + rng.nextDouble() * 3.5,
-        speed: 0.08 + rng.nextDouble() * 0.18,
-        drift: (rng.nextDouble() - 0.5) * 0.12,
+        size: widget.fancy ? 3.2 + rng.nextDouble() * 4.5 : 2 + rng.nextDouble() * 3.5,
+        speed: 0.06 + rng.nextDouble() * 0.16,
+        drift: (rng.nextDouble() - 0.5) * 0.14,
+        spin: (rng.nextDouble() - 0.5) * 2,
       );
     });
     _ctl = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 8),
+      duration: const Duration(seconds: 9),
     )..repeat();
   }
 
@@ -534,7 +708,11 @@ class _SnowflakeOverlayState extends State<_SnowflakeOverlay>
       animation: _ctl,
       builder: (context, _) {
         return CustomPaint(
-          painter: _SnowflakePainter(flakes: _flakes, t: _ctl.value),
+          painter: _SnowflakePainter(
+            flakes: _flakes,
+            t: _ctl.value,
+            fancy: widget.fancy,
+          ),
         );
       },
     );
@@ -548,6 +726,7 @@ class _Flake {
     required this.size,
     required this.speed,
     required this.drift,
+    this.spin = 0,
   });
 
   final double x;
@@ -555,27 +734,50 @@ class _Flake {
   final double size;
   final double speed;
   final double drift;
+  final double spin;
 }
 
 class _SnowflakePainter extends CustomPainter {
-  _SnowflakePainter({required this.flakes, required this.t});
+  _SnowflakePainter({
+    required this.flakes,
+    required this.t,
+    required this.fancy,
+  });
 
   final List<_Flake> flakes;
   final double t;
+  final bool fancy;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = Colors.white.withValues(alpha: 0.55);
     for (final f in flakes) {
       final y = ((f.y + t * f.speed) % 1.0) * size.height;
-      final x = ((f.x + t * f.drift) % 1.0) * size.width;
-      canvas.drawCircle(Offset(x, y), f.size, paint);
+      final x = ((f.x + t * f.drift + 1.0) % 1.0) * size.width;
+      final paint = Paint()
+        ..color = Colors.white.withValues(alpha: fancy ? 0.78 : 0.55)
+        ..strokeWidth = fancy ? 1.2 : 1
+        ..style = fancy ? PaintingStyle.stroke : PaintingStyle.fill
+        ..strokeCap = StrokeCap.round;
+      if (!fancy) {
+        canvas.drawCircle(Offset(x, y), f.size, paint);
+        continue;
+      }
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(t * math.pi * 2 * f.spin);
+      final arm = f.size;
+      for (var i = 0; i < 3; i++) {
+        canvas.drawLine(Offset(-arm, 0), Offset(arm, 0), paint);
+        canvas.rotate(math.pi / 3);
+      }
+      canvas.drawCircle(Offset.zero, 1.1, paint..style = PaintingStyle.fill);
+      canvas.restore();
     }
   }
 
   @override
   bool shouldRepaint(covariant _SnowflakePainter oldDelegate) =>
-      oldDelegate.t != t;
+      oldDelegate.t != t || oldDelegate.fancy != fancy;
 }
 
 class _FireworksOverlay extends StatefulWidget {

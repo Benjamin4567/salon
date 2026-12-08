@@ -89,12 +89,21 @@ class _MusicPageState extends State<MusicPage> {
     try {
       final list = await widget.loadPlaylists();
       if (!mounted) return;
+      final real = list.where((p) => !p.isLikedSongs).length;
+      String? hint;
+      if (real <= 1) {
+        hint =
+            'Peu de playlists visibles — sur :8080 reconnecte Spotify '
+            '(accepter tous les droits) puis actualise. '
+            'Les « Made for You » n’apparaissent pas toujours via l’API.';
+      }
       setState(() {
         _playlists = list;
         _loadedOnce = true;
         _open = null;
         _tracks = const [];
         _loadingPlaylists = false;
+        _libraryError = hint;
       });
     } catch (e) {
       if (!mounted) return;
@@ -471,10 +480,12 @@ class _LibraryPanel extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 6),
               child: Text(
                 error!,
-                maxLines: 3,
+                maxLines: 4,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: SalonTheme.danger,
+                style: TextStyle(
+                  color: error!.startsWith('Peu de')
+                      ? Colors.white54
+                      : SalonTheme.danger,
                   fontSize: 11,
                   height: 1.3,
                 ),
