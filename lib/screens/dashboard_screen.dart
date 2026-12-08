@@ -1923,7 +1923,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         pageTitle: _dashPage == DashPage.home
                             ? null
                             : _dashPage.title,
-                        onRest: _enterRest,
                       ),
                       const SizedBox(height: 12),
                       Expanded(child: _pageBody()),

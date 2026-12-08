@@ -263,86 +263,106 @@ class _HeroEventCard extends StatelessWidget {
       borderRadius: SalonTheme.radiusMd,
       child: Stack(
         children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: colors.gradient,
-              ),
-              borderRadius: SalonTheme.radiusMd,
-              border: Border.all(
-                color: colors.border.withValues(alpha: soon ? 0.8 : 0.5),
-                width: theme.isSpecial ? 1.5 : (soon ? 1.2 : 1),
-              ),
-              boxShadow: theme.isSpecial
-                  ? [
-                      BoxShadow(
-                        color: colors.border.withValues(alpha: 0.28),
-                        blurRadius: 20,
-                        offset: const Offset(0, 4),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Padding(
-              padding: EdgeInsets.only(
-                left: theme.isSpecial ? 8 : 0,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          AgendaHelpers.countdownLabel(event, now).toUpperCase(),
-                          style: TextStyle(
-                            fontFamily: SalonTheme.uiFont,
-                            fontFamilyFallback: SalonTheme.fontFallbacks,
-                            color: colors.label,
-                            fontWeight: FontWeight.w700,
-                            fontSize: soon ? 18 : 15,
-                            letterSpacing: 1.4,
-                          ),
+          // Fond
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: colors.gradient,
+                ),
+                borderRadius: SalonTheme.radiusMd,
+                border: Border.all(
+                  color: colors.border.withValues(alpha: soon ? 0.8 : 0.5),
+                  width: theme.isSpecial ? 1.5 : (soon ? 1.2 : 1),
+                ),
+                boxShadow: theme.isSpecial
+                    ? [
+                        BoxShadow(
+                          color: colors.border.withValues(alpha: 0.28),
+                          blurRadius: 20,
+                          offset: const Offset(0, 4),
                         ),
-                      ),
-                      if (theme.isSpecial)
-                        EventThemeBadge(
-                          theme: theme,
-                          size: soon ? 22 : 18,
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    event.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: SalonTheme.displayFont,
-                      fontFamilyFallback: SalonTheme.fontFallbacks,
-                      color: theme.kind == EventThemeKind.christmas
-                          ? const Color(0xFFFFF6E0)
-                          : Colors.white,
-                      fontWeight: FontWeight.w400,
-                      fontSize: soon ? 26 : 22,
-                      height: 1.15,
-                      letterSpacing: -0.3,
-                    ),
-                  ),
-                ],
+                      ]
+                    : null,
               ),
             ),
           ),
+          // FX derrière le texte (évite flocons par-dessus les titres).
           if (theme.isSpecial)
             Positioned.fill(
               child: IgnorePointer(
-                child: EventThemeEffects(kind: theme.kind, dense: !soon),
+                child: Opacity(
+                  opacity: 0.85,
+                  child: EventThemeEffects(kind: theme.kind, dense: !soon),
+                ),
               ),
             ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              theme.isSpecial ? 24 : 16,
+              14,
+              16,
+              14,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        AgendaHelpers.countdownLabel(event, now).toUpperCase(),
+                        style: TextStyle(
+                          fontFamily: SalonTheme.uiFont,
+                          fontFamilyFallback: SalonTheme.fontFallbacks,
+                          color: colors.label,
+                          fontWeight: FontWeight.w700,
+                          fontSize: soon ? 18 : 15,
+                          letterSpacing: 1.4,
+                          shadows: const [
+                            Shadow(
+                              color: Color(0xAA000000),
+                              blurRadius: 8,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (theme.isSpecial)
+                      EventThemeBadge(
+                        theme: theme,
+                        size: soon ? 22 : 18,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  event.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: SalonTheme.displayFont,
+                    fontFamilyFallback: SalonTheme.fontFallbacks,
+                    color: theme.kind == EventThemeKind.christmas
+                        ? const Color(0xFFFFF6E0)
+                        : Colors.white,
+                    fontWeight: FontWeight.w400,
+                    fontSize: soon ? 26 : 22,
+                    height: 1.15,
+                    letterSpacing: -0.3,
+                    shadows: const [
+                      Shadow(
+                        color: Color(0xAA000000),
+                        blurRadius: 8,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -430,105 +450,127 @@ class _EventRow extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: Stack(
         children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: accent.bg,
-              borderRadius: BorderRadius.circular(12),
-              border: accent.border != null
-                  ? Border.all(color: accent.border!, width: 1.1)
-                  : null,
-              boxShadow: theme.isSpecial
-                  ? [
-                      BoxShadow(
-                        color: (accent.border ?? accent.time)
-                            .withValues(alpha: 0.22),
-                        blurRadius: 12,
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                theme.isSpecial ? 10 : 0,
-                theme.isSpecial ? 8 : 0,
-                theme.isSpecial ? 8 : 0,
-                theme.isSpecial ? 8 : 0,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 78,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          when,
-                          style: TextStyle(
-                            color: accent.time,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 16,
-                          ),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: accent.bg,
+                borderRadius: BorderRadius.circular(12),
+                border: accent.border != null
+                    ? Border.all(color: accent.border!, width: 1.1)
+                    : null,
+                boxShadow: theme.isSpecial
+                    ? [
+                        BoxShadow(
+                          color: (accent.border ?? accent.time)
+                              .withValues(alpha: 0.22),
+                          blurRadius: 12,
                         ),
-                        Text(
-                          day,
-                          style: const TextStyle(
-                            color: SalonTheme.muted,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    width: 1,
-                    height: 42,
-                    margin: const EdgeInsets.only(right: 14, top: 2),
-                    color: accent.line,
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                calendar,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: SalonTheme.sandDim,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w500,
-                                  letterSpacing: 0.3,
-                                ),
-                              ),
-                            ),
-                            if (theme.isSpecial)
-                              EventThemeBadge(theme: theme, size: 15),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          event.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                      ]
+                    : null,
               ),
             ),
           ),
           if (theme.isSpecial)
             Positioned.fill(
               child: IgnorePointer(
-                child: EventThemeEffects(kind: theme.kind, dense: true),
+                child: Opacity(
+                  opacity: 0.75,
+                  child: EventThemeEffects(kind: theme.kind, dense: true),
+                ),
               ),
             ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              theme.isSpecial ? 10 : 0,
+              theme.isSpecial ? 8 : 0,
+              theme.isSpecial ? 8 : 0,
+              theme.isSpecial ? 8 : 0,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 78,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        when,
+                        style: TextStyle(
+                          color: accent.time,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 16,
+                          shadows: theme.isSpecial
+                              ? const [
+                                  Shadow(
+                                    color: Color(0x99000000),
+                                    blurRadius: 6,
+                                  ),
+                                ]
+                              : null,
+                        ),
+                      ),
+                      Text(
+                        day,
+                        style: const TextStyle(
+                          color: SalonTheme.muted,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  width: 1,
+                  height: 42,
+                  margin: const EdgeInsets.only(right: 14, top: 2),
+                  color: accent.line,
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              calendar,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: SalonTheme.sandDim,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                letterSpacing: 0.3,
+                              ),
+                            ),
+                          ),
+                          if (theme.isSpecial)
+                            EventThemeBadge(theme: theme, size: 15),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        event.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              shadows: theme.isSpecial
+                                  ? const [
+                                      Shadow(
+                                        color: Color(0x99000000),
+                                        blurRadius: 6,
+                                      ),
+                                    ]
+                                  : null,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

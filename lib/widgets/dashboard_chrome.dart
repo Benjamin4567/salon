@@ -120,19 +120,18 @@ class _RailIcon extends StatelessWidget {
   }
 }
 
-/// En-tête SALON + lieu + horloge (toutes pages) + veille.
+/// En-tête SALON + lieu + horloge (toutes pages).
+/// Veille = icône lune en bas du rail (pas de doublon ici).
 class DashHeader extends StatefulWidget {
   const DashHeader({
     super.key,
     required this.place,
-    required this.onRest,
     required this.now,
     this.pageTitle,
     this.showSeconds = true,
   });
 
   final String place;
-  final VoidCallback onRest;
   final DateTime now;
   final String? pageTitle;
   final bool showSeconds;
@@ -245,56 +244,7 @@ class _DashHeaderState extends State<DashHeader> {
             ),
           ),
         ],
-        const Spacer(),
-        _HeaderChip(
-          icon: Icons.nightlight_round,
-          label: 'En veille',
-          onTap: widget.onRest,
-        ),
       ],
-    );
-  }
-}
-
-class _HeaderChip extends StatelessWidget {
-  const _HeaderChip({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.black.withValues(alpha: 0.35),
-      borderRadius: BorderRadius.circular(999),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 15, color: Colors.white.withValues(alpha: 0.9)),
-              const SizedBox(width: 7),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontFamily: SalonTheme.uiFont,
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

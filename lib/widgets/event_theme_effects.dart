@@ -122,7 +122,7 @@ class _ChristmasFx extends StatelessWidget {
           period: Duration(seconds: 7),
         ),
         _SnowflakeField(
-          density: dense ? 10 : 16,
+          density: dense ? 7 : 14,
           depthLayers: dense ? 2 : 3,
         ),
         if (!dense) const _TwinkleLights(count: 7),
