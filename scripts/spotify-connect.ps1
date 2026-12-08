@@ -2,13 +2,14 @@
 # Ouvre un tunnel SSH vers le Pi puis le portail Spotify en 127.0.0.1
 # (Spotify n'accepte le callback HTTP que sur localhost, pas salon.local).
 #
-# Usage :
+# Usage (depuis le dossier du repo, pas depuis system32) :
+#   cd "T:\Raspberry salon"
 #   powershell -ExecutionPolicy Bypass -File .\scripts\spotify-connect.ps1
-#   powershell -ExecutionPolicy Bypass -File .\scripts\spotify-connect.ps1 salon.local
+#   powershell -ExecutionPolicy Bypass -File .\scripts\spotify-connect.ps1 192.168.0.17
 
 param(
     [Parameter(Position = 0)]
-    [string]$Target = "salon.local"
+    [string]$Target = "192.168.0.17"
 )
 
 $ErrorActionPreference = "Stop"

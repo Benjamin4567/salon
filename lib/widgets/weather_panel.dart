@@ -180,24 +180,26 @@ class WeatherPanel extends StatelessWidget {
         const SizedBox(height: 12),
         const Hairline(horizontal: true),
         const SizedBox(height: 10),
-        Expanded(
-          child: days.isEmpty
-              ? const SizedBox.shrink()
-              : Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var i = 0; i < days.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 4),
-                      Expanded(
-                        child: _WeekDayCell(
-                          day: days[i],
-                          emphasize: i == 0,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-        ),
+        // Hauteur naturelle — ne pas étirer les colonnes sur toute la carte.
+        if (days.isNotEmpty)
+          SizedBox(
+            height: 108,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < days.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 4),
+                  Expanded(
+                    child: _WeekDayCell(
+                      day: days[i],
+                      emphasize: i == 0,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        const Spacer(),
       ],
     );
   }

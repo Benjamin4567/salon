@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 
 import '../services/nest_music_service.dart';
@@ -43,121 +45,134 @@ class RestMusicBubble extends StatelessWidget {
       color: Colors.transparent,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 640, minHeight: 88),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
-            color: const Color(0xF0121A28),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.18),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.45),
-                blurRadius: 22,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: onOpen,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 2,
-                      ),
-                      child: Row(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(16),
-                            child: SizedBox(
-                              width: 64,
-                              height: 64,
-                              child: art != null && art.isNotEmpty
-                                  ? Image.network(
-                                      art,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) =>
-                                          const _ArtFallback(),
-                                    )
-                                  : const _ArtFallback(),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontFamily: SalonTheme.uiFont,
-                                    fontFamilyFallback:
-                                        SalonTheme.fontFallbacks,
-                                    color: Colors.white,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.15,
-                                  ),
-                                ),
-                                if (artist.isNotEmpty) ...[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    artist,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: SalonTheme.uiFont,
-                                      fontFamilyFallback:
-                                          SalonTheme.fontFallbacks,
-                                      color:
-                                          Colors.white.withValues(alpha: 0.58),
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(28),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(28),
+                color: SalonTheme.glass.withValues(alpha: 0.55),
+                border: Border.all(color: SalonTheme.glassBorder),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.white.withValues(alpha: 0.12),
+                    Colors.white.withValues(alpha: 0.04),
+                    Colors.black.withValues(alpha: 0.28),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                _BubbleBtn(
-                  icon: Icons.skip_previous_rounded,
-                  onTap: onPrevious,
-                ),
-                const SizedBox(width: 4),
-                _BubbleBtn(
-                  icon: playing
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
-                  onTap: onPlayPause,
-                  emphasize: true,
-                ),
-                const SizedBox(width: 4),
-                _BubbleBtn(
-                  icon: Icons.skip_next_rounded,
-                  onTap: onNext,
-                ),
-                if (onStop != null) ...[
-                  const SizedBox(width: 4),
-                  _BubbleBtn(
-                    icon: Icons.stop_rounded,
-                    onTap: onStop!,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.35),
+                    blurRadius: 22,
+                    offset: const Offset(0, 8),
                   ),
                 ],
-              ],
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: onOpen,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 2,
+                          ),
+                          child: Row(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: SizedBox(
+                                  width: 64,
+                                  height: 64,
+                                  child: art != null && art.isNotEmpty
+                                      ? Image.network(
+                                          art,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) =>
+                                              const _ArtFallback(),
+                                        )
+                                      : const _ArtFallback(),
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontFamily: SalonTheme.uiFont,
+                                        fontFamilyFallback:
+                                            SalonTheme.fontFallbacks,
+                                        color: Colors.white,
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w600,
+                                        height: 1.15,
+                                      ),
+                                    ),
+                                    if (artist.isNotEmpty) ...[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        artist,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: SalonTheme.uiFont,
+                                          fontFamilyFallback:
+                                              SalonTheme.fontFallbacks,
+                                          color: Colors.white
+                                              .withValues(alpha: 0.58),
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _BubbleBtn(
+                      icon: Icons.skip_previous_rounded,
+                      onTap: onPrevious,
+                    ),
+                    const SizedBox(width: 4),
+                    _BubbleBtn(
+                      icon: playing
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      onTap: onPlayPause,
+                      emphasize: true,
+                    ),
+                    const SizedBox(width: 4),
+                    _BubbleBtn(
+                      icon: Icons.skip_next_rounded,
+                      onTap: onNext,
+                    ),
+                    if (onStop != null) ...[
+                      const SizedBox(width: 4),
+                      _BubbleBtn(
+                        icon: Icons.stop_rounded,
+                        onTap: onStop!,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),

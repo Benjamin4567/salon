@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart';
+
 /// Thèmes visuels pour titres d’événements (accueil uniquement).
 enum EventThemeKind {
   none,
@@ -56,11 +58,20 @@ class EventTheme {
 
   bool get isSpecial => kind != EventThemeKind.none;
 
-  String? get emoji => switch (kind) {
-        EventThemeKind.christmas => '🎄',
-        EventThemeKind.birthday => '🎂',
-        EventThemeKind.wedding => '💍',
-        EventThemeKind.valentine => '❤️',
+  /// Icône Material (les emoji Unicode affichent des □ sur le Pi).
+  IconData? get icon => switch (kind) {
+        EventThemeKind.christmas => Icons.park_rounded,
+        EventThemeKind.birthday => Icons.cake_rounded,
+        EventThemeKind.wedding => Icons.diamond_rounded,
+        EventThemeKind.valentine => Icons.favorite_rounded,
+        EventThemeKind.none => null,
+      };
+
+  Color? get iconColor => switch (kind) {
+        EventThemeKind.christmas => const Color(0xFFFFD27A),
+        EventThemeKind.birthday => const Color(0xFFFFB347),
+        EventThemeKind.wedding => const Color(0xFFF0D9B5),
+        EventThemeKind.valentine => const Color(0xFFFF8AB5),
         EventThemeKind.none => null,
       };
 

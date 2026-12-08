@@ -1694,7 +1694,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _playback != null &&
         (_playback!.playing || _playback!.hasTrack);
 
-    // Accueil allégé : agenda au centre, météo à droite, matchs en bandeau bas.
+    // Accueil : agenda + météo empilés (météo non étirée), matchs en bas.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1725,39 +1725,47 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ],
                 ),
               ),
-              if (showCalendar) ...[
+              if (showCalendar || showWeather) ...[
                 const SizedBox(width: 12),
                 Expanded(
-                  child: CalendarPanel(
-                    events: _events,
-                    now: _now,
-                    usingDemo: _usingDemoCalendar,
-                    staleLabel: _ageLabel(_eventsFetchedAt),
-                    errors: _calendarErrors,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (showCalendar)
+                        Expanded(
+                          flex: showWeather ? 6 : 1,
+                          child: CalendarPanel(
+                            events: _events,
+                            now: _now,
+                            usingDemo: _usingDemoCalendar,
+                            staleLabel: _ageLabel(_eventsFetchedAt),
+                            errors: _calendarErrors,
+                          ),
+                        ),
+                      if (showCalendar && showWeather)
+                        const SizedBox(height: 10),
+                      if (showWeather && showCalendar)
+                        SizedBox(
+                          height: 210,
+                          child: WeatherPanel(
+                            week: true,
+                            weather: _weatherData,
+                            placeName: _weatherPlaceName(),
+                            staleLabel: _ageLabel(_weatherFetchedAt),
+                          ),
+                        ),
+                      if (showWeather && !showCalendar)
+                        Expanded(
+                          child: WeatherPanel(
+                            week: true,
+                            weather: _weatherData,
+                            placeName: _weatherPlaceName(),
+                            staleLabel: _ageLabel(_weatherFetchedAt),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              ],
-              if (showWeather) ...[
-                const SizedBox(width: 12),
-                if (showCalendar)
-                  SizedBox(
-                    width: 300,
-                    child: WeatherPanel(
-                      week: true,
-                      weather: _weatherData,
-                      placeName: _weatherPlaceName(),
-                      staleLabel: _ageLabel(_weatherFetchedAt),
-                    ),
-                  )
-                else
-                  Expanded(
-                    child: WeatherPanel(
-                      week: true,
-                      weather: _weatherData,
-                      placeName: _weatherPlaceName(),
-                      staleLabel: _ageLabel(_weatherFetchedAt),
-                    ),
-                  ),
               ],
             ],
           ),

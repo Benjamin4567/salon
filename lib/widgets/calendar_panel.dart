@@ -189,7 +189,7 @@ class _HeroEventCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = _heroColors(theme, soon);
-    final emoji = theme.emoji;
+    final icon = theme.icon;
 
     return ClipRRect(
       borderRadius: SalonTheme.radiusMd,
@@ -243,10 +243,11 @@ class _HeroEventCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (emoji != null)
-                        Text(
-                          emoji,
-                          style: TextStyle(fontSize: soon ? 22 : 18),
+                      if (icon != null)
+                        Icon(
+                          icon,
+                          size: soon ? 22 : 18,
+                          color: theme.iconColor ?? colors.label,
                         ),
                     ],
                   ),
@@ -379,7 +380,7 @@ class _EventRow extends StatelessWidget {
     final calendar = AgendaHelpers.calendarName(event);
     final theme = EventTheme.detect(event.title);
     final accent = _rowAccent(theme);
-    final emoji = theme.emoji;
+    final icon = theme.icon;
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
@@ -451,8 +452,12 @@ class _EventRow extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            if (emoji != null)
-                              Text(emoji, style: const TextStyle(fontSize: 14)),
+                            if (icon != null)
+                              Icon(
+                                icon,
+                                size: 16,
+                                color: theme.iconColor ?? accent.time,
+                              ),
                           ],
                         ),
                         const SizedBox(height: 4),
