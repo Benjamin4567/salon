@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../models.dart';
 import '../services/agenda_helpers.dart';
+import '../services/event_theme.dart';
 import '../theme.dart';
 import 'chrome.dart';
 
@@ -28,6 +31,8 @@ class CalendarPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final next = AgendaHelpers.nextEvent(events, now);
     final soon = next != null && AgendaHelpers.isSoon(next, now);
+    final nextTheme =
+        next == null ? const EventTheme(EventThemeKind.none) : EventTheme.detect(next.title);
 
     return GlassCard(
       child: Column(
@@ -62,62 +67,11 @@ class CalendarPanel extends StatelessWidget {
           ),
           if (next != null) ...[
             const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: soon
-                      ? [
-                          const Color(0x886EA8FF),
-                          const Color(0x443A6BB5),
-                        ]
-                      : [
-                          const Color(0x446EA8FF),
-                          const Color(0x221E3A5F),
-                        ],
-                ),
-                borderRadius: SalonTheme.radiusMd,
-                border: Border.all(
-                  color: const Color(0xFF6EA8FF).withValues(alpha: soon ? 0.55 : 0.28),
-                  width: soon ? 1.2 : 1,
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    AgendaHelpers.countdownLabel(next, now).toUpperCase(),
-                    style: TextStyle(
-                      fontFamily: SalonTheme.uiFont,
-                      fontFamilyFallback: SalonTheme.fontFallbacks,
-                      color: soon
-                          ? const Color(0xFFE8F1FF)
-                          : const Color(0xFFB3D0FF),
-                      fontWeight: FontWeight.w700,
-                      fontSize: soon ? 18 : 15,
-                      letterSpacing: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    next.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: SalonTheme.displayFont,
-                      fontFamilyFallback: SalonTheme.fontFallbacks,
-                      color: Colors.white,
-                      fontWeight: FontWeight.w400,
-                      fontSize: soon ? 26 : 22,
-                      height: 1.15,
-                      letterSpacing: -0.3,
-                    ),
-                  ),
-                ],
-              ),
+            _HeroEventCard(
+              event: next,
+              now: now,
+              soon: soon,
+              theme: nextTheme,
             ),
           ],
           if (errors.isNotEmpty) ...[
@@ -219,6 +173,152 @@ class CalendarPanel extends StatelessWidget {
   }
 }
 
+class _HeroEventCard extends StatelessWidget {
+  const _HeroEventCard({
+    required this.event,
+    required this.now,
+    required this.soon,
+    required this.theme,
+  });
+
+  final CalendarEvent event;
+  final DateTime now;
+  final bool soon;
+  final EventTheme theme;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = _heroColors(theme, soon);
+    final emoji = theme.emoji;
+
+    return ClipRRect(
+      borderRadius: SalonTheme.radiusMd,
+      child: Stack(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: colors.gradient,
+              ),
+              borderRadius: SalonTheme.radiusMd,
+              border: Border.all(
+                color: colors.border.withValues(alpha: soon ? 0.65 : 0.35),
+                width: soon ? 1.2 : 1,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        AgendaHelpers.countdownLabel(event, now).toUpperCase(),
+                        style: TextStyle(
+                          fontFamily: SalonTheme.uiFont,
+                          fontFamilyFallback: SalonTheme.fontFallbacks,
+                          color: colors.label,
+                          fontWeight: FontWeight.w700,
+                          fontSize: soon ? 18 : 15,
+                          letterSpacing: 1.4,
+                        ),
+                      ),
+                    ),
+                    if (emoji != null)
+                      Text(
+                        emoji,
+                        style: TextStyle(fontSize: soon ? 22 : 18),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  event.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: SalonTheme.displayFont,
+                    fontFamilyFallback: SalonTheme.fontFallbacks,
+                    color: Colors.white,
+                    fontWeight: FontWeight.w400,
+                    fontSize: soon ? 26 : 22,
+                    height: 1.15,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (theme.kind == EventThemeKind.christmas)
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: _SnowflakeOverlay(density: 10),
+              ),
+            ),
+          if (theme.kind == EventThemeKind.birthday)
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: _FireworksOverlay(sparkCount: 14),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  static ({List<Color> gradient, Color border, Color label}) _heroColors(
+    EventTheme theme,
+    bool soon,
+  ) {
+    switch (theme.kind) {
+      case EventThemeKind.christmas:
+        return (
+          gradient: soon
+              ? const [Color(0xAA8B1E2D), Color(0x6620563A)]
+              : const [Color(0x668B1E2D), Color(0x3320563A)],
+          border: const Color(0xFFE8C47A),
+          label: const Color(0xFFFFE7B0),
+        );
+      case EventThemeKind.birthday:
+        return (
+          gradient: soon
+              ? const [Color(0xAA7B3FE4), Color(0x66E85D9A)]
+              : const [Color(0x667B3FE4), Color(0x33E85D9A)],
+          border: const Color(0xFFFFB347),
+          label: const Color(0xFFFFE0A8),
+        );
+      case EventThemeKind.wedding:
+        return (
+          gradient: soon
+              ? const [Color(0xAAD4A574), Color(0x668B6B4A)]
+              : const [Color(0x66D4A574), Color(0x338B6B4A)],
+          border: const Color(0xFFF0D9B5),
+          label: const Color(0xFFFFF0DC),
+        );
+      case EventThemeKind.valentine:
+        return (
+          gradient: soon
+              ? const [Color(0xAAC2185B), Color(0x668B1538)]
+              : const [Color(0x66C2185B), Color(0x338B1538)],
+          border: const Color(0xFFFF8AB5),
+          label: const Color(0xFFFFD0E0),
+        );
+      case EventThemeKind.none:
+        return (
+          gradient: soon
+              ? const [Color(0x886EA8FF), Color(0x443A6BB5)]
+              : const [Color(0x446EA8FF), Color(0x221E3A5F)],
+          border: const Color(0xFF6EA8FF),
+          label: soon ? const Color(0xFFE8F1FF) : const Color(0xFFB3D0FF),
+        );
+    }
+  }
+}
+
 class _EventRow extends StatelessWidget {
   const _EventRow({required this.event, required this.now});
 
@@ -237,65 +337,351 @@ class _EventRow extends StatelessWidget {
         ? 'aujourd’hui'
         : DateFormat('EEE d MMM', 'fr_FR').format(event.start);
     final calendar = AgendaHelpers.calendarName(event);
+    final theme = EventTheme.detect(event.title);
+    final accent = _rowAccent(theme);
+    final emoji = theme.emoji;
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 78,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                when,
-                style: const TextStyle(
-                  color: SalonTheme.accent,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 16,
-                ),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Stack(
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: accent.bg,
+              borderRadius: BorderRadius.circular(12),
+              border: accent.border != null
+                  ? Border.all(color: accent.border!)
+                  : null,
+            ),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                theme.isSpecial ? 8 : 0,
+                theme.isSpecial ? 8 : 0,
+                theme.isSpecial ? 8 : 0,
+                theme.isSpecial ? 8 : 0,
               ),
-              Text(
-                day,
-                style: const TextStyle(
-                  color: SalonTheme.muted,
-                  fontSize: 12,
-                ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 78,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          when,
+                          style: TextStyle(
+                            color: accent.time,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 16,
+                          ),
+                        ),
+                        Text(
+                          day,
+                          style: const TextStyle(
+                            color: SalonTheme.muted,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    width: 1,
+                    height: 42,
+                    margin: const EdgeInsets.only(right: 14, top: 2),
+                    color: accent.line,
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                calendar,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: SalonTheme.sandDim,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                  letterSpacing: 0.3,
+                                ),
+                              ),
+                            ),
+                            if (emoji != null)
+                              Text(emoji, style: const TextStyle(fontSize: 14)),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          event.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
-        Container(
-          width: 1,
-          height: 42,
-          margin: const EdgeInsets.only(right: 14, top: 2),
-          color: SalonTheme.line,
-        ),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                calendar,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: SalonTheme.sandDim,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: 0.3,
-                ),
+          if (theme.kind == EventThemeKind.christmas)
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: _SnowflakeOverlay(density: 6),
               ),
-              const SizedBox(height: 4),
-              Text(
-                event.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          if (theme.kind == EventThemeKind.birthday)
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: _FireworksOverlay(sparkCount: 10),
               ),
-            ],
-          ),
-        ),
-      ],
+            ),
+        ],
+      ),
     );
   }
+
+  static ({Color? bg, Color? border, Color time, Color line}) _rowAccent(
+    EventTheme theme,
+  ) {
+    switch (theme.kind) {
+      case EventThemeKind.christmas:
+        return (
+          bg: const Color(0x3320563A),
+          border: const Color(0x55E8C47A),
+          time: const Color(0xFFE8C47A),
+          line: const Color(0x66E8C47A),
+        );
+      case EventThemeKind.birthday:
+        return (
+          bg: const Color(0x337B3FE4),
+          border: const Color(0x55FFB347),
+          time: const Color(0xFFFFB347),
+          line: const Color(0x66FFB347),
+        );
+      case EventThemeKind.wedding:
+        return (
+          bg: const Color(0x33D4A574),
+          border: const Color(0x55F0D9B5),
+          time: const Color(0xFFF0D9B5),
+          line: const Color(0x66F0D9B5),
+        );
+      case EventThemeKind.valentine:
+        return (
+          bg: const Color(0x33C2185B),
+          border: const Color(0x55FF8AB5),
+          time: const Color(0xFFFF8AB5),
+          line: const Color(0x66FF8AB5),
+        );
+      case EventThemeKind.none:
+        return (
+          bg: null,
+          border: null,
+          time: SalonTheme.accent,
+          line: SalonTheme.line,
+        );
+    }
+  }
+}
+
+class _SnowflakeOverlay extends StatefulWidget {
+  const _SnowflakeOverlay({this.density = 8});
+
+  final int density;
+
+  @override
+  State<_SnowflakeOverlay> createState() => _SnowflakeOverlayState();
+}
+
+class _SnowflakeOverlayState extends State<_SnowflakeOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctl;
+  late final List<_Flake> _flakes;
+
+  @override
+  void initState() {
+    super.initState();
+    final rng = math.Random(7);
+    _flakes = List.generate(widget.density, (_) {
+      return _Flake(
+        x: rng.nextDouble(),
+        y: rng.nextDouble(),
+        size: 2 + rng.nextDouble() * 3.5,
+        speed: 0.08 + rng.nextDouble() * 0.18,
+        drift: (rng.nextDouble() - 0.5) * 0.12,
+      );
+    });
+    _ctl = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 8),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ctl,
+      builder: (context, _) {
+        return CustomPaint(
+          painter: _SnowflakePainter(flakes: _flakes, t: _ctl.value),
+        );
+      },
+    );
+  }
+}
+
+class _Flake {
+  const _Flake({
+    required this.x,
+    required this.y,
+    required this.size,
+    required this.speed,
+    required this.drift,
+  });
+
+  final double x;
+  final double y;
+  final double size;
+  final double speed;
+  final double drift;
+}
+
+class _SnowflakePainter extends CustomPainter {
+  _SnowflakePainter({required this.flakes, required this.t});
+
+  final List<_Flake> flakes;
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = Colors.white.withValues(alpha: 0.55);
+    for (final f in flakes) {
+      final y = ((f.y + t * f.speed) % 1.0) * size.height;
+      final x = ((f.x + t * f.drift) % 1.0) * size.width;
+      canvas.drawCircle(Offset(x, y), f.size, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SnowflakePainter oldDelegate) =>
+      oldDelegate.t != t;
+}
+
+class _FireworksOverlay extends StatefulWidget {
+  const _FireworksOverlay({this.sparkCount = 12});
+
+  final int sparkCount;
+
+  @override
+  State<_FireworksOverlay> createState() => _FireworksOverlayState();
+}
+
+class _FireworksOverlayState extends State<_FireworksOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctl;
+  late final List<_Spark> _sparks;
+
+  @override
+  void initState() {
+    super.initState();
+    final rng = math.Random(21);
+    const palette = [
+      Color(0xFFFFB347),
+      Color(0xFFFF6BCB),
+      Color(0xFF7CFFB2),
+      Color(0xFF6EC8FF),
+      Color(0xFFFFE66D),
+    ];
+    _sparks = List.generate(widget.sparkCount, (i) {
+      return _Spark(
+        originX: 0.15 + rng.nextDouble() * 0.7,
+        originY: 0.25 + rng.nextDouble() * 0.5,
+        angle: rng.nextDouble() * math.pi * 2,
+        dist: 10 + rng.nextDouble() * 28,
+        size: 1.5 + rng.nextDouble() * 2.2,
+        phase: rng.nextDouble(),
+        color: palette[i % palette.length],
+      );
+    });
+    _ctl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2200),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ctl,
+      builder: (context, _) {
+        return CustomPaint(
+          painter: _FireworksPainter(sparks: _sparks, t: _ctl.value),
+        );
+      },
+    );
+  }
+}
+
+class _Spark {
+  const _Spark({
+    required this.originX,
+    required this.originY,
+    required this.angle,
+    required this.dist,
+    required this.size,
+    required this.phase,
+    required this.color,
+  });
+
+  final double originX;
+  final double originY;
+  final double angle;
+  final double dist;
+  final double size;
+  final double phase;
+  final Color color;
+}
+
+class _FireworksPainter extends CustomPainter {
+  _FireworksPainter({required this.sparks, required this.t});
+
+  final List<_Spark> sparks;
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final s in sparks) {
+      final local = (t + s.phase) % 1.0;
+      final burst = Curves.easeOut.transform(local.clamp(0.0, 1.0));
+      final fade = (1.0 - local).clamp(0.0, 1.0);
+      final ox = s.originX * size.width;
+      final oy = s.originY * size.height;
+      final dx = math.cos(s.angle) * s.dist * burst;
+      final dy = math.sin(s.angle) * s.dist * burst;
+      final paint = Paint()
+        ..color = s.color.withValues(alpha: 0.15 + 0.7 * fade);
+      canvas.drawCircle(Offset(ox + dx, oy + dy), s.size, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _FireworksPainter oldDelegate) =>
+      oldDelegate.t != t;
 }

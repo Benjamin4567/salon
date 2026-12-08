@@ -494,58 +494,66 @@ class NestMusicService {
       }
     } catch (_) {}
 
-    final res = await http
-        .get(
-          Uri.parse('https://api.spotify.com/v1/me/playlists').replace(
-            queryParameters: {
-              'limit': '${limit.clamp(1, 50)}',
-            },
+    // Spotify plafonne à 50 / page — on pagine jusqu’à tout récupérer.
+    final pageSize = limit.clamp(1, 50);
+    Uri? pageUri = Uri.parse('https://api.spotify.com/v1/me/playlists').replace(
+      queryParameters: {
+        'limit': '$pageSize',
+        'offset': '0',
+      },
+    );
+    var pages = 0;
+    while (pageUri != null && pages < 20) {
+      pages += 1;
+      final res = await http
+          .get(pageUri, headers: _authHeaders())
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode == 403) {
+        throw StateError(
+          'Droit playlists manquant — reconnecte Spotify sur :8080 '
+          '(login Spotify, accepter les nouveaux accès)',
+        );
+      }
+      if (res.statusCode >= 300) {
+        throw StateError(_spotifyErr(res));
+      }
+      final map = jsonDecode(res.body) as Map<String, dynamic>;
+      final items = map['items'] as List<dynamic>? ?? const [];
+      for (final raw in items) {
+        if (raw is! Map) continue;
+        final m = Map<String, dynamic>.from(raw);
+        final id = '${m['id'] ?? ''}';
+        final uri = '${m['uri'] ?? ''}';
+        if (id.isEmpty || uri.isEmpty) continue;
+        final images = m['images'] as List<dynamic>? ?? const [];
+        String? art;
+        if (images.isNotEmpty && images.first is Map) {
+          art = '${(images.first as Map)['url'] ?? ''}';
+          if (art.isEmpty) art = null;
+        }
+        int trackCount = 0;
+        final nestedItems = m['items'];
+        if (nestedItems is Map) {
+          trackCount = (nestedItems['total'] as num?)?.toInt() ?? 0;
+        } else if (m['tracks'] is Map) {
+          trackCount = ((m['tracks'] as Map)['total'] as num?)?.toInt() ?? 0;
+        }
+        final ownerId =
+            '${(m['owner'] is Map) ? (m['owner'] as Map)['id'] : ''}';
+        final owned = myId != null && ownerId.isNotEmpty && ownerId == myId;
+        out.add(
+          SpotifyPlaylist(
+            id: id,
+            name: '${m['name'] ?? 'Playlist'}',
+            uri: uri,
+            imageUrl: art,
+            trackCount: trackCount,
+            canBrowse: owned,
           ),
-          headers: _authHeaders(),
-        )
-        .timeout(const Duration(seconds: 15));
-    if (res.statusCode == 403) {
-      throw StateError(
-        'Droit playlists manquant — reconnecte Spotify sur :8080 '
-        '(login Spotify, accepter les nouveaux accès)',
-      );
-    }
-    if (res.statusCode >= 300) {
-      throw StateError(_spotifyErr(res));
-    }
-    final map = jsonDecode(res.body) as Map<String, dynamic>;
-    final items = map['items'] as List<dynamic>? ?? const [];
-    for (final raw in items) {
-      if (raw is! Map) continue;
-      final m = Map<String, dynamic>.from(raw);
-      final id = '${m['id'] ?? ''}';
-      final uri = '${m['uri'] ?? ''}';
-      if (id.isEmpty || uri.isEmpty) continue;
-      final images = m['images'] as List<dynamic>? ?? const [];
-      String? art;
-      if (images.isNotEmpty && images.first is Map) {
-        art = '${(images.first as Map)['url'] ?? ''}';
-        if (art.isEmpty) art = null;
+        );
       }
-      int trackCount = 0;
-      final nestedItems = m['items'];
-      if (nestedItems is Map) {
-        trackCount = (nestedItems['total'] as num?)?.toInt() ?? 0;
-      } else if (m['tracks'] is Map) {
-        trackCount = ((m['tracks'] as Map)['total'] as num?)?.toInt() ?? 0;
-      }
-      final ownerId = '${(m['owner'] is Map) ? (m['owner'] as Map)['id'] : ''}';
-      final owned = myId != null && ownerId.isNotEmpty && ownerId == myId;
-      out.add(
-        SpotifyPlaylist(
-          id: id,
-          name: '${m['name'] ?? 'Playlist'}',
-          uri: uri,
-          imageUrl: art,
-          trackCount: trackCount,
-          canBrowse: owned,
-        ),
-      );
+      final next = '${map['next'] ?? ''}'.trim();
+      pageUri = next.isEmpty ? null : Uri.tryParse(next);
     }
     if (!applyVisibilityFilter) return out;
     final visible = config.spotifyVisiblePlaylistIds

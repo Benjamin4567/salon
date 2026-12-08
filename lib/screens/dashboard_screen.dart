@@ -1693,11 +1693,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final musicActive = showMusic &&
         _playback != null &&
         (_playback!.playing || _playback!.hasTrack);
-    // Musique active → horloge compacte + plus de flex au classement.
-    final lsFlex = musicActive ? 3 : 4;
-    final sslFlex = musicActive ? 7 : 6;
 
     // Colonnes G/D jusqu'en bas ; météo compacte uniquement sous l'agenda.
+    // Accueil : prochains matchs seulement (pas de classements).
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1720,18 +1718,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               SizedBox(height: musicActive ? 8 : 10),
               Expanded(
-                flex: lsFlex,
                 child: LsFixturesPanel(
                   matches: _lsMatches,
                   error: _lsError,
-                ),
-              ),
-              SizedBox(height: musicActive ? 8 : 12),
-              Expanded(
-                flex: sslFlex,
-                child: SuperLeagueStandingsPanel(
-                  rows: _sslStandings,
-                  error: _sslError,
                 ),
               ),
             ],
@@ -1790,18 +1779,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 const SizedBox(height: 12),
               ],
               Expanded(
-                flex: 4,
                 child: HockeyFixturesPanel(
                   matches: _hockeyMatches,
                   error: _hockeyError,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Expanded(
-                flex: 7,
-                child: NlStandingsPanel(
-                  rows: _nlStandings,
-                  error: _nlError,
                 ),
               ),
             ],

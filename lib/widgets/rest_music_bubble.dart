@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/nest_music_service.dart';
 import '../theme.dart';
 
-/// Bulle de contrôle musique sur l’écran de veille.
+/// Contrôleur musique sur l’écran de veille — large et tactile.
 /// Visible uniquement s’il y a une lecture / piste en cours.
 class RestMusicBubble extends StatelessWidget {
   const RestMusicBubble({
@@ -42,41 +42,42 @@ class RestMusicBubble extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
+        constraints: const BoxConstraints(maxWidth: 640, minHeight: 88),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(28),
             color: const Color(0xF0121A28),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.16),
+              color: Colors.white.withValues(alpha: 0.18),
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.4),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
+                color: Colors.black.withValues(alpha: 0.45),
+                blurRadius: 22,
+                offset: const Offset(0, 8),
               ),
             ],
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 7, 8, 7),
+            padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
               children: [
-                Flexible(
+                Expanded(
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: BorderRadius.circular(20),
                     onTap: onOpen,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 2,
+                      ),
                       child: Row(
-                        mainAxisSize: MainAxisSize.min,
                         children: [
                           ClipRRect(
-                            borderRadius: BorderRadius.circular(999),
+                            borderRadius: BorderRadius.circular(16),
                             child: SizedBox(
-                              width: 40,
-                              height: 40,
+                              width: 64,
+                              height: 64,
                               child: art != null && art.isNotEmpty
                                   ? Image.network(
                                       art,
@@ -87,8 +88,8 @@ class RestMusicBubble extends StatelessWidget {
                                   : const _ArtFallback(),
                             ),
                           ),
-                          const SizedBox(width: 10),
-                          Flexible(
+                          const SizedBox(width: 14),
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisSize: MainAxisSize.min,
@@ -102,11 +103,13 @@ class RestMusicBubble extends StatelessWidget {
                                     fontFamilyFallback:
                                         SalonTheme.fontFallbacks,
                                     color: Colors.white,
-                                    fontSize: 13,
+                                    fontSize: 18,
                                     fontWeight: FontWeight.w600,
+                                    height: 1.15,
                                   ),
                                 ),
-                                if (artist.isNotEmpty)
+                                if (artist.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
                                   Text(
                                     artist,
                                     maxLines: 1,
@@ -115,10 +118,12 @@ class RestMusicBubble extends StatelessWidget {
                                       fontFamily: SalonTheme.uiFont,
                                       fontFamilyFallback:
                                           SalonTheme.fontFallbacks,
-                                      color: Colors.white.withValues(alpha: 0.55),
-                                      fontSize: 11,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.58),
+                                      fontSize: 14,
                                     ),
                                   ),
+                                ],
                               ],
                             ),
                           ),
@@ -127,11 +132,12 @@ class RestMusicBubble extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 8),
                 _BubbleBtn(
                   icon: Icons.skip_previous_rounded,
                   onTap: onPrevious,
                 ),
+                const SizedBox(width: 4),
                 _BubbleBtn(
                   icon: playing
                       ? Icons.pause_rounded
@@ -139,15 +145,18 @@ class RestMusicBubble extends StatelessWidget {
                   onTap: onPlayPause,
                   emphasize: true,
                 ),
+                const SizedBox(width: 4),
                 _BubbleBtn(
                   icon: Icons.skip_next_rounded,
                   onTap: onNext,
                 ),
-                if (onStop != null)
+                if (onStop != null) ...[
+                  const SizedBox(width: 4),
                   _BubbleBtn(
                     icon: Icons.stop_rounded,
                     onTap: onStop!,
                   ),
+                ],
               ],
             ),
           ),
@@ -167,7 +176,7 @@ class _ArtFallback extends StatelessWidget {
       child: Icon(
         Icons.graphic_eq_rounded,
         color: SalonTheme.sand.withValues(alpha: 0.9),
-        size: 20,
+        size: 28,
       ),
     );
   }
@@ -186,19 +195,21 @@ class _BubbleBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final size = emphasize ? 56.0 : 48.0;
     return Material(
       color: emphasize
-          ? SalonTheme.sand.withValues(alpha: 0.16)
-          : Colors.transparent,
+          ? SalonTheme.sand.withValues(alpha: 0.2)
+          : Colors.white.withValues(alpha: 0.06),
       shape: const CircleBorder(),
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(7),
+        child: SizedBox(
+          width: size,
+          height: size,
           child: Icon(
             icon,
-            size: emphasize ? 24 : 20,
+            size: emphasize ? 32 : 26,
             color: emphasize ? SalonTheme.sand : Colors.white,
           ),
         ),
