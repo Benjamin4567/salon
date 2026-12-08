@@ -132,7 +132,7 @@ class WeatherPanel extends StatelessWidget {
               ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -140,13 +140,13 @@ class WeatherPanel extends StatelessWidget {
               '${data.temperature.round()}°',
               style: const TextStyle(
                 fontFamily: SalonTheme.displayFont,
-                fontSize: 34,
+                fontSize: 32,
                 fontWeight: FontWeight.w300,
                 color: Colors.white,
                 height: 1,
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -157,11 +157,10 @@ class WeatherPanel extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.85),
-                      fontSize: 14,
+                      fontSize: 13,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
-                  const SizedBox(height: 2),
                   Text(
                     'vent ${data.windKmh.round()} km/h'
                     ' · ${data.minTemp.round()}° / ${data.maxTemp.round()}°',
@@ -169,7 +168,7 @@ class WeatherPanel extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.45),
-                      fontSize: 12,
+                      fontSize: 11,
                     ),
                   ),
                 ],
@@ -177,13 +176,11 @@ class WeatherPanel extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         const Hairline(horizontal: true),
-        const SizedBox(height: 10),
-        // Hauteur naturelle — ne pas étirer / overflow sur carte basse.
+        const SizedBox(height: 8),
         if (days.isNotEmpty)
-          SizedBox(
-            height: 96,
+          Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -345,7 +342,7 @@ class _WeekDayCell extends StatelessWidget {
         ? 'Auj.'
         : DateFormat('EEE', 'fr_FR').format(day.date);
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+      padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
         color: emphasize
@@ -363,32 +360,34 @@ class _WeekDayCell extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: emphasize ? SalonTheme.sand : Colors.white.withValues(alpha: 0.5),
-              fontSize: 11,
+              color: emphasize
+                  ? SalonTheme.sand
+                  : Colors.white.withValues(alpha: 0.5),
+              fontSize: 10,
               fontWeight: FontWeight.w600,
-              letterSpacing: 0.3,
+              letterSpacing: 0.2,
             ),
           ),
           Icon(
             WeatherLabels.icon(day.code),
-            size: 22,
+            size: 20,
             color: Colors.white.withValues(alpha: 0.88),
           ),
           Text(
             '${day.maxTemp.round()}°',
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 14,
+              fontSize: 13,
               fontWeight: FontWeight.w600,
-              height: 1.1,
+              height: 1.05,
             ),
           ),
           Text(
             '${day.minTemp.round()}°',
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.45),
-              fontSize: 11,
-              height: 1.1,
+              fontSize: 10,
+              height: 1.05,
             ),
           ),
         ],

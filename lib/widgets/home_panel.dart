@@ -77,40 +77,41 @@ class HomePanel extends StatelessWidget {
             ),
           ],
           SizedBox(height: compact ? 8 : 12),
-          Flexible(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                // Tuiles compactes à hauteur fixe : la carte épouse son contenu.
-                final spacing = compact ? 6.0 : 8.0;
-                final cols = devices.length <= 1 ? 1 : 2;
-                final tileH = compact ? 64.0 : 72.0;
-                final tileW =
-                    (constraints.maxWidth - spacing * (cols - 1)) / cols;
-                final ratio = tileW / tileH;
-                return GridView.count(
-                  crossAxisCount: cols,
-                  mainAxisSpacing: spacing,
-                  crossAxisSpacing: spacing,
-                  childAspectRatio: ratio.isFinite && ratio > 0.5 ? ratio : 1.4,
-                  padding: EdgeInsets.zero,
-                  shrinkWrap: true,
-                  physics: const BouncingScrollPhysics(),
-                  children: [
-                    for (final device in devices)
-                      _DeviceTile(
-                        device: device,
-                        state: home.lightState(device.id),
-                        busy: busyId == device.id,
-                        onTap:
-                            busyId != null ? null : () => onToggle(device.id),
-                        onLongPress: busyId != null || !device.isLight
-                            ? null
-                            : () => onAdjustLight(device.id),
-                      ),
-                  ],
-                );
-              },
-            ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              // Tuiles à hauteur fixe : la carte reste courte (1–2 lumières).
+              final spacing = compact ? 6.0 : 8.0;
+              final cols = devices.length <= 1 ? 1 : 2;
+              final tileH = compact ? 56.0 : 72.0;
+              final tileW =
+                  (constraints.maxWidth - spacing * (cols - 1)) / cols;
+              final ratio = tileW / tileH;
+              final grid = GridView.count(
+                crossAxisCount: cols,
+                mainAxisSpacing: spacing,
+                crossAxisSpacing: spacing,
+                childAspectRatio: ratio.isFinite && ratio > 0.5 ? ratio : 1.4,
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                primary: false,
+                physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  for (final device in devices)
+                    _DeviceTile(
+                      device: device,
+                      state: home.lightState(device.id),
+                      busy: busyId == device.id,
+                      onTap: busyId != null ? null : () => onToggle(device.id),
+                      onLongPress: busyId != null || !device.isLight
+                          ? null
+                          : () => onAdjustLight(device.id),
+                    ),
+                ],
+              );
+              // Hors Expanded (accueil) : pas de Flexible → hauteur = contenu.
+              if (compact) return grid;
+              return Flexible(child: grid);
+            },
           ),
         ],
       ),

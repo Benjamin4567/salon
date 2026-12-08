@@ -1711,21 +1711,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       _musicBar(),
                       SizedBox(height: musicActive ? 8 : 10),
                     ],
-                    if (showHome)
-                      Expanded(child: _homeColumn(compact: true))
-                    else if (!showWeather)
-                      const Spacer(),
+                    if (showHome) _homeColumn(compact: true),
                     if (showHome && showWeather) const SizedBox(height: 10),
                     if (showWeather)
-                      SizedBox(
-                        height: 196,
+                      Expanded(
                         child: WeatherPanel(
                           week: true,
                           weather: _weatherData,
                           placeName: _weatherPlaceName(),
                           staleLabel: _ageLabel(_weatherFetchedAt),
                         ),
-                      ),
+                      )
+                    else
+                      const Spacer(),
                   ],
                 ),
               ),
