@@ -2,6 +2,9 @@
 # Ouvre un tunnel SSH vers le Pi puis le portail Spotify en 127.0.0.1
 # (Spotify n'accepte le callback HTTP que sur localhost, pas salon.local).
 #
+# Important : le tunnel pointe vers l'app Dart (18080), PAS nginx (8080),
+# pour éviter l'auth AD PAM qui casserait le callback OAuth.
+#
 # Usage (depuis le dossier du repo, pas depuis system32) :
 #   cd "T:\Raspberry salon"
 #   powershell -ExecutionPolicy Bypass -File .\scripts\spotify-connect.ps1
@@ -28,18 +31,21 @@ $env:DISPLAY = "1"
 
 $user = if ($env:SALON_SSH_USER) { $env:SALON_SSH_USER } else { "salon" }
 $remote = "${user}@$Target"
-$port = 8080
+# Local 8080 = ce que Spotify a en Redirect URI
+# Distant 18080 = salon Dart (derrière nginx AD sur 8080)
+$localPort = 8080
+$remotePort = 18080
 
 # Libère l'ancien tunnel s'il existe
-Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue |
+Get-NetTCPConnection -LocalPort $localPort -State Listen -ErrorAction SilentlyContinue |
     ForEach-Object {
         try { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue } catch {}
     }
 
-Write-Host "==> Tunnel SSH $remote  (127.0.0.1:$port -> Pi:$port)"
+Write-Host "==> Tunnel SSH $remote  (127.0.0.1:$localPort -> Pi:$remotePort)"
 $sshArgs = @(
     "-N",
-    "-L", "${port}:127.0.0.1:${port}",
+    "-L", "${localPort}:127.0.0.1:${remotePort}",
     "-o", "StrictHostKeyChecking=accept-new",
     "-o", "PreferredAuthentications=password",
     "-o", "PubkeyAuthentication=no",
@@ -57,23 +63,26 @@ for ($i = 0; $i -lt 25; $i++) {
         throw "Tunnel SSH ferme tout de suite (mot de passe / reseau ?)"
     }
     try {
-        $c = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
+        $c = Get-NetTCPConnection -LocalPort $localPort -State Listen -ErrorAction SilentlyContinue
         if ($c) { $ok = $true; break }
     } catch {}
 }
 if (-not $ok) {
     try { Stop-Process -Id $proc.Id -Force } catch {}
-    throw "Port $port pas pret — tunnel echoue"
+    throw "Port $localPort pas pret — tunnel echoue"
 }
 
 Write-Host "OK — ouvre le navigateur. Laisse cette fenetre ouverte pendant la connexion Spotify."
-Start-Process "http://127.0.0.1:${port}/?panel=spotify"
+Start-Process "http://127.0.0.1:${localPort}/?panel=spotify"
 
 Write-Host ""
 Write-Host "1) Client ID / Secret deja enregistres"
 Write-Host "2) Bouton Connecter Spotify"
 Write-Host "3) Accepter les droits (playlists inclus)"
 Write-Host "4) Tu dois revenir sur http://127.0.0.1:8080/?spotify=ok"
+Write-Host ""
+Write-Host "Dans le Dashboard Spotify, Redirect URI doit etre :"
+Write-Host "  http://127.0.0.1:8080/api/spotify/callback"
 Write-Host ""
 Write-Host "Ctrl+C pour fermer le tunnel quand c'est fini."
 try {

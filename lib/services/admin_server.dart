@@ -73,9 +73,17 @@ class AdminServer {
   String? _totpSetupDraft;
   final Random _rng = Random.secure();
 
+  /// Port public du callback Spotify (tunnel PC → Pi).
+  /// Toujours 8080 : Spotify Dashboard + spotify-connect.ps1.
+  /// (L’app écoute souvent 18080 derrière nginx — ne pas coller $port ici.)
+  static const _spotifyCallbackPort = 8080;
+
   /// Spotify n'accepte le HTTP que pour 127.0.0.1 / localhost (pas l'IP LAN).
   String get _spotifyRedirectUri =>
-      'http://127.0.0.1:$port/api/spotify/callback';
+      'http://127.0.0.1:$_spotifyCallbackPort/api/spotify/callback';
+
+  String get _spotifyBrowserOrigin =>
+      'http://127.0.0.1:$_spotifyCallbackPort';
 
   Future<void> start() async {
     if (_server != null) return;
@@ -1345,7 +1353,7 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
             ..statusCode = HttpStatus.movedTemporarily
             ..headers.set(
               HttpHeaders.locationHeader,
-              'http://127.0.0.1:$port/?spotify=err&msg=${Uri.encodeComponent(err)}',
+              '$_spotifyBrowserOrigin/?spotify=err&msg=${Uri.encodeComponent(err)}',
             )
             ..close();
           return;
@@ -1393,7 +1401,7 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
           ..statusCode = HttpStatus.movedTemporarily
           ..headers.set(
             HttpHeaders.locationHeader,
-            'http://127.0.0.1:$port/?spotify=ok',
+            '$_spotifyBrowserOrigin/?spotify=ok',
           )
           ..close();
         return;
