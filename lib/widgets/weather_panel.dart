@@ -94,108 +94,143 @@ class WeatherPanel extends StatelessWidget {
     final place = (placeName != null && placeName!.isNotEmpty)
         ? placeName!
         : (data.placeName ?? '');
-    final days = data.days.take(7).toList();
+    // Aujourd’hui en hero ; les jours suivants en liste (style Météo-France).
+    final upcoming = data.days.length > 1
+        ? data.days.skip(1).take(6).toList()
+        : const <WeatherDay>[];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Icon(
-              WeatherLabels.icon(data.code),
-              color: Colors.white.withValues(alpha: 0.9),
-              size: 22,
-            ),
-            const SizedBox(width: 8),
-            const SectionLabel('Météo'),
-            if (place.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  place,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.45),
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            ],
-            const Spacer(),
-            if (staleLabel != null)
-              Text(
-                staleLabel!,
-                style: const TextStyle(
-                  color: SalonTheme.danger,
-                  fontSize: 11,
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              '${data.temperature.round()}°',
-              style: const TextStyle(
-                fontFamily: SalonTheme.displayFont,
-                fontSize: 32,
-                fontWeight: FontWeight.w300,
-                color: Colors.white,
-                height: 1,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        // —— Jour actuel (grand) ——
+        Expanded(
+          flex: 5,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                  Text(
-                    WeatherLabels.phrase(data.code),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.85),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
+                  const SectionLabel('Météo'),
+                  if (place.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        place.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: SalonTheme.uiFont,
+                          color: Colors.white.withValues(alpha: 0.55),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
                     ),
+                  ],
+                  if (staleLabel != null) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      staleLabel!,
+                      style: const TextStyle(
+                        color: SalonTheme.danger,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const Spacer(flex: 1),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Icon(
+                    WeatherLabels.icon(data.code),
+                    color: Colors.white.withValues(alpha: 0.95),
+                    size: 56,
                   ),
-                  Text(
-                    'vent ${data.windKmh.round()} km/h'
-                    ' · ${data.minTemp.round()}° / ${data.maxTemp.round()}°',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.45),
-                      fontSize: 11,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${data.temperature.round()}°',
+                          style: const TextStyle(
+                            fontFamily: SalonTheme.displayFont,
+                            fontSize: 48,
+                            fontWeight: FontWeight.w300,
+                            color: Colors.white,
+                            height: 0.95,
+                            letterSpacing: -1.5,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          WeatherLabels.phrase(data.code),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.85),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.air_rounded,
+                              size: 14,
+                              color: Colors.white.withValues(alpha: 0.55),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${data.windKmh.round()} km/h',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.55),
+                                fontSize: 12,
+                              ),
+                            ),
+                            Text(
+                              '  ·  ${data.minTemp.round()}° / ${data.maxTemp.round()}°',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.45),
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        const Hairline(horizontal: true),
-        const SizedBox(height: 8),
-        if (days.isNotEmpty)
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < days.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 4),
-                  Expanded(
-                    child: _WeekDayCell(
-                      day: days[i],
-                      emphasize: i == 0,
-                    ),
-                  ),
-                ],
-              ],
-            ),
+              const Spacer(flex: 1),
+            ],
           ),
+        ),
+        const Hairline(horizontal: true),
+        // —— Autres jours (liste) ——
+        Expanded(
+          flex: 6,
+          child: upcoming.isEmpty
+              ? const SizedBox.shrink()
+              : ListView.separated(
+                  padding: const EdgeInsets.only(top: 6),
+                  physics: const BouncingScrollPhysics(),
+                  itemCount: upcoming.length,
+                  separatorBuilder: (_, __) => Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: Colors.white.withValues(alpha: 0.06),
+                  ),
+                  itemBuilder: (context, i) {
+                    return _ForecastRow(day: upcoming[i], alt: i.isOdd);
+                  },
+                ),
+        ),
       ],
     );
   }
@@ -330,67 +365,74 @@ class WeatherPanel extends StatelessWidget {
   }
 }
 
-class _WeekDayCell extends StatelessWidget {
-  const _WeekDayCell({required this.day, this.emphasize = false});
+class _ForecastRow extends StatelessWidget {
+  const _ForecastRow({required this.day, this.alt = false});
 
   final WeatherDay day;
-  final bool emphasize;
+  final bool alt;
 
   @override
   Widget build(BuildContext context) {
-    final label = emphasize
-        ? 'Auj.'
-        : DateFormat('EEE', 'fr_FR').format(day.date);
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        color: emphasize
-            ? SalonTheme.accent.withValues(alpha: 0.14)
-            : Colors.white.withValues(alpha: 0.04),
-        border: emphasize
-            ? Border.all(color: SalonTheme.accent.withValues(alpha: 0.3))
-            : null,
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: emphasize
-                  ? SalonTheme.sand
-                  : Colors.white.withValues(alpha: 0.5),
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.2,
+    final label = DateFormat('EEEE', 'fr_FR').format(day.date);
+    final cap = label.isEmpty
+        ? label
+        : '${label[0].toUpperCase()}${label.substring(1)}';
+
+    return ColoredBox(
+      color: alt
+          ? Colors.white.withValues(alpha: 0.04)
+          : Colors.transparent,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 3,
+              child: Text(
+                cap,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: SalonTheme.uiFont,
+                  color: Colors.white.withValues(alpha: 0.72),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
             ),
-          ),
-          Icon(
-            WeatherLabels.icon(day.code),
-            size: 20,
-            color: Colors.white.withValues(alpha: 0.88),
-          ),
-          Text(
-            '${day.maxTemp.round()}°',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              height: 1.05,
+            Icon(
+              WeatherLabels.icon(day.code),
+              size: 22,
+              color: Colors.white.withValues(alpha: 0.9),
             ),
-          ),
-          Text(
-            '${day.minTemp.round()}°',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
-              fontSize: 10,
-              height: 1.05,
+            const SizedBox(width: 14),
+            SizedBox(
+              width: 44,
+              child: Text(
+                '${day.maxTemp.round()}°',
+                textAlign: TextAlign.right,
+                style: const TextStyle(
+                  fontFamily: SalonTheme.uiFont,
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
-          ),
-        ],
+            SizedBox(
+              width: 36,
+              child: Text(
+                '${day.minTemp.round()}°',
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  fontFamily: SalonTheme.uiFont,
+                  color: Colors.white.withValues(alpha: 0.4),
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
