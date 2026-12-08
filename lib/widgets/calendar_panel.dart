@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:intl/intl.dart';
 
 import '../models.dart';
@@ -161,7 +162,13 @@ class CalendarPanel extends StatelessWidget {
                   separatorBuilder: (_, __) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
                     final event = list[index];
-                    return _EventRow(event: event, now: now);
+                    return _EventRow(
+                      key: ValueKey(
+                        '${event.calendarName}|${event.title}|${event.start.toIso8601String()}',
+                      ),
+                      event: event,
+                      now: now,
+                    );
                   },
                 );
               },
@@ -361,7 +368,7 @@ class _HeroEventCard extends StatelessWidget {
 }
 
 class _EventRow extends StatelessWidget {
-  const _EventRow({required this.event, required this.now});
+  const _EventRow({super.key, required this.event, required this.now});
 
   final CalendarEvent event;
   final DateTime now;
@@ -678,8 +685,10 @@ class _SnowflakeOverlay extends StatefulWidget {
 
 class _SnowflakeOverlayState extends State<_SnowflakeOverlay>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _ctl;
+  late final Ticker _ticker;
   late final List<_Flake> _flakes;
+  /// Secondes écoulées — ne revient jamais à 0 (évite le « saut » du repeat).
+  double _seconds = 0;
 
   @override
   void initState() {
@@ -689,37 +698,36 @@ class _SnowflakeOverlayState extends State<_SnowflakeOverlay>
       return _Flake(
         x: rng.nextDouble(),
         y: rng.nextDouble(),
-        size: widget.fancy ? 3.2 + rng.nextDouble() * 4.5 : 2 + rng.nextDouble() * 3.5,
-        speed: 0.06 + rng.nextDouble() * 0.16,
-        drift: (rng.nextDouble() - 0.5) * 0.14,
-        spin: (rng.nextDouble() - 0.5) * 2,
+        size: widget.fancy
+            ? 3.2 + rng.nextDouble() * 4.5
+            : 2 + rng.nextDouble() * 3.5,
+        // Fraction de hauteur / seconde (chute douce continue).
+        speed: 0.035 + rng.nextDouble() * 0.055,
+        drift: (rng.nextDouble() - 0.5) * 0.04,
+        spin: (rng.nextDouble() - 0.5) * 0.35,
       );
     });
-    _ctl = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 9),
-    )..repeat();
+    _ticker = createTicker((elapsed) {
+      final next = elapsed.inMicroseconds / 1e6;
+      if ((next - _seconds).abs() < 1 / 90) return;
+      setState(() => _seconds = next);
+    })..start();
   }
 
   @override
   void dispose() {
-    _ctl.dispose();
+    _ticker.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _ctl,
-      builder: (context, _) {
-        return CustomPaint(
-          painter: _SnowflakePainter(
-            flakes: _flakes,
-            t: _ctl.value,
-            fancy: widget.fancy,
-          ),
-        );
-      },
+    return CustomPaint(
+      painter: _SnowflakePainter(
+        flakes: _flakes,
+        t: _seconds,
+        fancy: widget.fancy,
+      ),
     );
   }
 }
@@ -756,8 +764,11 @@ class _SnowflakePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     for (final f in flakes) {
-      final y = ((f.y + t * f.speed) % 1.0) * size.height;
-      final x = ((f.x + t * f.drift + 1.0) % 1.0) * size.width;
+      // Modulo positif fluide : le temps t croît sans reset.
+      final yNorm = (f.y + t * f.speed) % 1.0;
+      final xNorm = (f.x + t * f.drift) % 1.0;
+      final y = (yNorm < 0 ? yNorm + 1 : yNorm) * size.height;
+      final x = (xNorm < 0 ? xNorm + 1 : xNorm) * size.width;
       final paint = Paint()
         ..color = Colors.white.withValues(alpha: fancy ? 0.78 : 0.55)
         ..strokeWidth = fancy ? 1.2 : 1

@@ -23,7 +23,6 @@ import '../theme.dart';
 import '../widgets/announce_page.dart';
 import '../widgets/calendar_panel.dart';
 import '../widgets/chrome.dart';
-import '../widgets/clock_panel.dart';
 import '../widgets/dashboard_chrome.dart';
 import '../widgets/agenda_month_page.dart';
 import '../widgets/dash_pages.dart';
@@ -1694,7 +1693,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _playback != null &&
         (_playback!.playing || _playback!.hasTrack);
 
-    // Accueil : agenda + météo empilés (météo non étirée), matchs en bas.
+    // Accueil : horloge dans l’en-tête ; météo sous lumières ; agenda jusqu’aux matchs.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1712,58 +1711,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       _musicBar(),
                       SizedBox(height: musicActive ? 8 : 10),
                     ],
-                    ClockPanel(
-                      now: _now,
-                      showSeconds: _config.showClockSeconds,
-                      compact: musicActive,
-                    ),
-                    if (showHome) ...[
-                      SizedBox(height: musicActive ? 8 : 10),
-                      Expanded(child: _homeColumn(compact: true)),
-                    ] else
+                    if (showHome)
+                      Expanded(child: _homeColumn(compact: true))
+                    else if (!showWeather)
                       const Spacer(),
+                    if (showHome && showWeather) const SizedBox(height: 10),
+                    if (showWeather)
+                      SizedBox(
+                        height: 196,
+                        child: WeatherPanel(
+                          week: true,
+                          weather: _weatherData,
+                          placeName: _weatherPlaceName(),
+                          staleLabel: _ageLabel(_weatherFetchedAt),
+                        ),
+                      ),
                   ],
                 ),
               ),
-              if (showCalendar || showWeather) ...[
+              if (showCalendar) ...[
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (showCalendar)
-                        Expanded(
-                          flex: showWeather ? 6 : 1,
-                          child: CalendarPanel(
-                            events: _events,
-                            now: _now,
-                            usingDemo: _usingDemoCalendar,
-                            staleLabel: _ageLabel(_eventsFetchedAt),
-                            errors: _calendarErrors,
-                          ),
-                        ),
-                      if (showCalendar && showWeather)
-                        const SizedBox(height: 10),
-                      if (showWeather && showCalendar)
-                        SizedBox(
-                          height: 210,
-                          child: WeatherPanel(
-                            week: true,
-                            weather: _weatherData,
-                            placeName: _weatherPlaceName(),
-                            staleLabel: _ageLabel(_weatherFetchedAt),
-                          ),
-                        ),
-                      if (showWeather && !showCalendar)
-                        Expanded(
-                          child: WeatherPanel(
-                            week: true,
-                            weather: _weatherData,
-                            placeName: _weatherPlaceName(),
-                            staleLabel: _ageLabel(_weatherFetchedAt),
-                          ),
-                        ),
-                    ],
+                  child: CalendarPanel(
+                    events: _events,
+                    now: _now,
+                    usingDemo: _usingDemoCalendar,
+                    staleLabel: _ageLabel(_eventsFetchedAt),
+                    errors: _calendarErrors,
                   ),
                 ),
               ],
@@ -1930,8 +1904,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     children: [
                       DashHeader(
                         place: place,
+                        now: _now,
+                        showSeconds: _config.showClockSeconds,
                         pageTitle: _dashPage == DashPage.home
-                            ? place
+                            ? null
                             : _dashPage.title,
                         onRest: _enterRest,
                       ),

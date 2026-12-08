@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../theme.dart';
 import 'dash_pages.dart';
@@ -118,21 +119,33 @@ class _RailIcon extends StatelessWidget {
   }
 }
 
-/// En-tête SALON + veille + réglages.
+/// En-tête SALON + lieu + horloge (toutes pages) + veille.
 class DashHeader extends StatelessWidget {
   const DashHeader({
     super.key,
     required this.place,
     required this.onRest,
+    required this.now,
     this.pageTitle,
+    this.showSeconds = true,
   });
 
   final String place;
   final VoidCallback onRest;
+  final DateTime now;
   final String? pageTitle;
+  final bool showSeconds;
 
   @override
   Widget build(BuildContext context) {
+    final time = showSeconds
+        ? DateFormat('HH:mm:ss').format(now)
+        : DateFormat('HH:mm').format(now);
+    final date = DateFormat('EEEE d MMMM', 'fr_FR').format(now);
+    final page = (pageTitle ?? '').trim();
+    final showPage = page.isNotEmpty &&
+        page.toLowerCase() != place.toLowerCase();
+
     return Row(
       children: [
         Icon(
@@ -154,13 +167,51 @@ class DashHeader extends StatelessWidget {
         ),
         const SizedBox(width: 10),
         Text(
-          pageTitle ?? place,
+          place,
           style: TextStyle(
             fontFamily: SalonTheme.uiFont,
-            color: Colors.white.withValues(alpha: 0.45),
-            fontSize: 13,
+            color: Colors.white.withValues(alpha: 0.55),
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
           ),
         ),
+        const SizedBox(width: 14),
+        Text(
+          time,
+          style: const TextStyle(
+            fontFamily: SalonTheme.displayFont,
+            fontFamilyFallback: SalonTheme.fontFallbacks,
+            color: Colors.white,
+            fontSize: 22,
+            fontWeight: FontWeight.w300,
+            letterSpacing: 0.6,
+            height: 1,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            date,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: SalonTheme.uiFont,
+              color: Colors.white.withValues(alpha: 0.45),
+              fontSize: 13,
+            ),
+          ),
+        ),
+        if (showPage) ...[
+          const SizedBox(width: 12),
+          Text(
+            '· $page',
+            style: TextStyle(
+              fontFamily: SalonTheme.uiFont,
+              color: Colors.white.withValues(alpha: 0.35),
+              fontSize: 13,
+            ),
+          ),
+        ],
         const Spacer(),
         _HeaderChip(
           icon: Icons.nightlight_round,

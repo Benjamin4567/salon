@@ -140,7 +140,7 @@ class WeatherPanel extends StatelessWidget {
               '${data.temperature.round()}°',
               style: const TextStyle(
                 fontFamily: SalonTheme.displayFont,
-                fontSize: 40,
+                fontSize: 34,
                 fontWeight: FontWeight.w300,
                 color: Colors.white,
                 height: 1,
@@ -180,10 +180,10 @@ class WeatherPanel extends StatelessWidget {
         const SizedBox(height: 12),
         const Hairline(horizontal: true),
         const SizedBox(height: 10),
-        // Hauteur naturelle — ne pas étirer les colonnes sur toute la carte.
+        // Hauteur naturelle — ne pas étirer / overflow sur carte basse.
         if (days.isNotEmpty)
           SizedBox(
-            height: 108,
+            height: 96,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -199,7 +199,6 @@ class WeatherPanel extends StatelessWidget {
               ],
             ),
           ),
-        const Spacer(),
       ],
     );
   }
