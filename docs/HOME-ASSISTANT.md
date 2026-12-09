@@ -28,16 +28,14 @@ ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no salon@192.16
 ```yaml
 rest_command:
   salon_notify:
-    url: "http://127.0.0.1:8080/api/notify"
+    url: "http://127.0.0.1:18080/api/notify"
     method: POST
-    username: "…"
-    password: "…"
-    headers:
-      Content-Type: "application/json"
-    payload: >
-      {"title":"Aspirateur terminé","body":"Le ménage est fini.","icon":"vacuum","seconds":14}
+    content_type: "application/json"
+    payload: '{"title":"{{ title }}","body":"{{ body }}","icon":"{{ icon }}","seconds":{{ seconds }}}'
 ```
 
-(`127.0.0.1` car HA et Salon sont sur la même machine.)
+Utiliser le port **18080** (app Salon en local). Le **8080** passe par nginx/AD et renvoie 401.
+
+Automation type : `vacuum.salon_roomba` `cleaning` → `docked` / `returning` / `idle` → `rest_command.salon_notify`.
 
 L’annonce Nest Mini Google Home peut rester telle quelle ; le bandeau Pi est un second déclencheur.
