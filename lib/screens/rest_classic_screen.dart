@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -512,28 +511,27 @@ class _BottomDock extends StatelessWidget {
 
     if (left.isEmpty && matches.isEmpty) return const SizedBox.shrink();
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(22),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
-            color: SalonTheme.glass.withValues(alpha: 0.55),
-            border: Border.all(color: SalonTheme.glassBorder),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Colors.white.withValues(alpha: 0.10),
-                Colors.white.withValues(alpha: 0.03),
-                Colors.black.withValues(alpha: 0.22),
-              ],
-            ),
-          ),
-          child: IntrinsicHeight(
+    // Pas de BackdropFilter ici : au passage en veille le blur met ~1 frame
+    // à s’appliquer → flash transparent. Verre opaque suffit.
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        color: SalonTheme.glass,
+        border: Border.all(color: SalonTheme.glassBorder),
+        boxShadow: SalonTheme.softLift,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: 0.10),
+            Colors.white.withValues(alpha: 0.03),
+            Colors.black.withValues(alpha: 0.22),
+          ],
+        ),
+      ),
+      child: IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -574,8 +572,6 @@ class _BottomDock extends StatelessWidget {
                 ),
               ),
           ],
-        ),
-          ),
         ),
       ),
     );

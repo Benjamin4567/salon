@@ -1479,15 +1479,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: Stack(
         fit: StackFit.expand,
         children: [
+          // Transition veille sans fade : évite un flash des blocs verre.
           AnimatedSwitcher(
-            duration: const Duration(milliseconds: 180),
-            switchInCurve: Curves.easeOut,
-            switchOutCurve: Curves.easeIn,
-            // Évite un fade complet (perçu comme un clinotement).
-            transitionBuilder: (child, anim) => FadeTransition(
-              opacity: Tween<double>(begin: 0.92, end: 1).animate(anim),
-              child: child,
-            ),
+            duration: Duration.zero,
             child: _resting
                 ? RestScreen(
                     key: ValueKey(

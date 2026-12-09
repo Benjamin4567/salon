@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 import '../services/nest_music_service.dart';
@@ -45,14 +43,11 @@ class RestMusicBubble extends StatelessWidget {
       color: Colors.transparent,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 640, minHeight: 88),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(28),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-            child: DecoratedBox(
+        // Pas de BackdropFilter : évite le flash transparent à l’entrée en veille.
+        child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(28),
-                color: SalonTheme.glass.withValues(alpha: 0.55),
+                color: SalonTheme.glass,
                 border: Border.all(color: SalonTheme.glassBorder),
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
@@ -174,7 +169,6 @@ class RestMusicBubble extends StatelessWidget {
                 ),
               ),
             ),
-          ),
         ),
       ),
     );
