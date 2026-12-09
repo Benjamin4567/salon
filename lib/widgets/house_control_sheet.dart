@@ -182,26 +182,26 @@ class _HouseControlSheetState extends State<HouseControlSheet> {
     final size = MediaQuery.sizeOf(context);
     return Dialog(
       backgroundColor: const Color(0xFF151922),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 48, vertical: 28),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 36, vertical: 20),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: SizedBox(
-        width: size.width * 0.78,
-        height: size.height * 0.82,
+        width: size.width * 0.88,
+        height: size.height * 0.88,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 16, 8, 8),
+              padding: const EdgeInsets.fromLTRB(16, 10, 6, 2),
               child: Row(
                 children: [
-                  const Icon(Icons.home_outlined, color: SalonTheme.sand),
-                  const SizedBox(width: 10),
+                  const Icon(Icons.home_outlined, color: SalonTheme.sand, size: 20),
+                  const SizedBox(width: 8),
                   const Expanded(
                     child: Text(
                       'Maison',
                       style: TextStyle(
                         color: SalonTheme.text,
-                        fontSize: 22,
+                        fontSize: 18,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -210,8 +210,8 @@ class _HouseControlSheetState extends State<HouseControlSheet> {
                     const Padding(
                       padding: EdgeInsets.only(right: 8),
                       child: SizedBox(
-                        width: 18,
-                        height: 18,
+                        width: 16,
+                        height: 16,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
                           color: SalonTheme.sand,
@@ -226,15 +226,15 @@ class _HouseControlSheetState extends State<HouseControlSheet> {
               ),
             ),
             const Padding(
-              padding: EdgeInsets.fromLTRB(22, 0, 22, 10),
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 6),
               child: Text(
                 'Allumer ou éteindre les appareils de la maison',
-                style: TextStyle(color: SalonTheme.muted, fontSize: 13),
+                style: TextStyle(color: SalonTheme.muted, fontSize: 12),
               ),
             ),
             if (_error != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(22, 0, 22, 8),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
                 child: Text(
                   _error!,
                   style: const TextStyle(color: SalonTheme.danger, fontSize: 12),
@@ -242,38 +242,60 @@ class _HouseControlSheetState extends State<HouseControlSheet> {
               ),
             const Divider(height: 1, color: SalonTheme.line),
             Expanded(
-              child: _devices.isEmpty
-                  ? Center(
-                      child: Text(
-                        _enriching
-                            ? 'Recherche des appareils…'
-                            : 'Aucun appareil disponible',
-                        style: const TextStyle(color: SalonTheme.muted),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                child: _devices.isEmpty
+                    ? Center(
+                        child: Text(
+                          _enriching
+                              ? 'Recherche des appareils…'
+                              : 'Aucun appareil disponible',
+                          style: const TextStyle(color: SalonTheme.muted),
+                        ),
+                      )
+                    : LayoutBuilder(
+                        builder: (context, constraints) {
+                          final n = _devices.length;
+                          // Grille dense : tout visible sans scroll.
+                          final cols = n <= 8
+                              ? 4
+                              : (n <= 12 ? 4 : (n <= 16 ? 5 : 6));
+                          final rows = (n / cols).ceil().clamp(1, 6);
+                          const gap = 8.0;
+                          final cellW =
+                              (constraints.maxWidth - gap * (cols - 1)) / cols;
+                          final cellH =
+                              (constraints.maxHeight - gap * (rows - 1)) / rows;
+                          final ratio = (cellW / cellH).clamp(1.4, 3.4);
+                          return GridView.builder(
+                            padding: EdgeInsets.zero,
+                            physics: const NeverScrollableScrollPhysics(),
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: cols,
+                              mainAxisSpacing: gap,
+                              crossAxisSpacing: gap,
+                              childAspectRatio: ratio,
+                            ),
+                            itemCount: n,
+                            itemBuilder: (context, i) {
+                              final d = _devices[i];
+                              final busy = _busyId == d.id;
+                              return _HouseTile(
+                                device: d,
+                                busy: busy,
+                                onTap: busy
+                                    ? null
+                                    : () => unawaited(_toggle(d)),
+                              );
+                            },
+                          );
+                        },
                       ),
-                    )
-                  : GridView.builder(
-                      padding: const EdgeInsets.all(18),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 3,
-                        mainAxisSpacing: 12,
-                        crossAxisSpacing: 12,
-                        childAspectRatio: 1.55,
-                      ),
-                      itemCount: _devices.length,
-                      itemBuilder: (context, i) {
-                        final d = _devices[i];
-                        final busy = _busyId == d.id;
-                        return _HouseTile(
-                          device: d,
-                          busy: busy,
-                          onTap: busy ? null : () => unawaited(_toggle(d)),
-                        );
-                      },
-                    ),
+              ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
               child: Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
@@ -331,14 +353,14 @@ class _HouseTile extends StatelessWidget {
       color: offline
           ? SalonTheme.surfaceDanger
           : (on ? SalonTheme.surfaceOn : const Color(0xFF1A2433)),
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(12),
         child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: offline
                   ? SalonTheme.danger.withValues(alpha: 0.35)
@@ -352,8 +374,8 @@ class _HouseTile extends StatelessWidget {
                 children: [
                   if (busy)
                     const SizedBox(
-                      width: 18,
-                      height: 18,
+                      width: 14,
+                      height: 14,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         color: SalonTheme.sand,
@@ -365,7 +387,7 @@ class _HouseTile extends StatelessWidget {
                           ? Icons.cloud_off_outlined
                           : (on ? Icons.lightbulb : Icons.lightbulb_outline),
                       color: accent,
-                      size: 18,
+                      size: 15,
                     ),
                   const Spacer(),
                   Text(
@@ -374,7 +396,7 @@ class _HouseTile extends StatelessWidget {
                       color: offline
                           ? SalonTheme.danger
                           : (on ? SalonTheme.on : SalonTheme.muted),
-                      fontSize: 11,
+                      fontSize: 10,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -387,9 +409,9 @@ class _HouseTile extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: SalonTheme.text,
-                  fontSize: 14,
+                  fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  height: 1.15,
+                  height: 1.1,
                 ),
               ),
             ],
