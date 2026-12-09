@@ -95,8 +95,9 @@ class WeatherPanel extends StatelessWidget {
         ? placeName!
         : (data.placeName ?? '');
     // Aujourd’hui en hero ; les jours suivants en liste (style Météo-France).
+    // Accueil : uniquement les 4 prochains jours (évite une 5ᵉ ligne coupée).
     final upcoming = data.days.length > 1
-        ? data.days.skip(1).take(6).toList()
+        ? data.days.skip(1).take(4).toList()
         : const <WeatherDay>[];
 
     return Column(

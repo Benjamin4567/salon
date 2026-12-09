@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../services/roomba_status.dart';
 import '../theme.dart';
+import 'chrome.dart';
 import 'roomba_detail_sheet.dart';
 
-/// Carte Roomba compacte (entre Lausanne et Fribourg).
+/// Carte Roomba — même verre / en-tête que Lausanne & Fribourg.
 class RoombaStrip extends StatelessWidget {
   const RoombaStrip({
     super.key,
@@ -32,116 +33,121 @@ class RoombaStrip extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(22),
         onTap: loading
             ? null
             : () => showRoombaDetailSheet(context, status: status),
-        child: Ink(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            color: SalonTheme.glass,
-            border: Border.all(color: SalonTheme.glassBorder),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Colors.white.withValues(alpha: 0.10),
-                Colors.white.withValues(alpha: 0.03),
-                Colors.black.withValues(alpha: 0.22),
-              ],
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+        child: GlassCard(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 20,
+                child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.cleaning_services_outlined,
-                      color: SalonTheme.sand,
-                      size: 18,
+                      size: 16,
+                      color: loading ? SalonTheme.muted : SalonTheme.sand,
                     ),
                     const SizedBox(width: 8),
                     const Expanded(
                       child: Text(
-                        'Roomba',
+                        'ROOMBA',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
+                          fontFamily: SalonTheme.uiFont,
+                          fontFamilyFallback: SalonTheme.fontFallbacks,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 1.8,
                           color: SalonTheme.sandDim,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.4,
                         ),
                       ),
                     ),
-                    if (!loading)
-                      const Icon(
-                        Icons.chevron_right_rounded,
-                        color: SalonTheme.muted,
-                        size: 18,
-                      ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: SalonTheme.muted,
+                      size: 18,
+                    ),
                   ],
                 ),
-                const Spacer(),
-                if (loading)
-                  const Text(
-                    'Sync…',
-                    style: TextStyle(
-                      color: SalonTheme.muted,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  )
-                else ...[
-                  Text(
-                    status.stateLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: SalonTheme.text,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      if (status.charging) ...[
-                        const Icon(
-                          Icons.bolt_rounded,
-                          color: Color(0xFFE8B86D),
-                          size: 16,
-                        ),
-                        const SizedBox(width: 2),
-                      ],
-                      if (bat != null) ...[
-                        Icon(Icons.battery_std_rounded,
-                            color: batColor, size: 16),
-                        const SizedBox(width: 3),
-                        Text(
-                          '$bat %',
+              ),
+              const SizedBox(height: 6),
+              Expanded(
+                child: loading
+                    ? const Align(
+                        alignment: Alignment.topLeft,
+                        child: Text(
+                          'Sync…',
                           style: TextStyle(
-                            color: batColor,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: SalonTheme.muted,
+                            fontSize: 13,
                           ),
                         ),
-                      ] else
-                        const Text(
-                          '—',
-                          style: TextStyle(color: SalonTheme.muted),
-                        ),
-                      const Spacer(),
-                      _BinChip(full: status.binFull),
-                    ],
-                  ),
-                ],
-              ],
-            ),
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            status.stateLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: SalonTheme.text,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              height: 1.1,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            status.charging ? 'En charge' : 'Batterie',
+                            style: const TextStyle(
+                              color: SalonTheme.muted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              if (status.charging)
+                                const Padding(
+                                  padding: EdgeInsets.only(right: 4),
+                                  child: Icon(
+                                    Icons.bolt_rounded,
+                                    color: Color(0xFFE8B86D),
+                                    size: 18,
+                                  ),
+                                ),
+                              Icon(
+                                Icons.battery_std_rounded,
+                                color: batColor,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                bat == null ? '—' : '$bat %',
+                                style: TextStyle(
+                                  color: batColor,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const Spacer(),
+                          _BinChip(full: status.binFull),
+                        ],
+                      ),
+              ),
+            ],
           ),
         ),
       ),
@@ -158,26 +164,26 @@ class _BinChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = full ? SalonTheme.danger : const Color(0xFF7DCEA0);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
             full ? Icons.delete_forever_outlined : Icons.delete_outline,
             color: color,
-            size: 13,
+            size: 16,
           ),
-          const SizedBox(width: 3),
+          const SizedBox(width: 8),
           Text(
-            full ? 'Plein' : 'Bac OK',
+            full ? 'Bac plein' : 'Bac OK',
             style: TextStyle(
               color: color,
-              fontSize: 10,
+              fontSize: 13,
               fontWeight: FontWeight.w700,
             ),
           ),

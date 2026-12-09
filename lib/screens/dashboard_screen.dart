@@ -295,9 +295,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (!mounted) {
           throw StateError('Tableau en cours de rechargement');
         }
-        setState(() => _resting = on);
-        if (!on) _armIdle();
-        _publishRuntime();
+        if (on) {
+          _goToRest();
+        } else {
+          _dismissOverlays();
+          setState(() {
+            _resting = false;
+            _dashPage = DashPage.home;
+          });
+          _armIdle();
+          _publishRuntime();
+        }
       },
       setDnd: (on) async {
         // DND désactivé — luminosité toujours 100 % (hors blackout).
@@ -1199,11 +1207,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return;
     }
     if (!mounted) return;
+    if (active) {
+      _dismissOverlays();
+    }
     setState(() {
       _blackout = active;
       if (active) {
         _resting = true;
         _blackoutPeek = false;
+        _dashPage = DashPage.home;
+        _systemMenuOpen = false;
       }
     });
     if (active) {
@@ -1243,8 +1256,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _idle = Timer(Duration(seconds: _config.idleSeconds), () {
       if (!mounted) return;
       if (_blackout && !_blackoutPeek) return;
-      setState(() => _resting = true);
-      _publishRuntime();
+      _goToRest();
       if (_blackout) {
         setState(() => _blackoutPeek = false);
         unawaited(_backlight.setOff());
@@ -1252,13 +1264,45 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
+  /// Ferme menus / dialogues avant la veille (sinon ils restent devant).
+  void _dismissOverlays() {
+    if (_systemMenuOpen || _topPull != 0 || _pullingFromTop) {
+      _systemMenuOpen = false;
+      _topPull = 0;
+      _pullingFromTop = false;
+    }
+    final nav = Navigator.maybeOf(context, rootNavigator: true);
+    if (nav != null && nav.canPop()) {
+      nav.popUntil((route) => route.isFirst);
+    }
+  }
+
+  void _goToRest() {
+    if (!mounted) return;
+    _dismissOverlays();
+    setState(() {
+      _resting = true;
+      _systemMenuOpen = false;
+      _topPull = 0;
+      _pullingFromTop = false;
+    });
+    _publishRuntime();
+  }
+
   void _wake() {
     final fromSleep = _resting || (_blackout && !_blackoutPeek);
     if (_blackout && !_blackoutPeek) {
       _peekFromBlackout();
     }
-    if (fromSleep && _resting) {
-      setState(() => _resting = false);
+    if (fromSleep) {
+      _dismissOverlays();
+      setState(() {
+        _resting = false;
+        _dashPage = DashPage.home; // toujours l’accueil au réveil
+        _systemMenuOpen = false;
+        _topPull = 0;
+        _pullingFromTop = false;
+      });
       _publishRuntime();
     }
     _armIdle();
@@ -1688,8 +1732,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _enterRest() {
-    setState(() => _resting = true);
-    _publishRuntime();
+    _goToRest();
   }
 
   Widget _homeColumn({bool compact = false}) {
@@ -1822,6 +1865,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
+                flex: 5,
                 child: LsFixturesPanel(
                   matches: _lsMatches,
                   error: _lsError,
@@ -1829,8 +1873,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ),
               const SizedBox(width: 12),
-              SizedBox(
-                width: 168,
+              Expanded(
+                flex: 4,
                 child: RoombaStrip(
                   status: _roomba ??
                       const RoombaStatus(name: 'Roomba', state: ''),
@@ -1839,6 +1883,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               const SizedBox(width: 12),
               Expanded(
+                flex: 5,
                 child: HockeyFixturesPanel(
                   matches: _hockeyMatches,
                   error: _hockeyError,
