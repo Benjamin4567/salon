@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../services/home_service.dart';
-import '../services/tuya_local_service.dart';
+import '../services/house_inventory.dart';
 import '../theme.dart';
 
 /// Popup long-clic lumière : contrôler les appareils maison.
@@ -29,17 +29,32 @@ class HouseControlSheet extends StatefulWidget {
 }
 
 class _HouseControlSheetState extends State<HouseControlSheet> {
-  final _local = TuyaLocalService();
-  bool _enriching = false;
+  final _inv = HouseInventory.instance;
   String? _error;
   String? _busyId;
   List<_HouseDevice> _devices = const [];
+  bool _loadingExtras = false;
+  Timer? _liveSync;
 
   @override
   void initState() {
     super.initState();
-    // Affiche tout de suite les appareils déjà sur le mural.
-    _devices = [
+    _devices = _snapshotDevices();
+    // Pas de re-scan cloud à chaque ouverture : cache mémoire + sync ON/OFF.
+    unawaited(_open());
+    _liveSync = Timer.periodic(const Duration(seconds: 10), (_) {
+      unawaited(_syncStatusesOnly());
+    });
+  }
+
+  @override
+  void dispose() {
+    _liveSync?.cancel();
+    super.dispose();
+  }
+
+  List<_HouseDevice> _snapshotDevices() {
+    final list = <_HouseDevice>[
       for (final d in widget.home.controllableDevices)
         _HouseDevice(
           id: d.id,
@@ -50,155 +65,54 @@ class _HouseControlSheetState extends State<HouseControlSheet> {
           on: widget.home.lightState(d.id).on,
           online: widget.home.lightState(d.id).online,
         ),
+      for (final e in _inv.extras)
+        _HouseDevice(
+          id: e.config.id,
+          name: e.config.name,
+          kind: e.config.kind,
+          config: e.config,
+          onScreen: false,
+          on: e.on,
+          online: e.online,
+          entry: e,
+        ),
     ];
-    unawaited(_bootstrapStatuses());
+    list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return list;
   }
 
-  /// Relit les vrais états Tuya, puis complète avec Smart Life.
-  Future<void> _bootstrapStatuses() async {
-    await _refreshKnownStatuses();
-    await _enrichFromSmartLife();
-    await _refreshAllStatuses();
-  }
+  Future<void> _open() async {
+    // 1) États immédiats depuis le cache / HomeService.
+    if (mounted) {
+      setState(() {
+        _devices = _snapshotDevices();
+        _error = _inv.lastError;
+      });
+    }
 
-  void _applyHomeStates() {
-    for (final d in _devices) {
-      if (!d.onScreen) continue;
-      final s = widget.home.lightState(d.config.id);
-      d.on = s.on;
-      d.online = s.online;
+    // 2) Sync ON/OFF seulement.
+    await _syncStatusesOnly();
+
+    // 3) Enrichissement Smart Life uniquement si cache vide / expiré.
+    if (_inv.needsEnrich) {
+      if (mounted) setState(() => _loadingExtras = true);
+      await _inv.ensureEnriched(widget.home);
+      if (!mounted) return;
+      setState(() {
+        _devices = _snapshotDevices();
+        _loadingExtras = false;
+        _error = _inv.lastError;
+      });
+      await _syncStatusesOnly();
     }
   }
 
-  Future<void> _refreshKnownStatuses() async {
+  Future<void> _syncStatusesOnly() async {
     try {
-      await widget.home.refreshStates();
+      await _inv.refreshStatuses(widget.home);
     } catch (_) {}
     if (!mounted) return;
-    setState(_applyHomeStates);
-  }
-
-  Future<void> _refreshAllStatuses() async {
-    // Appareils du mural : via HomeService.
-    try {
-      await widget.home.refreshStates();
-    } catch (_) {}
-    if (!mounted) return;
-    _applyHomeStates();
-
-    // Appareils découverts Smart Life : status LAN un par un.
-    for (final d in _devices) {
-      if (d.onScreen) continue;
-      if (!d.config.hasLocalTuya) continue;
-      try {
-        final local = await _local.fetchState(d.config).timeout(
-          const Duration(seconds: 8),
-        );
-        if (!mounted) return;
-        d.on = local.state.on;
-        d.online = local.state.online;
-        if ((local.ip ?? '').isNotEmpty) {
-          d.config = d.config.copyWith(tuyaLocalIp: local.ip);
-        }
-      } catch (_) {
-        d.online = false;
-      }
-    }
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _enrichFromSmartLife() async {
-    final cfg = widget.home.config.tuya;
-    if (cfg.accessId.trim().isEmpty || cfg.accessSecret.trim().isEmpty) {
-      return;
-    }
-    if (!mounted) return;
-    setState(() {
-      _enriching = true;
-      _error = null;
-    });
-    try {
-      final result = await _local
-          .cloudKeys(
-            accessId: cfg.accessId,
-            accessSecret: cfg.accessSecret,
-            region: 'eu',
-          )
-          .timeout(const Duration(seconds: 8));
-      if (!mounted) return;
-      if (result['ok'] != true) {
-        setState(() {
-          _enriching = false;
-          _error = '${result['error'] ?? 'Scan Smart Life impossible'}';
-        });
-        return;
-      }
-
-      final byTuyaId = <String, _HouseDevice>{
-        for (final d in _devices)
-          if ((d.config.tuyaDeviceId ?? '').trim().isNotEmpty)
-            d.config.tuyaDeviceId!.trim(): d,
-      };
-      final next = List<_HouseDevice>.from(_devices);
-      final found = (result['devices'] as List? ?? const [])
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e));
-      for (final raw in found) {
-        final tid = '${raw['id'] ?? ''}'.trim();
-        if (tid.isEmpty || byTuyaId.containsKey(tid)) continue;
-        final key = '${raw['localKey'] ?? ''}'.trim();
-        if (key.isEmpty) continue;
-        final name = '${raw['name'] ?? tid}'.trim();
-        final blob = '${raw['category'] ?? ''} $name'.toLowerCase();
-        if (blob.contains('sensor') ||
-            blob.contains('temp') ||
-            blob.contains('humid')) {
-          continue;
-        }
-        final ip = '${raw['ip'] ?? ''}'.trim();
-        // switch_1 : prises / lampadaires (DP 1). switch_led résolu via alias.
-        final device = DeviceConfig(
-          id: 'tuya-$tid',
-          name: name.isEmpty ? tid : name,
-          kind: 'light',
-          provider: 'tuya',
-          tuyaDeviceId: tid,
-          tuyaLocalKey: key,
-          tuyaLocalIp: ip.isEmpty ? null : ip,
-          tuyaSwitchCode: 'switch_1',
-        );
-        next.add(
-          _HouseDevice(
-            id: device.id,
-            name: device.name,
-            kind: device.kind,
-            config: device,
-            onScreen: false,
-            on: false,
-            online: false,
-          ),
-        );
-      }
-      next.sort(
-        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-      );
-      setState(() {
-        _devices = next;
-        _enriching = false;
-      });
-    } on TimeoutException {
-      if (!mounted) return;
-      setState(() {
-        _enriching = false;
-        _error = 'Scan trop long — appareils locaux uniquement';
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _enriching = false;
-        _error = e.toString().replaceFirst('Bad state: ', '');
-      });
-    }
+    setState(() => _devices = _snapshotDevices());
   }
 
   Future<void> _toggle(_HouseDevice d) async {
@@ -211,14 +125,12 @@ class _HouseControlSheetState extends State<HouseControlSheet> {
         d.on = widget.home.lightState(d.config.id).on;
         d.online = widget.home.lightState(d.config.id).online;
       } else {
-        final ip = await _local
-            .setSwitch(d.config, next)
-            .timeout(const Duration(seconds: 12));
-        if ((ip ?? '').isNotEmpty) {
-          d.config = d.config.copyWith(tuyaLocalIp: ip);
-        }
-        d.on = next;
-        d.online = true;
+        final entry = d.entry;
+        if (entry == null) return;
+        await _inv.setExtraOn(entry, next);
+        d.on = entry.on;
+        d.online = entry.online;
+        d.config = entry.config;
       }
     } catch (e) {
       if (mounted) {
@@ -260,7 +172,7 @@ class _HouseControlSheetState extends State<HouseControlSheet> {
                       ),
                     ),
                   ),
-                  if (_enriching)
+                  if (_loadingExtras)
                     const Padding(
                       padding: EdgeInsets.only(right: 8),
                       child: SizedBox(
@@ -301,7 +213,7 @@ class _HouseControlSheetState extends State<HouseControlSheet> {
                 child: _devices.isEmpty
                     ? Center(
                         child: Text(
-                          _enriching
+                          _loadingExtras
                               ? 'Recherche des appareils…'
                               : 'Aucun appareil disponible',
                           style: const TextStyle(color: SalonTheme.muted),
@@ -310,7 +222,6 @@ class _HouseControlSheetState extends State<HouseControlSheet> {
                     : LayoutBuilder(
                         builder: (context, constraints) {
                           final n = _devices.length;
-                          // Grille dense : tout visible sans scroll.
                           final cols = n <= 8
                               ? 4
                               : (n <= 12 ? 4 : (n <= 16 ? 5 : 6));
@@ -374,6 +285,7 @@ class _HouseDevice {
     required this.onScreen,
     this.on = false,
     this.online = true,
+    this.entry,
   });
 
   final String id;
@@ -383,6 +295,7 @@ class _HouseDevice {
   final bool onScreen;
   bool on;
   bool online;
+  final HouseDeviceEntry? entry;
 }
 
 class _HouseTile extends StatelessWidget {

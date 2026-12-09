@@ -11,6 +11,7 @@ import '../services/calendar_service.dart';
 import '../services/config_controller.dart';
 import '../services/hockey_service.dart';
 import '../services/home_service.dart';
+import '../services/house_inventory.dart';
 import '../services/ls_match_service.dart';
 import '../services/nest_music_service.dart';
 import '../services/ntfy_announce_service.dart';
@@ -248,12 +249,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _climateSync?.cancel();
     _musicPoll?.cancel();
     _refresh?.cancel();
-    // Statuts lampes : au moins toutes les 20 s, y compris en veille/blackout
-    // (sinon l’UI reste figée sur OFF alors que la lumière a été allumée).
-    final deviceSyncSecs =
-        (_config.deviceSyncMinutes.clamp(1, 30) * 60).clamp(20, 1800);
+    // Toutes les lampes (mural + Maison) : ON/OFF toutes les 10 s, même en veille.
     _deviceSync = Timer.periodic(
-      Duration(seconds: deviceSyncSecs),
+      const Duration(seconds: 10),
       (_) => unawaited(_syncDevices(includeClimate: false)),
     );
     // Capteur salon : indépendant des lampes et du blackout.
@@ -891,7 +889,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _publishRuntime();
       }
 
-      await _home.refreshStates();
+      // Inventaire Maison en arrière-plan (scan cloud seulement si besoin).
+      final inv = HouseInventory.instance;
+      if (inv.needsEnrich && !inv.enriching) {
+        unawaited(inv.ensureEnriched(_home));
+      }
+      await inv.refreshStatuses(_home);
       if (!mounted) return;
       final offline = _home.offlineBanner;
       setState(() {
