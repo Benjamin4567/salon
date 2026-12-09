@@ -15,6 +15,7 @@ import '../services/ls_match_service.dart';
 import '../services/nest_music_service.dart';
 import '../services/ntfy_announce_service.dart';
 import '../services/ntfy_inbox_service.dart';
+import '../services/roomba_cache.dart';
 import '../services/roomba_status.dart';
 import '../services/runtime_controller.dart';
 import '../services/salon_notify.dart';
@@ -31,6 +32,7 @@ import '../widgets/agenda_month_page.dart';
 import '../widgets/dash_pages.dart';
 import '../widgets/goal_overlay.dart';
 import '../widgets/home_panel.dart';
+import '../widgets/house_control_sheet.dart';
 import '../widgets/match_event_overlay.dart';
 import '../widgets/music_bar.dart';
 import '../widgets/music_page.dart';
@@ -225,12 +227,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
     // Seed déjà chargé pendant le splash — pas de re-fetch immédiat.
     unawaited(_prefetchBriefLeave());
     unawaited(_pollLiveScores());
+    unawaited(_loadRoombaCache());
     _bindWatchdog = Timer.periodic(const Duration(seconds: 5), (_) {
       if (!mounted) return;
       if (!widget.runtime.bound) {
         _bindRuntime();
       }
     });
+  }
+
+  Future<void> _loadRoombaCache() async {
+    final cached = await RoombaCache.load();
+    if (!mounted || cached == null || !cached.hasData) return;
+    if (_roomba != null && _roomba!.hasData) return;
+    setState(() => _roomba = cached);
   }
 
   void _restartPeriodicTimers() {
@@ -390,6 +400,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         }
         final next = RoombaStatus.fromJson(json);
         setState(() => _roomba = next);
+        unawaited(RoombaCache.save(next));
       },
       triggerMatchEvent: (kind) async {
         if (!mounted) {
@@ -1710,52 +1721,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           });
         }
       },
-      onAdjustLight: (id) {
-        final device = _home.devices.firstWhere((d) => d.id == id);
-        unawaited(
-          showLightAdjustDialog(
-            context,
-            device: device,
-            initial: _home.lightState(id),
-            onApply: ({
-              required double hue,
-              required double saturation,
-              required double brightness,
-            }) async {
-              try {
-                await _home.applyLight(
-                  id,
-                  hue: hue,
-                  saturation: saturation,
-                  brightness: brightness,
-                );
-                if (mounted) setState(() {});
-              } catch (error) {
-                if (mounted) {
-                  setState(() {
-                    _deviceError =
-                        'Impossible pour le moment — ${error.toString().replaceFirst('Bad state: ', '')}';
-                  });
-                }
-                rethrow;
-              }
-            },
-            onResetWhite: () async {
-              try {
-                await _home.resetWhite(id);
-                if (mounted) setState(() {});
-              } catch (error) {
-                if (mounted) {
-                  setState(() {
-                    _deviceError =
-                        'Impossible pour le moment — ${error.toString().replaceFirst('Bad state: ', '')}';
-                  });
-                }
-                rethrow;
-              }
-            },
-          ),
-        );
+      onAdjustLight: (_) {
+        unawaited(showHouseControlSheet(context, home: _home));
       },
     );
   }
@@ -1818,14 +1785,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       SizedBox(height: musicActive ? 8 : 10),
                     ],
                     if (showHome) _homeColumn(compact: true),
-                    if (_roomba != null && _roomba!.hasData) ...[
-                      const SizedBox(height: 10),
-                      RoombaStrip(status: _roomba!),
-                    ],
-                    if ((showHome ||
-                            (_roomba != null && _roomba!.hasData)) &&
-                        showWeather)
-                      const SizedBox(height: 10),
+                    if (showHome && showWeather) const SizedBox(height: 10),
                     if (showWeather)
                       Expanded(
                         child: WeatherPanel(
@@ -1866,6 +1826,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   matches: _lsMatches,
                   error: _lsError,
                   maxRows: 4,
+                ),
+              ),
+              const SizedBox(width: 12),
+              SizedBox(
+                width: 168,
+                child: RoombaStrip(
+                  status: _roomba ??
+                      const RoombaStatus(name: 'Roomba', state: ''),
+                  loading: _roomba == null || !_roomba!.hasData,
                 ),
               ),
               const SizedBox(width: 12),

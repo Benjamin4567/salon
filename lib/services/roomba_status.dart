@@ -96,6 +96,34 @@ class RoombaStatus {
     return s == 'true' || s == 'on' || s == '1' || s == 'yes';
   }
 
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'state': state,
+        'battery': batteryPercent,
+        'binFull': binFull,
+        'charging': charging,
+        'batteryCycles': batteryCycles,
+        'avgMissionMin': avgMissionMin,
+        'missionsCancelled': missionsCancelled,
+        'missionsFailed': missionsFailed,
+        'missionsSuccessful': missionsSuccessful,
+        'missionsTotal': missionsTotal,
+        'tankLevel': tankLevel,
+        'dockTankLevel': dockTankLevel,
+        'totalCleaningHours': totalCleaningHours,
+        'activity': [
+          for (final a in activity)
+            {
+              'at': a.at?.toUtc().toIso8601String(),
+              'name': a.name,
+              'state': a.state,
+              'label': a.label,
+              'message': a.message,
+            },
+        ],
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
+      };
+
   factory RoombaStatus.fromJson(Map<String, dynamic> json) {
     final bat = _asInt(
       json['battery'] ?? json['batteryPercent'] ?? json['battery_level'],

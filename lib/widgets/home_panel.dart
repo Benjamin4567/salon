@@ -102,9 +102,8 @@ class HomePanel extends StatelessWidget {
                       state: home.lightState(device.id),
                       busy: busyId == device.id,
                       onTap: busyId != null ? null : () => onToggle(device.id),
-                      onLongPress: busyId != null || !device.isLight
-                          ? null
-                          : () => onAdjustLight(device.id),
+                      onLongPress:
+                          busyId != null ? null : () => onAdjustLight(device.id),
                     ),
                 ],
               );

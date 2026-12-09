@@ -14,6 +14,10 @@ DB_CANDIDATES = [
     Path("/var/lib/homeassistant/home-assistant_v2.db"),  # hôte
 ]
 SALON_URL = "http://127.0.0.1:18080/api/roomba/status"
+CACHE_PATHS = [
+    Path("/var/lib/salon/roomba_status.json"),  # hôte
+    Path("/config/www/roomba_status.json"),  # fallback conteneur
+]
 
 ENTITIES = [
     "vacuum.salon_roomba",
@@ -206,6 +210,16 @@ def post_salon(payload: dict) -> None:
         print(resp.read().decode())
 
 
+def write_cache(payload: dict) -> None:
+    raw = json.dumps(payload, ensure_ascii=False, indent=2)
+    for path in CACHE_PATHS:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(raw + "\n", encoding="utf-8")
+        except OSError as exc:
+            print(f"warn cache {path}: {exc}", file=sys.stderr)
+
+
 def main() -> int:
     db = _db_path()
     con = _connect(db)
@@ -213,6 +227,7 @@ def main() -> int:
         payload = build_payload(con)
     finally:
         con.close()
+    write_cache(payload)
     post_salon(payload)
     return 0
 

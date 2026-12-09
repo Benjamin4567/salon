@@ -53,6 +53,7 @@ Notifications murales (`seconds: 10`) pour :
 | Bloqué / erreur | → `error` / `unavailable` |
 | Bac plein | `binary_sensor.salon_roomba_bac_plein` → `on` |
 | Batterie faible | `sensor.salon_roomba_batterie` < 20 % |
+| En charge | `binary_sensor.salon_roomba_en_charge` → `on` |
 
 Statut permanent sur l’accueil : `shell_command.salon_roomba_sync` (`pi/ha_roomba_sync.py`) lit la DB HA (batterie, bac, charge, missions, activité…) et POST `/api/roomba/status`. Timer systemd `salon-roomba-sync.timer` (1 min) en secours. Clic sur le bandeau → fiche détail + activité.
 

@@ -126,6 +126,23 @@
         icon: alert
         seconds: 10
 
+- id: 'roomba_charging_salon_notify'
+  alias: Roomba en charge → bandeau Salon
+  description: Notification quand le Roomba se met en charge
+  mode: single
+  trigger:
+    - platform: state
+      entity_id: binary_sensor.salon_roomba_en_charge
+      to: 'on'
+  condition: []
+  action:
+    - service: rest_command.salon_notify
+      data:
+        title: En charge
+        body: "Le Roomba charge ({{ states('sensor.salon_roomba_batterie') }} %)."
+        icon: battery
+        seconds: 10
+
 - id: 'roomba_status_to_salon'
   alias: Roomba statut → Salon accueil
   description: Pousse tous les capteurs + activité Roomba vers le mural
