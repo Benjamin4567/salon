@@ -169,7 +169,6 @@ class RestMusicBubble extends StatelessWidget {
                 ),
               ),
             ),
-        ),
       ),
     );
   }
