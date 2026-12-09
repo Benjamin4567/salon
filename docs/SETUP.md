@@ -47,6 +47,14 @@ Optionnel (migration initiale seulement) : `SALON_ADMIN_USER` / `SALON_ADMIN_PAS
 
 - Portail → **Photos Frameo** (glisser-déposer)
 
-## 5. Chauffage / PDF
+## 5. Home Assistant + Roomba
+
+Sur le même Pi (Docker) : voir [HOME-ASSISTANT.md](HOME-ASSISTANT.md).
+
+- HA `:8123` — Salon local `:18080` pour `POST /api/notify` et `/api/roomba/status`
+- Sync Roomba : `pi/ha_roomba_sync.py` + timer `salon-roomba-sync.timer`
+- Carte Roomba sur l’accueil (entre LS et Fribourg) ; long-clic lumière → popup Maison
+
+## 6. Chauffage / PDF
 
 Le déploiement peut installer `python3-matplotlib` pour des PDF soignés (`pi/install-heating-report.sh`).  

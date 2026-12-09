@@ -15,11 +15,12 @@ Pilotage depuis le **mur**, le **téléphone**, ou le **navigateur**.
 
 | Zone | Ce que ça fait |
 |------|----------------|
-| **Dashboard** | Horloge, météo, agenda, climat salon, scènes (soir / dodo / fête), musique |
-| **Veille Frameo** | Diaporama photos, swipe manuel, zoom, tap → retour au tableau, auto-reprise |
-| **Portail web** | Réglages complets, photos, chauffage (courbe 24 h), explorateur de fichiers |
-| **Chauffage** | Historique température, graphique live, PDF hebdomadaire |
-| **Intégrations** | Wi‑Fi, Tuya / Smart Life, Spotify → Nest, iCal, brief matin |
+| **Dashboard** | Horloge, météo (4 j), agenda, lumières, musique, sports, Roomba |
+| **Maison** | Long-clic lumière → commander les appareils Smart Life |
+| **Roomba** | Statut HA sur l’accueil + fiche détail + notifs (fin, pause, bac, charge…) |
+| **Veille** | Horloge / météo / agenda ; menus fermés ; réveil → accueil |
+| **Portail web** | Réglages, photos, chauffage, explorateur |
+| **Intégrations** | Tuya, Spotify → Nest, iCal, Home Assistant, ntfy |
 
 ---
 
@@ -97,6 +98,7 @@ Portail : `http://<ton-pi>:8080`
 | [docs/SETUP.md](docs/SETUP.md) | Installation complète (Pi, Flutter) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture technique |
 | [docs/PORTAIL.md](docs/PORTAIL.md) | Guide du portail web |
+| [docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md) | HA Docker, Roomba, notifs mural |
 | [SECURITY.md](SECURITY.md) | Secrets & bonnes pratiques |
 | [FLASH.md](FLASH.md) | Image SD complète (pi-gen) |
 

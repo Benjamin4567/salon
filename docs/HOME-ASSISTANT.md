@@ -2,14 +2,15 @@
 
 Tourne **en Docker** à côté de Salon (pas un flash HA OS).
 
-- URL : [http://192.168.0.17:8123](http://192.168.0.17:8123)
-- Config persistante : `/var/lib/homeassistant`
-- Conteneur : `homeassistant` (`--network=host`, port **8123**)
-- Salon reste sur **8080** / **18080**
+| Élément | Valeur |
+|---------|--------|
+| URL | [http://192.168.0.17:8123](http://192.168.0.17:8123) |
+| Config | `/var/lib/homeassistant` |
+| Conteneur | `homeassistant` (`--network=host`, port **8123**) |
+| Fichiers repo | `pi/homeassistant/configuration.yaml`, `automations.yaml` |
+| Salon HTTP local | **18080** (app) — **8080** = nginx/AD → 401 |
 
 ## Install / maj
-
-Sur le PC (depuis le repo) :
 
 ```powershell
 $env:SSH_ASKPASS = ".\scripts\ssh-askpass.cmd"
@@ -19,42 +20,65 @@ scp -o PreferredAuthentications=password -o PubkeyAuthentication=no .\scripts\in
 ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no salon@192.168.0.17 "echo salon | sudo -S bash /tmp/install-homeassistant-pi.sh"
 ```
 
-## Aspirateur → bandeau mural
+Après une maj des YAML du repo :
 
-1. Dans HA : créer le compte, ajouter l’intégration du robot (Roborock / Google / etc.).
-2. Automation quand le ménage se termine.
-3. Action HTTP vers Salon :
-
-```yaml
-rest_command:
-  salon_notify:
-    url: "http://127.0.0.1:18080/api/notify"
-    method: POST
-    content_type: "application/json"
-    payload: '{"title":"{{ title }}","body":"{{ body }}","icon":"{{ icon }}","seconds":{{ seconds }}}'
-  salon_roomba_status:
-    url: "http://127.0.0.1:18080/api/roomba/status"
-    method: POST
-    content_type: "application/json"
-    payload: >-
-      {"battery":{{ battery }},"binFull":{{ bin_full }},"state":"{{ state }}","name":"{{ name }}"}
+```powershell
+scp .\pi\homeassistant\*.yaml .\pi\ha_roomba_sync.py salon@192.168.0.17:/tmp/
+ssh salon@192.168.0.17 "echo salon | sudo -S cp /tmp/configuration.yaml /tmp/automations.yaml /var/lib/homeassistant/; echo salon | sudo -S cp /tmp/ha_roomba_sync.py /var/lib/homeassistant/; echo salon | sudo -S docker restart homeassistant"
 ```
 
-Utiliser le port **18080** (app Salon en local). Le **8080** passe par nginx/AD et renvoie 401.
+## Roomba (intégration iRobot)
 
-Notifications murales (`seconds: 10`) pour :
+Entités utilisées :
 
-| Événement | Déclencheur |
-|-----------|-------------|
-| Démarré | `vacuum.salon_roomba` → `cleaning` |
+| Entité | Usage |
+|--------|--------|
+| `vacuum.salon_roomba` | État (cleaning, paused, docked…) |
+| `sensor.salon_roomba_batterie` | % batterie |
+| `binary_sensor.salon_roomba_bac_plein` | Bac plein (`on`/`off`) |
+| `binary_sensor.salon_roomba_en_charge` | En charge |
+| Diagnostics missions / cycles / réservoirs | Fiche détail mural |
+
+> Dans l’UI HA française, `off` sur « Bac plein » s’affiche **Désactivé** (= bac pas plein). Sur le mural : **Oui / Non**.
+
+Secrets BLID / password : `/var/lib/homeassistant/secrets.yaml` (+ `roomba-credentials.txt` local Pi).
+
+## Notifications murales
+
+`rest_command.salon_notify` → `POST http://127.0.0.1:18080/api/notify`  
+Bandeau **10 s** ; la dernière notif reste consultable dans le **menu système** (swipe haut).
+
+| Événement | Déclencheur HA |
+|-----------|----------------|
+| Démarré | `vacuum` → `cleaning` |
 | Terminé | `cleaning` → `docked` / `returning` |
 | Pause | → `paused` |
-| Arrêté | → `idle` (depuis cleaning/paused/returning) |
+| Arrêté | → `idle` |
 | Bloqué / erreur | → `error` / `unavailable` |
-| Bac plein | `binary_sensor.salon_roomba_bac_plein` → `on` |
-| Batterie faible | `sensor.salon_roomba_batterie` < 20 % |
-| En charge | `binary_sensor.salon_roomba_en_charge` → `on` |
+| Bac plein | `bac_plein` → `on` |
+| Batterie faible | batterie &lt; 20 % |
+| En charge | `en_charge` → `on` |
 
-Statut permanent sur l’accueil : `shell_command.salon_roomba_sync` (`pi/ha_roomba_sync.py`) lit la DB HA (batterie, bac, charge, missions, activité…) et POST `/api/roomba/status`. Timer systemd `salon-roomba-sync.timer` (1 min) en secours. Clic sur le bandeau → fiche détail + activité.
+L’annonce Nest Mini Google Home peut rester ; le bandeau Pi est un second canal.
 
-L’annonce Nest Mini Google Home peut rester telle quelle ; le bandeau Pi est un second déclencheur.
+## Statut accueil + fiche détail
+
+1. **Sync** : `shell_command.salon_roomba_sync` = `python3 /config/ha_roomba_sync.py`  
+   - Lit la DB SQLite HA (`home-assistant_v2.db`)  
+   - POST `/api/roomba/status` (batterie, bac, charge, missions, activité…)  
+   - Cache : `/var/lib/salon/roomba_status.json` (démarrage mural sans trou)
+2. **Timer** : `salon-roomba-sync.timer` (chaque minute) + automation HA (changement d’état / 1 min).
+3. **UI mural** :
+   - Carte **ROOMBA** entre Lausanne-Sport et Fribourg-Gottéron  
+   - Clic → fiche **paysage** (contrôles / capteurs / diagnostic à gauche, activité à droite)
+
+Script source : `pi/ha_roomba_sync.py` (copié dans `/config` du conteneur et `/opt/salon`).
+
+## API Salon utiles
+
+| Méthode | URL | Corps |
+|---------|-----|--------|
+| `POST` | `/api/notify` | `{ "title", "body?", "icon?", "seconds?": 10 }` |
+| `POST` | `/api/roomba/status` | JSON sync (voir script) |
+
+Toujours **:18080** depuis HA (localhost).
