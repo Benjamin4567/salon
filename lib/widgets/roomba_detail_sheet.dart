@@ -128,7 +128,7 @@ class _LeftColumn extends StatelessWidget {
             _RowTile(
               icon: Icons.delete_outline,
               label: 'Bac plein',
-              value: status.binFull ? 'Oui' : 'Désactivé',
+              value: status.binFull ? 'Oui' : 'Non',
               valueColor:
                   status.binFull ? SalonTheme.danger : const Color(0xFF7DCEA0),
             ),
