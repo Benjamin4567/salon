@@ -79,6 +79,13 @@ class RuntimeController extends ChangeNotifier {
   Future<void> Function(double ratio)? _musicVolume;
   Future<void> Function(String team)? _triggerGoal;
   Future<void> Function(String kind)? _triggerMatchEvent;
+  Future<void> Function({
+    required String title,
+    String body,
+    String? icon,
+    int? priority,
+    int? seconds,
+  })? _triggerNotify;
 
   bool get bound => _owner != null && _setBrightness != null;
 
@@ -99,6 +106,13 @@ class RuntimeController extends ChangeNotifier {
     required Future<void> Function(double ratio) musicVolume,
     Future<void> Function(String team)? triggerGoal,
     Future<void> Function(String kind)? triggerMatchEvent,
+    Future<void> Function({
+      required String title,
+      String body,
+      String? icon,
+      int? priority,
+      int? seconds,
+    })? triggerNotify,
   }) {
     _owner = owner;
     _setBrightness = setBrightness;
@@ -116,6 +130,7 @@ class RuntimeController extends ChangeNotifier {
     _musicVolume = musicVolume;
     _triggerGoal = triggerGoal;
     _triggerMatchEvent = triggerMatchEvent;
+    _triggerNotify = triggerNotify;
   }
 
   /// N'efface les handlers que si [owner] est toujours le binder actuel
@@ -138,6 +153,7 @@ class RuntimeController extends ChangeNotifier {
     _musicVolume = null;
     _triggerGoal = null;
     _triggerMatchEvent = null;
+    _triggerNotify = null;
   }
 
   void publish({
@@ -341,6 +357,25 @@ class RuntimeController extends ChangeNotifier {
     final handler = _triggerMatchEvent;
     if (handler == null) throw StateError('Tableau pas encore pret');
     await handler(kind);
+  }
+
+  /// Bandeau notification (veille / mural). HA / scripts → `POST /api/notify`.
+  Future<void> triggerNotify({
+    required String title,
+    String body = '',
+    String? icon,
+    int? priority,
+    int? seconds,
+  }) async {
+    final handler = _triggerNotify;
+    if (handler == null) throw StateError('Tableau pas encore pret');
+    await handler(
+      title: title,
+      body: body,
+      icon: icon,
+      priority: priority,
+      seconds: seconds,
+    );
   }
 
   String requestPendingAction({

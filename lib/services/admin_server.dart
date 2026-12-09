@@ -846,6 +846,33 @@ class AdminServer {
         _json(request, {'ok': true, 'team': normalized});
         return;
       }
+      if (request.method == 'POST' && path == '/api/notify') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = body.isEmpty
+            ? <String, dynamic>{}
+            : jsonDecode(body) as Map<String, dynamic>;
+        final title = (map['title'] as String? ?? '').trim();
+        if (title.isEmpty) {
+          throw StateError('title manquant');
+        }
+        final text = (map['body'] as String? ??
+                map['message'] as String? ??
+                '')
+            .trim();
+        final icon = (map['icon'] as String?)?.trim();
+        final priority = (map['priority'] as num?)?.toInt();
+        final seconds = (map['seconds'] as num?)?.toInt() ??
+            (map['displaySeconds'] as num?)?.toInt();
+        await runtime.triggerNotify(
+          title: title,
+          body: text,
+          icon: icon,
+          priority: priority,
+          seconds: seconds,
+        );
+        _json(request, {'ok': true, 'title': title});
+        return;
+      }
       if (request.method == 'POST' && path == '/api/match-event/test') {
         final body = await utf8.decoder.bind(request).join();
         final map = body.isEmpty

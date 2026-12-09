@@ -60,6 +60,8 @@
   "presenceMode": "live",
   "ntfyServer": "https://ntfy.sh",
   "ntfyTopic": "",
+  "ntfyToken": "",
+  "ntfyListen": true,
   "announcements": [
     {
       "id": "table",

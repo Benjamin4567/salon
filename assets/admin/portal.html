@@ -1053,12 +1053,12 @@
         <div class="card">
           <h2>Annonces maison (ntfy)</h2>
           <p class="lead">
-            Le mural envoie une notification push à tous les téléphones abonnés au même topic.
+            Push téléphone + bandeau visuel sur le mural (y compris en veille).
           </p>
           <ol class="hint" style="margin:0 0 14px 18px; line-height:1.55">
             <li>Choisis un topic unique (ex. <code>salon-famille-7k2m</code>) — pas trop facile à deviner.</li>
-            <li>Sur chaque téléphone : installe <strong>ntfy</strong> (App Store / Play Store) → S’abonner à ce topic.</li>
-            <li>Sur le mural : page Annonces → choisir → Envoyer.</li>
+            <li>Sur chaque téléphone : installe <strong>ntfy</strong> → S’abonner à ce topic.</li>
+            <li>Le Pi écoute le même topic : aspirateur / HA / scripts → bandeau à l’écran.</li>
           </ol>
           <div class="grid2">
             <div>
@@ -1070,9 +1070,38 @@
               <input id="ntfyServer" placeholder="https://ntfy.sh"/>
             </div>
           </div>
+          <div class="grid2" style="margin-top:10px">
+            <div>
+              <label for="ntfyToken">Token ntfy (optionnel)</label>
+              <input id="ntfyToken" type="password" autocomplete="off" placeholder="tk_…"/>
+            </div>
+            <div style="display:flex;align-items:flex-end;padding-bottom:6px">
+              <label class="inline"><input id="ntfyListen" type="checkbox" checked/> Afficher sur le mural</label>
+            </div>
+          </div>
           <p class="hint" id="ntfyHint" style="margin-top:8px"></p>
-          <button type="button" class="btn" id="ntfyTest" style="margin-top:8px">Tester une notif</button>
+          <button type="button" class="btn" id="ntfyTest" style="margin-top:8px">Tester téléphone (ntfy)</button>
+          <button type="button" class="btn ghost" id="muralNotifyTest" style="margin-top:8px;margin-left:8px">Tester bandeau mural</button>
           <span id="ntfyTestStatus" class="hint" style="margin-left:10px"></span>
+        </div>
+        <div class="card">
+          <h2>Home Assistant / aspirateur</h2>
+          <p class="lead">
+            En plus de l’annonce Nest Mini, appelle le mural :
+          </p>
+          <pre class="hint" style="white-space:pre-wrap;line-height:1.45;padding:12px;border-radius:12px;background:#0e1420;border:1px solid #2a3444">POST http://192.168.0.17:8080/api/notify
+Authorization: Basic …
+Content-Type: application/json
+
+{
+  "title": "Aspirateur terminé",
+  "body": "Le ménage est fini.",
+  "icon": "vacuum",
+  "seconds": 14
+}</pre>
+          <p class="hint" style="margin-top:8px">
+            Ou publie sur le topic ntfy (même message) — le Pi l’affichera automatiquement si « Afficher sur le mural » est coché.
+          </p>
         </div>
         <div class="card">
           <h2>Messages préenregistrés</h2>
@@ -1489,6 +1518,8 @@ function fill(cfg) {
     ? cfg.announcements.map(a => ({...a}))
     : defaultAnnouncements();
   if ($('ntfyTopic')) $('ntfyTopic').value = cfg.ntfyTopic || '';
+  if ($('ntfyToken')) $('ntfyToken').value = cfg.ntfyToken || '';
+  if ($('ntfyListen')) $('ntfyListen').checked = cfg.ntfyListen !== false;
   if ($('ntfyServer')) $('ntfyServer').value = cfg.ntfyServer || 'https://ntfy.sh';
   renderCalendars();
   renderDevices();
@@ -1575,6 +1606,8 @@ function collect() {
       return out;
     }),
     ntfyTopic: ($('ntfyTopic')?.value || '').trim(),
+    ntfyToken: ($('ntfyToken')?.value || '').trim(),
+    ntfyListen: !!$('ntfyListen')?.checked,
     ntfyServer: ($('ntfyServer')?.value || 'https://ntfy.sh').trim() || 'https://ntfy.sh',
     announcements: (announcements.length ? announcements : defaultAnnouncements()).map((a, i) => ({
       id: (a.id || ('a' + i)).toString().trim(),
@@ -1964,6 +1997,39 @@ if ($('ntfyTest')) {
       st.className = 'err';
     }
   };
+}
+if ($('muralNotifyTest')) {
+  $('muralNotifyTest').onclick = async () => {
+    const st = $('ntfyTestStatus');
+    st.textContent = 'Bandeau…';
+    st.className = 'hint';
+    try {
+      const res = await fetch('/api/notify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          title: 'Aspirateur terminé',
+          body: 'Test mural — le ménage est fini.',
+          icon: 'vacuum',
+          seconds: 10,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) throw new Error(data.error || 'Échec');
+      st.textContent = 'OK — regarde l’écran du Pi';
+      st.className = 'ok';
+    } catch (e) {
+      st.textContent = String(e.message || e);
+      st.className = 'err';
+    }
+  };
+}
+if ($('ntfyListen')) {
+  $('ntfyListen').onchange = () => scheduleAutoSave();
+}
+if ($('ntfyToken')) {
+  $('ntfyToken').oninput = () => scheduleAutoSave();
 }
 
 $('addDevice').onclick = () => {

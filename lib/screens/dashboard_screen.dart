@@ -14,7 +14,9 @@ import '../services/home_service.dart';
 import '../services/ls_match_service.dart';
 import '../services/nest_music_service.dart';
 import '../services/ntfy_announce_service.dart';
+import '../services/ntfy_inbox_service.dart';
 import '../services/runtime_controller.dart';
+import '../services/salon_notify.dart';
 import '../services/system_health.dart';
 import '../services/super_league_service.dart';
 import '../services/system_service.dart';
@@ -31,6 +33,7 @@ import '../widgets/home_panel.dart';
 import '../widgets/match_event_overlay.dart';
 import '../widgets/music_bar.dart';
 import '../widgets/music_page.dart';
+import '../widgets/notify_overlay.dart';
 import '../widgets/photo_backdrop.dart';
 import '../widgets/sports_panels.dart';
 import '../widgets/system_control_sheet.dart';
@@ -63,6 +66,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final _sslService = SuperLeagueService();
   late NestMusicService _music;
   late NtfyAnnounceService _ntfy;
+  late NtfyInboxService _ntfyInbox;
 
   late HomeService _home;
   late DateTime _now;
@@ -111,6 +115,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   _QueuedMatchEvent? _activeMatchEvent;
   int _matchEventAnimKey = 0;
 
+  SalonNotification? _activeNotify;
+  final List<SalonNotification> _notifyQueue = [];
+  int _notifyAnimKey = 0;
+
   WeatherSnapshot? _weatherData;
   DateTime? _weatherFetchedAt;
   DateTime? _eventsFetchedAt;
@@ -158,6 +166,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       },
     );
     _ntfy = NtfyAnnounceService(_config);
+    _ntfyInbox = NtfyInboxService(onMessage: _enqueueNotify);
+    _ntfyInbox.updateConfig(_config);
     _now = DateTime.now();
     final seed = widget.seed;
     if (seed != null) {
@@ -350,6 +360,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
         );
       },
+      triggerNotify: ({
+        required String title,
+        String body = '',
+        String? icon,
+        int? priority,
+        int? seconds,
+      }) async {
+        if (!mounted) {
+          throw StateError('Tableau en cours de rechargement');
+        }
+        _enqueueNotify(
+          SalonNotification.create(
+            title: title,
+            body: body,
+            iconKey: icon,
+            priority: priority ?? 3,
+            displaySeconds: seconds ?? 12,
+          ),
+        );
+      },
       triggerMatchEvent: (kind) async {
         if (!mounted) {
           throw StateError('Tableau en cours de rechargement');
@@ -470,6 +500,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _goalLogoUrl = null;
     });
     _pumpMatchEventQueue();
+    _pumpNotifyQueue();
   }
 
   void _enqueueMatchEvent(_QueuedMatchEvent event) {
@@ -492,6 +523,39 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (_activeMatchEvent == null) return;
     setState(() => _activeMatchEvent = null);
     _pumpMatchEventQueue();
+    _pumpNotifyQueue();
+  }
+
+  void _enqueueNotify(SalonNotification notification) {
+    if (!mounted) return;
+    // Déduplique le même id / titre récent.
+    final dup = _activeNotify?.id == notification.id ||
+        _notifyQueue.any((n) => n.id == notification.id);
+    if (dup) return;
+    _notifyQueue.add(notification);
+    _pumpNotifyQueue();
+  }
+
+  void _pumpNotifyQueue() {
+    if (!mounted) return;
+    if (_activeNotify != null || _goalTeam != null) return;
+    if (_notifyQueue.isEmpty) return;
+    final next = _notifyQueue.removeAt(0);
+    setState(() {
+      _activeNotify = next;
+      _notifyAnimKey++;
+    });
+    // Blackout : révèle brièvement l’écran pour lire la notif.
+    if (_blackout && !_blackoutPeek) {
+      _peekFromBlackout();
+    }
+  }
+
+  void _clearNotify() {
+    if (!mounted) return;
+    if (_activeNotify == null) return;
+    setState(() => _activeNotify = null);
+    _pumpNotifyQueue();
   }
 
   void _detectLsMatchEvents(LsMatch? ls) {
@@ -760,6 +824,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _home.updateConfig(_config);
     _music.updateConfig(_config);
     _ntfy.updateConfig(_config);
+    _ntfyInbox.updateConfig(_config);
     _restartPeriodicTimers();
     if (mounted) setState(() {});
     // Debounce le rechargement réseau (évite lag à chaque save portail).
@@ -1298,6 +1363,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void dispose() {
     widget.controller.removeListener(_onConfigChanged);
     widget.runtime.unbind(this);
+    unawaited(_ntfyInbox.stop());
     _blackoutPeekTimer?.cancel();
     _tick?.cancel();
     _idle?.cancel();
@@ -1517,6 +1583,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 homeLogoUrl: _activeMatchEvent!.homeLogoUrl,
                 awayLogoUrl: _activeMatchEvent!.awayLogoUrl,
                 onDone: _clearMatchEvent,
+              ),
+            ),
+          if (_goalTeam == null &&
+              _activeMatchEvent == null &&
+              _activeNotify != null)
+            Positioned.fill(
+              child: NotifyOverlay(
+                key: ValueKey('notify-$_notifyAnimKey'),
+                notification: _activeNotify!,
+                onDone: _clearNotify,
               ),
             ),
         ],
@@ -1886,7 +1962,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       DashPage.announce => AnnouncePage(
           announcements: _config.announcements,
           configured: _config.ntfyConfigured,
-          onSend: (preset) => _ntfy.sendPreset(preset),
+          onSend: (preset) async {
+            _ntfyInbox.suppressTitle(preset.title);
+            await _ntfy.sendPreset(preset);
+          },
         ),
     };
   }

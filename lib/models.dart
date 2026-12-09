@@ -77,6 +77,8 @@ class AppConfig {
     this.wallpaperId = '',
     this.ntfyServer = 'https://ntfy.sh',
     this.ntfyTopic = '',
+    this.ntfyToken = '',
+    this.ntfyListen = true,
     this.announcements = AppConfig.defaultAnnouncements,
   });
 
@@ -211,6 +213,12 @@ class AppConfig {
   /// Serveur ntfy (ex. https://ntfy.sh) + topic famille pour les annonces.
   final String ntfyServer;
   final String ntfyTopic;
+
+  /// Token Bearer ntfy (topics privés), optionnel.
+  final String ntfyToken;
+
+  /// Écoute le topic pour afficher les notifs sur le mural (veille incluse).
+  final bool ntfyListen;
   final List<AnnouncementPreset> announcements;
 
   static const defaultWeekdayPlan = [
@@ -475,6 +483,8 @@ class AppConfig {
           ? (json['ntfyServer'] as String).trim()
           : 'https://ntfy.sh',
       ntfyTopic: json['ntfyTopic'] as String? ?? '',
+      ntfyToken: json['ntfyToken'] as String? ?? '',
+      ntfyListen: json['ntfyListen'] as bool? ?? true,
       announcements: _parseAnnouncements(json['announcements']),
     );
   }
@@ -579,6 +589,8 @@ class AppConfig {
         'wallpaperId': wallpaperId,
         'ntfyServer': ntfyServer,
         'ntfyTopic': ntfyTopic,
+        'ntfyToken': ntfyToken,
+        'ntfyListen': ntfyListen,
         'announcements': announcements.map((a) => a.toJson()).toList(),
       };
 
@@ -593,6 +605,7 @@ class AppConfig {
     mask('spotifyClientSecret');
     mask('spotifyRefreshToken');
     mask('smtpPassword');
+    mask('ntfyToken');
     final tuya = Map<String, dynamic>.from(m['tuya'] as Map? ?? {});
     final ts = (tuya['accessSecret'] as String? ?? '').trim();
     tuya['accessSecret'] = ts.isEmpty ? '' : '••••••••';
@@ -619,6 +632,9 @@ class AppConfig {
     if (blankOrMasked(smtpPassword) &&
         previous.smtpPassword.trim().isNotEmpty) {
       next = next.copyWith(smtpPassword: previous.smtpPassword);
+    }
+    if (blankOrMasked(ntfyToken) && previous.ntfyToken.trim().isNotEmpty) {
+      next = next.copyWith(ntfyToken: previous.ntfyToken);
     }
     if (blankOrMasked(tuya.accessSecret) &&
         previous.tuya.accessSecret.trim().isNotEmpty) {
@@ -698,6 +714,8 @@ class AppConfig {
     String? wallpaperId,
     String? ntfyServer,
     String? ntfyTopic,
+    String? ntfyToken,
+    bool? ntfyListen,
     List<AnnouncementPreset>? announcements,
   }) {
     return AppConfig(
@@ -780,6 +798,8 @@ class AppConfig {
       wallpaperId: wallpaperId ?? this.wallpaperId,
       ntfyServer: ntfyServer ?? this.ntfyServer,
       ntfyTopic: ntfyTopic ?? this.ntfyTopic,
+      ntfyToken: ntfyToken ?? this.ntfyToken,
+      ntfyListen: ntfyListen ?? this.ntfyListen,
       announcements: announcements ?? this.announcements,
     );
   }
