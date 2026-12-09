@@ -16,8 +16,7 @@ rest_command:
     method: POST
     content_type: "application/json"
     payload: '{"title":"{{ title }}","body":"{{ body }}","icon":"{{ icon }}","seconds":{{ seconds }}}'
-  salon_roomba_status:
-    url: "http://127.0.0.1:18080/api/roomba/status"
-    method: POST
-    content_type: "application/json"
-    payload: '{"battery":{{ battery }},"binFull":{{ bin_full }},"state":"{{ state }}","name":"{{ name }}"}'
+
+# Sync complet Roomba (DB HA → Salon) — script dans /config
+shell_command:
+  salon_roomba_sync: python3 /config/ha_roomba_sync.py

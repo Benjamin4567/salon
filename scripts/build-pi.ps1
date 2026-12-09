@@ -60,6 +60,7 @@ $extra = @(
     "pi\zigbee-start-docker.sh",
     "pi\zigbee-update-port.py",
     "pi\zigbee_ctl.py",
+    "pi\ha_roomba_sync.py",
     "pi\zigbee\configuration.yaml",
     "pi\zigbee\docker-compose.yml",
     "pi\zigbee\mosquitto.conf"
@@ -77,7 +78,14 @@ foreach ($rel in $extra) {
 # Unités systemd LS + Zigbee
 $sysdOut = Join-Path $out "systemd"
 New-Item -ItemType Directory -Force -Path $sysdOut | Out-Null
-foreach ($u in @("salon-bridge.service", "salon-ls.service", "salon.service", "zigbee2mqtt.service")) {
+foreach ($u in @(
+    "salon-bridge.service",
+    "salon-ls.service",
+    "salon.service",
+    "zigbee2mqtt.service",
+    "salon-roomba-sync.service",
+    "salon-roomba-sync.timer"
+)) {
     $src = Join-Path $Repo "pi\systemd\$u"
     if (Test-Path $src) { Copy-Item -Force $src (Join-Path $sysdOut $u) }
 }

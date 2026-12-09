@@ -1,0 +1,11 @@
+[Unit]
+Description=Timer sync Roomba HA → Salon (chaque minute)
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=60s
+AccuracySec=5s
+Unit=salon-roomba-sync.service
+
+[Install]
+WantedBy=timers.target

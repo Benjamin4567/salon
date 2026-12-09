@@ -1,0 +1,9 @@
+[Unit]
+Description=Sync statut Roomba HA → Salon mural
+After=network.target docker.service salon.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+# Script dans /config du conteneur HA (réseau host → Salon :18080)
+ExecStart=/usr/bin/docker exec homeassistant python3 /config/ha_roomba_sync.py

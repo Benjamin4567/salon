@@ -128,7 +128,7 @@
 
 - id: 'roomba_status_to_salon'
   alias: Roomba statut → Salon accueil
-  description: Pousse batterie et bac vers le mural (entre lumières et météo)
+  description: Pousse tous les capteurs + activité Roomba vers le mural
   mode: queued
   max: 2
   trigger:
@@ -137,15 +137,12 @@
         - vacuum.salon_roomba
         - sensor.salon_roomba_batterie
         - binary_sensor.salon_roomba_bac_plein
+        - binary_sensor.salon_roomba_en_charge
     - platform: homeassistant
       event: start
     - platform: time_pattern
-      minutes: "/5"
+      minutes: "/1"
   condition: []
   action:
-    - service: rest_command.salon_roomba_status
-      data:
-        battery: "{{ states('sensor.salon_roomba_batterie') | int(0) }}"
-        bin_full: "{{ is_state('binary_sensor.salon_roomba_bac_plein', 'on') | lower }}"
-        state: "{{ states('vacuum.salon_roomba') }}"
-        name: Roomba
+    - service: shell_command.salon_roomba_sync
+
