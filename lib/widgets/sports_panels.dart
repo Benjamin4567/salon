@@ -68,6 +68,29 @@ class _SportsCard extends StatelessWidget {
   }
 }
 
+/// Style unique adversaire LS / hockey (même corps, même graisse).
+TextStyle _opponentNameStyle({bool emphasize = false}) {
+  return TextStyle(
+    fontFamily: SalonTheme.uiFont,
+    fontFamilyFallback: SalonTheme.fontFallbacks,
+    fontSize: 12,
+    fontWeight: emphasize ? FontWeight.w600 : FontWeight.w500,
+    color: SalonTheme.text,
+    height: 1.1,
+  );
+}
+
+TextStyle _opponentCompStyle() {
+  return TextStyle(
+    fontFamily: SalonTheme.uiFont,
+    fontFamilyFallback: SalonTheme.fontFallbacks,
+    fontSize: 10,
+    fontWeight: FontWeight.w500,
+    color: Colors.white.withValues(alpha: 0.4),
+    height: 1.1,
+  );
+}
+
 Widget _statusText(String text, {bool error = false}) {
   return Align(
     alignment: Alignment.topLeft,
@@ -179,6 +202,7 @@ class _LsMatchRow extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontFamily: SalonTheme.uiFont,
+              fontFamilyFallback: SalonTheme.fontFallbacks,
               fontSize: 11,
               fontWeight: FontWeight.w600,
               color: accent,
@@ -215,26 +239,14 @@ class _LsMatchRow extends StatelessWidget {
                 match.shortOpponent,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: SalonTheme.uiFont,
-                  fontSize: emphasize ? 13 : 12,
-                  fontWeight: emphasize ? FontWeight.w600 : FontWeight.w500,
-                  color: SalonTheme.text,
-                  height: 1.1,
-                ),
+                style: _opponentNameStyle(emphasize: emphasize),
               ),
               if (comp.isNotEmpty)
                 Text(
                   comp,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: SalonTheme.uiFont,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.white.withValues(alpha: 0.4),
-                    height: 1.1,
-                  ),
+                  style: _opponentCompStyle(),
                 ),
             ],
           ),
@@ -421,11 +433,14 @@ class _HockeyRow extends StatelessWidget {
     return Row(
       children: [
         SizedBox(
-          width: 44,
+          width: 48,
           child: Text(
             _shortDate(match.date),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontFamily: SalonTheme.uiFont,
+              fontFamilyFallback: SalonTheme.fontFallbacks,
               fontSize: 11,
               fontWeight: FontWeight.w600,
               color: accent,
@@ -463,27 +478,14 @@ class _HockeyRow extends StatelessWidget {
                     .replaceFirst(RegExp(r'\s*\([A-Z]{3}\)$'), ''),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: SalonTheme.uiFont,
-                  fontFamilyFallback: SalonTheme.fontFallbacks,
-                  fontSize: emphasize ? 13 : 12,
-                  fontWeight: emphasize ? FontWeight.w600 : FontWeight.w500,
-                  color: SalonTheme.text,
-                  height: 1.1,
-                ),
+                style: _opponentNameStyle(emphasize: emphasize),
               ),
               if (comp.isNotEmpty)
                 Text(
                   comp,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: SalonTheme.uiFont,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.white.withValues(alpha: 0.4),
-                    height: 1.1,
-                  ),
+                  style: _opponentCompStyle(),
                 ),
             ],
           ),

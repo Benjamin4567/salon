@@ -51,7 +51,60 @@ class _HouseControlSheetState extends State<HouseControlSheet> {
           online: widget.home.lightState(d.id).online,
         ),
     ];
-    unawaited(_enrichFromSmartLife());
+    unawaited(_bootstrapStatuses());
+  }
+
+  /// Relit les vrais états Tuya, puis complète avec Smart Life.
+  Future<void> _bootstrapStatuses() async {
+    await _refreshKnownStatuses();
+    await _enrichFromSmartLife();
+    await _refreshAllStatuses();
+  }
+
+  void _applyHomeStates() {
+    for (final d in _devices) {
+      if (!d.onScreen) continue;
+      final s = widget.home.lightState(d.config.id);
+      d.on = s.on;
+      d.online = s.online;
+    }
+  }
+
+  Future<void> _refreshKnownStatuses() async {
+    try {
+      await widget.home.refreshStates();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(_applyHomeStates);
+  }
+
+  Future<void> _refreshAllStatuses() async {
+    // Appareils du mural : via HomeService.
+    try {
+      await widget.home.refreshStates();
+    } catch (_) {}
+    if (!mounted) return;
+    _applyHomeStates();
+
+    // Appareils découverts Smart Life : status LAN un par un.
+    for (final d in _devices) {
+      if (d.onScreen) continue;
+      if (!d.config.hasLocalTuya) continue;
+      try {
+        final local = await _local.fetchState(d.config).timeout(
+          const Duration(seconds: 8),
+        );
+        if (!mounted) return;
+        d.on = local.state.on;
+        d.online = local.state.online;
+        if ((local.ip ?? '').isNotEmpty) {
+          d.config = d.config.copyWith(tuyaLocalIp: local.ip);
+        }
+      } catch (_) {
+        d.online = false;
+      }
+    }
+    if (mounted) setState(() {});
   }
 
   Future<void> _enrichFromSmartLife() async {
@@ -103,6 +156,7 @@ class _HouseControlSheetState extends State<HouseControlSheet> {
           continue;
         }
         final ip = '${raw['ip'] ?? ''}'.trim();
+        // switch_1 : prises / lampadaires (DP 1). switch_led résolu via alias.
         final device = DeviceConfig(
           id: 'tuya-$tid',
           name: name.isEmpty ? tid : name,
@@ -111,7 +165,7 @@ class _HouseControlSheetState extends State<HouseControlSheet> {
           tuyaDeviceId: tid,
           tuyaLocalKey: key,
           tuyaLocalIp: ip.isEmpty ? null : ip,
-          tuyaSwitchCode: 'switch_led',
+          tuyaSwitchCode: 'switch_1',
         );
         next.add(
           _HouseDevice(
@@ -121,7 +175,7 @@ class _HouseControlSheetState extends State<HouseControlSheet> {
             config: device,
             onScreen: false,
             on: false,
-            online: true,
+            online: false,
           ),
         );
       }

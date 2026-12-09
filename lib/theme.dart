@@ -18,7 +18,8 @@ class SalonTheme {
   static const Color danger = Color(0xFFE57373);
   static const Color amberGlow = Color(0xFF6EA8FF);
   static const Color surfaceDanger = Color(0xFF3A2428);
-  static const Color surfaceOn = Color(0xFF1E3A2A);
+  /// Fond tuile allumée — assez distinct du bleu « éteint ».
+  static const Color surfaceOn = Color(0xFF2A4A28);
   static const Color accentLine = Color(0x336EA8FF);
   static const Color accent = Color(0xFF6EA8FF);
   static const Color glass = Color(0xCC121A28);

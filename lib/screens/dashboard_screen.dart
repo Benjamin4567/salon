@@ -248,12 +248,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _climateSync?.cancel();
     _musicPoll?.cancel();
     _refresh?.cancel();
+    // Statuts lampes : au moins toutes les 20 s, y compris en veille/blackout
+    // (sinon l’UI reste figée sur OFF alors que la lumière a été allumée).
+    final deviceSyncSecs =
+        (_config.deviceSyncMinutes.clamp(1, 30) * 60).clamp(20, 1800);
     _deviceSync = Timer.periodic(
-      Duration(minutes: _config.deviceSyncMinutes.clamp(1, 30)),
-      (_) {
-        if (_blackout) return;
-        unawaited(_syncDevices(includeClimate: false));
-      },
+      Duration(seconds: deviceSyncSecs),
+      (_) => unawaited(_syncDevices(includeClimate: false)),
     );
     // Capteur salon : indépendant des lampes et du blackout.
     _climateSync = Timer.periodic(
@@ -1304,6 +1305,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _pullingFromTop = false;
       });
       _publishRuntime();
+      // Relecture immédiate des lampes (état souvent changé pendant la veille).
+      unawaited(_syncDevices(includeClimate: false));
     }
     _armIdle();
   }
