@@ -1,0 +1,23 @@
+# Loads default set of integrations. Do not remove.
+default_config:
+
+# Load frontend themes from the themes folder
+frontend:
+  themes: !include_dir_merge_named themes
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml
+
+# Appels HTTP vers le mural Salon (même machine)
+rest_command:
+  salon_notify:
+    url: "http://127.0.0.1:18080/api/notify"
+    method: POST
+    content_type: "application/json"
+    payload: '{"title":"{{ title }}","body":"{{ body }}","icon":"{{ icon }}","seconds":{{ seconds }}}'
+  salon_roomba_status:
+    url: "http://127.0.0.1:18080/api/roomba/status"
+    method: POST
+    content_type: "application/json"
+    payload: '{"battery":{{ battery }},"binFull":{{ bin_full }},"state":"{{ state }}","name":"{{ name }}"}'

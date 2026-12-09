@@ -86,6 +86,7 @@ class RuntimeController extends ChangeNotifier {
     int? priority,
     int? seconds,
   })? _triggerNotify;
+  Future<void> Function(Map<String, dynamic> json)? _updateRoombaStatus;
 
   bool get bound => _owner != null && _setBrightness != null;
 
@@ -113,6 +114,7 @@ class RuntimeController extends ChangeNotifier {
       int? priority,
       int? seconds,
     })? triggerNotify,
+    Future<void> Function(Map<String, dynamic> json)? updateRoombaStatus,
   }) {
     _owner = owner;
     _setBrightness = setBrightness;
@@ -131,6 +133,7 @@ class RuntimeController extends ChangeNotifier {
     _triggerGoal = triggerGoal;
     _triggerMatchEvent = triggerMatchEvent;
     _triggerNotify = triggerNotify;
+    _updateRoombaStatus = updateRoombaStatus;
   }
 
   /// N'efface les handlers que si [owner] est toujours le binder actuel
@@ -154,6 +157,7 @@ class RuntimeController extends ChangeNotifier {
     _triggerGoal = null;
     _triggerMatchEvent = null;
     _triggerNotify = null;
+    _updateRoombaStatus = null;
   }
 
   void publish({
@@ -374,8 +378,15 @@ class RuntimeController extends ChangeNotifier {
       body: body,
       icon: icon,
       priority: priority,
-      seconds: seconds,
+      seconds: seconds ?? 10,
     );
+  }
+
+  /// Statut Roomba (batterie / bac) → `POST /api/roomba/status`.
+  Future<void> updateRoombaStatus(Map<String, dynamic> json) async {
+    final handler = _updateRoombaStatus;
+    if (handler == null) throw StateError('Tableau pas encore pret');
+    await handler(json);
   }
 
   String requestPendingAction({

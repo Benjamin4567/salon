@@ -32,10 +32,28 @@ rest_command:
     method: POST
     content_type: "application/json"
     payload: '{"title":"{{ title }}","body":"{{ body }}","icon":"{{ icon }}","seconds":{{ seconds }}}'
+  salon_roomba_status:
+    url: "http://127.0.0.1:18080/api/roomba/status"
+    method: POST
+    content_type: "application/json"
+    payload: >-
+      {"battery":{{ battery }},"binFull":{{ bin_full }},"state":"{{ state }}","name":"{{ name }}"}
 ```
 
 Utiliser le port **18080** (app Salon en local). Le **8080** passe par nginx/AD et renvoie 401.
 
-Automation type : `vacuum.salon_roomba` `cleaning` → `docked` / `returning` / `idle` → `rest_command.salon_notify`.
+Notifications murales (`seconds: 10`) pour :
+
+| Événement | Déclencheur |
+|-----------|-------------|
+| Démarré | `vacuum.salon_roomba` → `cleaning` |
+| Terminé | `cleaning` → `docked` / `returning` |
+| Pause | → `paused` |
+| Arrêté | → `idle` (depuis cleaning/paused/returning) |
+| Bloqué / erreur | → `error` / `unavailable` |
+| Bac plein | `binary_sensor.salon_roomba_bac_plein` → `on` |
+| Batterie faible | `sensor.salon_roomba_batterie` < 20 % |
+
+Statut permanent sur l’accueil (batterie + bac) : automation `roomba_status_to_salon` → `rest_command.salon_roomba_status`.
 
 L’annonce Nest Mini Google Home peut rester telle quelle ; le bandeau Pi est un second déclencheur.

@@ -8,7 +8,7 @@ class SalonNotification {
     required this.body,
     this.iconKey,
     this.priority = 3,
-    this.displaySeconds = 12,
+    this.displaySeconds = 10,
     DateTime? at,
   }) : at = at ?? DateTime.now();
 
@@ -25,7 +25,7 @@ class SalonNotification {
     String body = '',
     String? iconKey,
     int priority = 3,
-    int displaySeconds = 12,
+    int displaySeconds = 10,
     String? id,
   }) {
     final now = DateTime.now();
@@ -58,7 +58,7 @@ class SalonNotification {
     final p = (json['priority'] as num?)?.toInt() ?? 3;
     final secs = (json['seconds'] as num?)?.toInt() ??
         (json['displaySeconds'] as num?)?.toInt() ??
-        12;
+        10;
     final id = '${json['id'] ?? ''}'.trim();
     return SalonNotification.create(
       id: id.isEmpty ? null : id,
@@ -91,17 +91,29 @@ class SalonNotification {
         k == 'cleaning_services') {
       return Icons.cleaning_services_rounded;
     }
-    if (_has(blob, const ['porte', 'door', 'lock', 'serrure'])) {
-      return Icons.door_front_door_rounded;
+    if (_has(blob, const ['bac', 'bin', 'poubelle', 'vider'])) {
+      return Icons.delete_outline_rounded;
+    }
+    if (_has(blob, const ['batterie', 'battery', 'charge'])) {
+      return Icons.battery_alert_rounded;
     }
     if (_has(blob, const [
-      'alarme',
-      'alarm',
-      'intrusion',
-      'sécurité',
-      'securite',
-    ])) {
+          'bloque',
+          'bloqué',
+          'error',
+          'erreur',
+          'alert',
+          'alarme',
+          'alarm',
+          'intrusion',
+          'sécurité',
+          'securite',
+        ]) ||
+        k == 'alert') {
       return Icons.warning_amber_rounded;
+    }
+    if (_has(blob, const ['porte', 'door', 'lock', 'serrure'])) {
+      return Icons.door_front_door_rounded;
     }
     if (_has(blob, const [
       'lave',

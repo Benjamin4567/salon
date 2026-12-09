@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../services/app_version.dart';
+import '../services/salon_notify.dart';
 import '../theme.dart';
 
 /// Panneau système (glisser depuis le haut).
@@ -20,6 +22,7 @@ class SystemControlSheet extends StatelessWidget {
     this.brightness,
     this.onBrightness,
     this.backlightAvailable = false,
+    this.lastNotification,
   });
 
   final VoidCallback onClose;
@@ -35,6 +38,7 @@ class SystemControlSheet extends StatelessWidget {
   final double? brightness;
   final ValueChanged<double>? onBrightness;
   final bool backlightAvailable;
+  final SalonNotification? lastNotification;
 
   @override
   Widget build(BuildContext context) {
@@ -91,6 +95,78 @@ class SystemControlSheet extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 14),
+                    if (lastNotification != null) ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1B202B),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: SalonTheme.accent.withValues(alpha: 0.28),
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              lastNotification!.icon,
+                              color: SalonTheme.accent,
+                              size: 22,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Dernière notification',
+                                    style: TextStyle(
+                                      color: SalonTheme.sandDim,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: 0.6,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    lastNotification!.title,
+                                    style: const TextStyle(
+                                      color: SalonTheme.text,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  if (lastNotification!.body.isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      lastNotification!.body,
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: SalonTheme.muted,
+                                        fontSize: 13,
+                                        height: 1.3,
+                                      ),
+                                    ),
+                                  ],
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    DateFormat('HH:mm · EEE d MMM', 'fr_FR')
+                                        .format(lastNotification!.at),
+                                    style: const TextStyle(
+                                      color: SalonTheme.sandDim,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     if (onBrightness != null && brightness != null) ...[
                       Row(
                         children: [

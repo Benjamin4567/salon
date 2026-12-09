@@ -1,0 +1,151 @@
+- id: 'roomba_started_salon_notify'
+  alias: Roomba démarré → bandeau Salon
+  description: Notification quand le ménage commence
+  mode: single
+  trigger:
+    - platform: state
+      entity_id: vacuum.salon_roomba
+      to: cleaning
+  condition: []
+  action:
+    - service: rest_command.salon_notify
+      data:
+        title: Aspirateur démarré
+        body: Le Roomba nettoie.
+        icon: vacuum
+        seconds: 10
+
+- id: 'roomba_finished_salon_notify'
+  alias: Roomba terminé → bandeau Salon
+  description: Notification quand le ménage est fini (retour base / docké)
+  mode: single
+  trigger:
+    - platform: state
+      entity_id: vacuum.salon_roomba
+      from: cleaning
+      to:
+        - docked
+        - returning
+  condition: []
+  action:
+    - service: rest_command.salon_notify
+      data:
+        title: Aspirateur terminé
+        body: Le ménage est fini.
+        icon: vacuum
+        seconds: 10
+
+- id: 'roomba_paused_salon_notify'
+  alias: Roomba en pause → bandeau Salon
+  description: Notification quand le Roomba est mis en pause
+  mode: single
+  trigger:
+    - platform: state
+      entity_id: vacuum.salon_roomba
+      to: paused
+  condition: []
+  action:
+    - service: rest_command.salon_notify
+      data:
+        title: Aspirateur en pause
+        body: Le Roomba est en pause.
+        icon: vacuum
+        seconds: 10
+
+- id: 'roomba_stopped_salon_notify'
+  alias: Roomba arrêté → bandeau Salon
+  description: Notification quand le Roomba s'arrête (idle hors fin de ménage)
+  mode: single
+  trigger:
+    - platform: state
+      entity_id: vacuum.salon_roomba
+      from:
+        - cleaning
+        - paused
+        - returning
+      to: idle
+  condition: []
+  action:
+    - service: rest_command.salon_notify
+      data:
+        title: Aspirateur arrêté
+        body: Le Roomba s'est arrêté.
+        icon: vacuum
+        seconds: 10
+
+- id: 'roomba_error_salon_notify'
+  alias: Roomba bloqué / erreur → bandeau Salon
+  description: Notification quand le Roomba est bloqué ou en erreur
+  mode: single
+  trigger:
+    - platform: state
+      entity_id: vacuum.salon_roomba
+      to:
+        - error
+        - unavailable
+  condition: []
+  action:
+    - service: rest_command.salon_notify
+      data:
+        title: Aspirateur bloqué
+        body: "Le Roomba a un problème ({{ trigger.to_state.state }})."
+        icon: alert
+        seconds: 10
+
+- id: 'roomba_bin_full_salon_notify'
+  alias: Roomba bac plein → bandeau Salon
+  description: Notification quand le bac est plein
+  mode: single
+  trigger:
+    - platform: state
+      entity_id: binary_sensor.salon_roomba_bac_plein
+      to: 'on'
+  condition: []
+  action:
+    - service: rest_command.salon_notify
+      data:
+        title: Bac plein
+        body: Il faut vider le bac de l'aspirateur.
+        icon: alert
+        seconds: 10
+
+- id: 'roomba_low_battery_salon_notify'
+  alias: Roomba batterie faible → bandeau Salon
+  description: Notification quand la batterie passe sous 20 %
+  mode: single
+  trigger:
+    - platform: numeric_state
+      entity_id: sensor.salon_roomba_batterie
+      below: 20
+  condition: []
+  action:
+    - service: rest_command.salon_notify
+      data:
+        title: Batterie faible
+        body: "Roomba à {{ states('sensor.salon_roomba_batterie') }} %."
+        icon: alert
+        seconds: 10
+
+- id: 'roomba_status_to_salon'
+  alias: Roomba statut → Salon accueil
+  description: Pousse batterie et bac vers le mural (entre lumières et météo)
+  mode: queued
+  max: 2
+  trigger:
+    - platform: state
+      entity_id:
+        - vacuum.salon_roomba
+        - sensor.salon_roomba_batterie
+        - binary_sensor.salon_roomba_bac_plein
+    - platform: homeassistant
+      event: start
+    - platform: time_pattern
+      minutes: "/5"
+  condition: []
+  action:
+    - service: rest_command.salon_roomba_status
+      data:
+        battery: "{{ states('sensor.salon_roomba_batterie') | int(0) }}"
+        bin_full: "{{ is_state('binary_sensor.salon_roomba_bac_plein', 'on') | lower }}"
+        state: "{{ states('vacuum.salon_roomba') }}"
+        name: Roomba

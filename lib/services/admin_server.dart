@@ -862,7 +862,8 @@ class AdminServer {
         final icon = (map['icon'] as String?)?.trim();
         final priority = (map['priority'] as num?)?.toInt();
         final seconds = (map['seconds'] as num?)?.toInt() ??
-            (map['displaySeconds'] as num?)?.toInt();
+            (map['displaySeconds'] as num?)?.toInt() ??
+            10;
         await runtime.triggerNotify(
           title: title,
           body: text,
@@ -871,6 +872,15 @@ class AdminServer {
           seconds: seconds,
         );
         _json(request, {'ok': true, 'title': title});
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/roomba/status') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = body.isEmpty
+            ? <String, dynamic>{}
+            : jsonDecode(body) as Map<String, dynamic>;
+        await runtime.updateRoombaStatus(map);
+        _json(request, {'ok': true});
         return;
       }
       if (request.method == 'POST' && path == '/api/match-event/test') {

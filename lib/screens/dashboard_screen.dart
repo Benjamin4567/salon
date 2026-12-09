@@ -15,6 +15,7 @@ import '../services/ls_match_service.dart';
 import '../services/nest_music_service.dart';
 import '../services/ntfy_announce_service.dart';
 import '../services/ntfy_inbox_service.dart';
+import '../services/roomba_status.dart';
 import '../services/runtime_controller.dart';
 import '../services/salon_notify.dart';
 import '../services/system_health.dart';
@@ -35,6 +36,7 @@ import '../widgets/music_bar.dart';
 import '../widgets/music_page.dart';
 import '../widgets/notify_overlay.dart';
 import '../widgets/photo_backdrop.dart';
+import '../widgets/roomba_strip.dart';
 import '../widgets/sports_panels.dart';
 import '../widgets/system_control_sheet.dart';
 import '../widgets/weather_panel.dart';
@@ -116,8 +118,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   int _matchEventAnimKey = 0;
 
   SalonNotification? _activeNotify;
+  SalonNotification? _lastNotify;
   final List<SalonNotification> _notifyQueue = [];
   int _notifyAnimKey = 0;
+  RoombaStatus? _roomba;
 
   WeatherSnapshot? _weatherData;
   DateTime? _weatherFetchedAt;
@@ -376,9 +380,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
             body: body,
             iconKey: icon,
             priority: priority ?? 3,
-            displaySeconds: seconds ?? 12,
+            displaySeconds: seconds ?? 10,
           ),
         );
+      },
+      updateRoombaStatus: (json) async {
+        if (!mounted) {
+          throw StateError('Tableau en cours de rechargement');
+        }
+        final next = RoombaStatus.fromJson(json);
+        setState(() => _roomba = next);
       },
       triggerMatchEvent: (kind) async {
         if (!mounted) {
@@ -532,6 +543,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final dup = _activeNotify?.id == notification.id ||
         _notifyQueue.any((n) => n.id == notification.id);
     if (dup) return;
+    setState(() => _lastNotify = notification);
     _notifyQueue.add(notification);
     _pumpNotifyQueue();
   }
@@ -543,6 +555,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final next = _notifyQueue.removeAt(0);
     setState(() {
       _activeNotify = next;
+      _lastNotify = next;
       _notifyAnimKey++;
     });
     // Blackout : révèle brièvement l’écran pour lire la notif.
@@ -1544,6 +1557,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               healthWifi: _health?.wifiLabel,
               healthAdmin: _health?.adminUrl,
               healthTime: _health?.timeLabel,
+              lastNotification: _lastNotify,
               onClose: _closeSystemMenu,
               onPowerOff: () => unawaited(_powerOff()),
               onReboot: () => unawaited(_reboot()),
@@ -1804,7 +1818,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       SizedBox(height: musicActive ? 8 : 10),
                     ],
                     if (showHome) _homeColumn(compact: true),
-                    if (showHome && showWeather) const SizedBox(height: 10),
+                    if (_roomba != null && _roomba!.hasData) ...[
+                      const SizedBox(height: 10),
+                      RoombaStrip(status: _roomba!),
+                    ],
+                    if ((showHome ||
+                            (_roomba != null && _roomba!.hasData)) &&
+                        showWeather)
+                      const SizedBox(height: 10),
                     if (showWeather)
                       Expanded(
                         child: WeatherPanel(
