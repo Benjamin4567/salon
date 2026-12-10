@@ -89,22 +89,13 @@ class _MusicPageState extends State<MusicPage> {
     try {
       final list = await widget.loadPlaylists();
       if (!mounted) return;
-      final real = list.where((p) => !p.isLikedSongs).length;
-      String? hint;
-      if (real <= 1) {
-        hint =
-            'Seulement $real playlist via Spotify. '
-            'Vérifie le compte connecté (portail → Spotify), '
-            'reconnecte avec tous les droits, puis actualise. '
-            'Les playlists « Made for You » / algo n’apparaissent souvent pas.';
-      }
       setState(() {
         _playlists = list;
         _loadedOnce = true;
         _open = null;
         _tracks = const [];
         _loadingPlaylists = false;
-        _libraryError = hint;
+        _libraryError = null;
       });
     } catch (e) {
       if (!mounted) return;

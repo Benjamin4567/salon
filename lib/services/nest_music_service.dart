@@ -631,7 +631,31 @@ class NestMusicService {
         if (id.isEmpty || seen.contains(id) || ids.contains(id)) continue;
         ids.add(id);
       }
+      // Contexte lecture en cours (souvent Top Titres / Daily Mix).
+      try {
+        final nowPlaying = await http
+            .get(
+              Uri.parse('https://api.spotify.com/v1/me/player'),
+              headers: _authHeaders(),
+            )
+            .timeout(const Duration(seconds: 8));
+        if (nowPlaying.statusCode < 300 && nowPlaying.body.trim().isNotEmpty) {
+          final np = jsonDecode(nowPlaying.body);
+          if (np is Map) {
+            final ctx = np['context'];
+            if (ctx is Map && '${ctx['type'] ?? ''}' == 'playlist') {
+              final uri = '${ctx['uri'] ?? ''}'.trim();
+              final id = uri.split(':').isNotEmpty ? uri.split(':').last : '';
+              if (id.isNotEmpty && !seen.contains(id) && !ids.contains(id)) {
+                ids.insert(0, id);
+              }
+            }
+          }
+        }
+      } catch (_) {}
+
       for (final id in ids.take(25)) {
+        if (seen.contains(id)) continue;
         try {
           final detail = await http
               .get(
@@ -639,15 +663,51 @@ class NestMusicService {
                 headers: _authHeaders(),
               )
               .timeout(const Duration(seconds: 10));
-          if (detail.statusCode >= 300) continue;
-          final m = jsonDecode(detail.body) as Map<String, dynamic>;
-          final pl = _playlistFromApiMap(m, myId: myId);
-          if (pl == null || seen.contains(pl.id)) continue;
-          seen.add(pl.id);
-          out.add(pl);
+          if (detail.statusCode < 300) {
+            final m = jsonDecode(detail.body) as Map<String, dynamic>;
+            final pl = _playlistFromApiMap(m, myId: myId);
+            if (pl == null || seen.contains(pl.id)) continue;
+            seen.add(pl.id);
+            out.add(pl);
+            continue;
+          }
+          // Algo Spotify (Top Titres, Daily Mix…) : détail souvent 404,
+          // mais la lecture via context_uri marche encore.
+          final title = await _playlistTitleFallback(id);
+          seen.add(id);
+          out.add(
+            SpotifyPlaylist(
+              id: id,
+              name: title ?? 'Playlist récente',
+              uri: 'spotify:playlist:$id',
+              canBrowse: false,
+            ),
+          );
         } catch (_) {}
       }
     } catch (_) {}
+  }
+
+  /// Nom via oEmbed public quand l’API playlist refuse les playlists algo.
+  Future<String?> _playlistTitleFallback(String id) async {
+    try {
+      final res = await http
+          .get(
+            Uri.parse(
+              'https://open.spotify.com/oembed',
+            ).replace(queryParameters: {
+              'url': 'https://open.spotify.com/playlist/$id',
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode >= 300) return null;
+      final m = jsonDecode(res.body);
+      if (m is! Map) return null;
+      final title = '${m['title'] ?? ''}'.trim();
+      return title.isEmpty ? null : title;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<List<SpotifyTrack>> fetchPlaylistTracks(
