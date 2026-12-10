@@ -1122,7 +1122,7 @@ Content-Type: application/json
           <div class="grid2">
             <div>
               <label for="serviceProbeSeconds">Intervalle sonde (sec)</label>
-              <input id="serviceProbeSeconds" type="number" min="5" max="300" value="20"/>
+              <input id="serviceProbeSeconds" type="number" min="5" max="300" value="10"/>
             </div>
             <div style="display:flex;align-items:flex-end;gap:8px;padding-bottom:6px;flex-wrap:wrap">
               <button type="button" class="btn" id="servicesProbeNow">Sonder maintenant</button>
@@ -1658,7 +1658,7 @@ function fill(cfg) {
   monitoredServices = Array.isArray(cfg.monitoredServices)
     ? cfg.monitoredServices.map(s => ({...s, enabled: s.enabled !== false}))
     : defaultMonitoredServices();
-  if ($('serviceProbeSeconds')) $('serviceProbeSeconds').value = cfg.serviceProbeSeconds ?? 20;
+  if ($('serviceProbeSeconds')) $('serviceProbeSeconds').value = cfg.serviceProbeSeconds ?? 10;
   if ($('ntfyTopic')) $('ntfyTopic').value = cfg.ntfyTopic || '';
   if ($('ntfyToken')) $('ntfyToken').value = cfg.ntfyToken || '';
   if ($('ntfyListen')) $('ntfyListen').checked = cfg.ntfyListen !== false;
@@ -1758,7 +1758,7 @@ function collect() {
       body: (a.body || a.title || '').trim(),
       icon: (a.icon || 'campaign').trim() || 'campaign',
     })),
-    serviceProbeSeconds: Number($('serviceProbeSeconds')?.value) || 20,
+    serviceProbeSeconds: Number($('serviceProbeSeconds')?.value) || 10,
     monitoredServices: monitoredServices.map((s, i) => ({
       id: (s.id || ('svc' + i)).toString().trim(),
       name: (s.name || 'Service').trim(),

@@ -1591,6 +1591,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     onOpenSports: () => _openPageFromRest(DashPage.sports),
                     onOpenServices: () => _openPageFromRest(DashPage.services),
                     serviceAlert: _services.downSummary,
+                    serviceDownNames: _services.downNames,
                   )
                 : KeyedSubtree(
                     key: const ValueKey('dash'),

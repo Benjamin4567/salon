@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -20,40 +22,20 @@ class ServicesPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final down = statuses.where((s) => !s.effectiveUp).length;
+    final down = statuses.where((s) => !s.effectiveUp).toList();
+    final okCount = statuses.length - down.length;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                down == 0
-                    ? 'Tous les services OK'
-                    : '$down service${down > 1 ? 's' : ''} indisponible${down > 1 ? 's' : ''}',
-                style: TextStyle(
-                  fontFamily: SalonTheme.uiFont,
-                  fontFamilyFallback: SalonTheme.fontFallbacks,
-                  color: down == 0 ? SalonTheme.on : SalonTheme.danger,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            TextButton.icon(
-              onPressed: refreshing ? null : onRefresh,
-              icon: refreshing
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.refresh_rounded, size: 18),
-              label: const Text('Actualiser'),
-            ),
-          ],
+        _HeaderBar(
+          down: down,
+          okCount: okCount,
+          total: statuses.length,
+          refreshing: refreshing,
+          onRefresh: onRefresh,
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 14),
         Expanded(
           child: statuses.isEmpty
               ? const GlassCard(
@@ -70,19 +52,143 @@ class ServicesPage extends StatelessWidget {
                     ),
                   ),
                 )
-              : GridView.builder(
-                  padding: EdgeInsets.zero,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 2.4,
-                  ),
-                  itemCount: statuses.length,
-                  itemBuilder: (context, i) => _ServiceTile(status: statuses[i]),
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final wide = constraints.maxWidth >= 720;
+                    final cols = wide
+                        ? (statuses.length <= 2 ? 2 : 3)
+                        : (statuses.length == 1 ? 1 : 2);
+                    return GridView.builder(
+                      padding: EdgeInsets.zero,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: cols,
+                        mainAxisSpacing: 12,
+                        crossAxisSpacing: 12,
+                        childAspectRatio: wide ? 1.55 : 1.35,
+                      ),
+                      itemCount: statuses.length,
+                      itemBuilder: (context, i) =>
+                          _ServiceTile(status: statuses[i]),
+                    );
+                  },
                 ),
         ),
       ],
+    );
+  }
+}
+
+class _HeaderBar extends StatelessWidget {
+  const _HeaderBar({
+    required this.down,
+    required this.okCount,
+    required this.total,
+    required this.refreshing,
+    this.onRefresh,
+  });
+
+  final List<ServiceProbeResult> down;
+  final int okCount;
+  final int total;
+  final bool refreshing;
+  final VoidCallback? onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final allOk = down.isEmpty && total > 0;
+    return GlassCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: (allOk ? SalonTheme.on : SalonTheme.danger)
+                  .withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: (allOk ? SalonTheme.on : SalonTheme.danger)
+                    .withValues(alpha: 0.28),
+              ),
+            ),
+            child: Icon(
+              allOk
+                  ? Icons.verified_rounded
+                  : Icons.monitor_heart_rounded,
+              color: allOk ? SalonTheme.on : SalonTheme.danger,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  total == 0
+                      ? 'Aucun service'
+                      : (allOk
+                          ? 'Tous les services sont OK'
+                          : (down.length == 1
+                              ? '${down.first.name} est indisponible'
+                              : '${down.map((s) => s.name).join(' · ')}')),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: SalonTheme.uiFont,
+                    fontFamilyFallback: SalonTheme.fontFallbacks,
+                    color: allOk ? SalonTheme.text : SalonTheme.danger,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    height: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  total == 0
+                      ? 'Configure-les dans le portail'
+                      : '$okCount OK · ${down.length} down · sonde auto',
+                  style: TextStyle(
+                    fontFamily: SalonTheme.uiFont,
+                    color: Colors.white.withValues(alpha: 0.45),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Material(
+            color: Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              onTap: refreshing ? null : onRefresh,
+              borderRadius: BorderRadius.circular(14),
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Center(
+                  child: refreshing
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: SalonTheme.sand,
+                          ),
+                        )
+                      : Icon(
+                          Icons.refresh_rounded,
+                          color: Colors.white.withValues(alpha: 0.8),
+                          size: 22,
+                        ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -95,73 +201,154 @@ class _ServiceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ok = status.effectiveUp;
-    final host = Uri.tryParse(status.url)?.host ?? status.url;
+    final uri = Uri.tryParse(status.url);
+    final host = (uri != null && uri.host.isNotEmpty) ? uri.host : status.url;
+    final hostLabel =
+        (uri != null && uri.hasPort) ? '$host:${uri.port}' : host;
     final checked = status.checkedAt == null
         ? '—'
         : DateFormat('HH:mm:ss').format(status.checkedAt!.toLocal());
-    return GlassCard(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+
+    final accent = status.simulatedDown
+        ? SalonTheme.sand
+        : (ok ? SalonTheme.on : SalonTheme.danger);
+    final badge = status.simulatedDown
+        ? 'TEST'
+        : (ok ? 'EN LIGNE' : 'HORS LIGNE');
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: ok
+                  ? const [
+                      Color(0xCC1A2A24),
+                      Color(0xAA121A22),
+                    ]
+                  : const [
+                      Color(0xCC3A1C24),
+                      Color(0xAA161018),
+                    ],
+            ),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: accent.withValues(alpha: ok ? 0.22 : 0.4),
+            ),
+            boxShadow: [
+              if (!ok)
+                BoxShadow(
+                  color: SalonTheme.danger.withValues(alpha: 0.16),
+                  blurRadius: 18,
+                  offset: const Offset(0, 8),
+                ),
+            ],
+          ),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                ok ? Icons.check_circle_rounded : Icons.error_rounded,
-                size: 18,
-                color: ok ? SalonTheme.on : SalonTheme.danger,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  status.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: SalonTheme.text,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
+              Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Icon(
+                      ok
+                          ? Icons.check_rounded
+                          : Icons.priority_high_rounded,
+                      color: accent,
+                      size: 18,
+                    ),
                   ),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: accent.withValues(alpha: 0.28),
+                      ),
+                    ),
+                    child: Text(
+                      badge,
+                      style: TextStyle(
+                        color: accent,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.7,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const Spacer(),
+              Text(
+                status.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: SalonTheme.uiFont,
+                  fontFamilyFallback: SalonTheme.fontFallbacks,
+                  color: SalonTheme.text,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  height: 1.15,
                 ),
               ),
+              const SizedBox(height: 6),
               Text(
-                status.simulatedDown
-                    ? 'TEST'
-                    : (ok ? 'OK' : 'DOWN'),
+                hostLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: status.simulatedDown
-                      ? SalonTheme.sand
-                      : (ok ? SalonTheme.on : SalonTheme.danger),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.6,
+                  color: Colors.white.withValues(alpha: 0.42),
+                  fontSize: 12,
+                  fontFamily: SalonTheme.uiFont,
                 ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Icon(
+                    Icons.schedule_rounded,
+                    size: 13,
+                    color: Colors.white.withValues(alpha: 0.35),
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      ok
+                          ? 'Vu $checked${status.latencyMs != null ? ' · ${status.latencyMs} ms' : ''}'
+                          : (status.error ?? 'Injoignable'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: ok
+                            ? Colors.white.withValues(alpha: 0.45)
+                            : SalonTheme.danger.withValues(alpha: 0.9),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-          const Spacer(),
-          Text(
-            host,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
-              fontSize: 12,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            ok
-                ? 'Vu $checked${status.latencyMs != null ? ' · ${status.latencyMs} ms' : ''}'
-                : '${status.error ?? 'Injoignable'} · $checked',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: ok ? SalonTheme.muted : SalonTheme.danger.withValues(alpha: 0.9),
-              fontSize: 11,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

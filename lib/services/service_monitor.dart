@@ -43,11 +43,16 @@ class ServiceMonitor extends ChangeNotifier {
 
   bool get hasDown => downServices.isNotEmpty;
 
+  List<String> get downNames =>
+      downServices.map((s) => s.name.trim()).where((n) => n.isNotEmpty).toList();
+
+  /// Noms des services down, séparés (pour bandeau / API).
   String? get downSummary {
-    final down = downServices;
-    if (down.isEmpty) return null;
-    if (down.length == 1) return '${down.first.name} indisponible';
-    return '${down.length} services indisponibles';
+    final names = downNames;
+    if (names.isEmpty) return null;
+    if (names.length == 1) return '${names.first} indisponible';
+    if (names.length == 2) return '${names[0]} et ${names[1]} indisponibles';
+    return '${names.take(names.length - 1).join(', ')} et ${names.last} indisponibles';
   }
 
   void updateConfig(AppConfig config) {

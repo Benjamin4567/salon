@@ -81,7 +81,7 @@ class AppConfig {
     this.ntfyListen = true,
     this.announcements = AppConfig.defaultAnnouncements,
     this.monitoredServices = AppConfig.defaultMonitoredServices,
-    this.serviceProbeSeconds = 20,
+    this.serviceProbeSeconds = 10,
   });
 
   final double latitude;
@@ -505,7 +505,7 @@ class AppConfig {
       announcements: _parseAnnouncements(json['announcements']),
       monitoredServices: _parseMonitoredServices(json['monitoredServices']),
       serviceProbeSeconds:
-          (json['serviceProbeSeconds'] as int? ?? 20).clamp(5, 300),
+          (json['serviceProbeSeconds'] as int? ?? 10).clamp(5, 300),
     );
   }
 

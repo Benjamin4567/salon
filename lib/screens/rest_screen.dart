@@ -41,6 +41,7 @@ class RestScreen extends StatelessWidget {
     this.onOpenSports,
     this.onOpenServices,
     this.serviceAlert,
+    this.serviceDownNames = const [],
   });
 
   final DateTime now;
@@ -76,6 +77,7 @@ class RestScreen extends StatelessWidget {
   final VoidCallback? onOpenSports;
   final VoidCallback? onOpenServices;
   final String? serviceAlert;
+  final List<String> serviceDownNames;
 
   @override
   Widget build(BuildContext context) {
@@ -115,6 +117,7 @@ class RestScreen extends StatelessWidget {
         onOpenSports: onOpenSports,
         onOpenServices: onOpenServices,
         serviceAlert: serviceAlert,
+        serviceDownNames: serviceDownNames,
       ),
     );
   }

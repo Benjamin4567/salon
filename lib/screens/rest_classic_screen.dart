@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -50,6 +51,7 @@ class RestClassicScreen extends StatefulWidget {
     this.onOpenSports,
     this.onOpenServices,
     this.serviceAlert,
+    this.serviceDownNames = const [],
   });
 
   final DateTime now;
@@ -84,6 +86,7 @@ class RestClassicScreen extends StatefulWidget {
   final VoidCallback? onOpenSports;
   final VoidCallback? onOpenServices;
   final String? serviceAlert;
+  final List<String> serviceDownNames;
 
   @override
   State<RestClassicScreen> createState() => _RestClassicScreenState();
@@ -213,11 +216,16 @@ class _RestClassicScreenState extends State<RestClassicScreen>
                 child: Column(
                   children: [
                     _TopRow(place: place),
-                    if ((widget.serviceAlert ?? '').trim().isNotEmpty) ...[
-                      const SizedBox(height: 10),
+                    if (widget.serviceDownNames.isNotEmpty ||
+                        (widget.serviceAlert ?? '').trim().isNotEmpty) ...[
+                      const SizedBox(height: 12),
                       GestureDetector(
                         onTap: widget.onOpenServices,
-                        child: _ServiceDownBanner(text: widget.serviceAlert!.trim()),
+                        child: _ServiceDownBanner(
+                          names: widget.serviceDownNames.isNotEmpty
+                              ? widget.serviceDownNames
+                              : [widget.serviceAlert!.trim()],
+                        ),
                       ),
                     ],
                     Expanded(
@@ -312,45 +320,124 @@ class _RestClassicScreenState extends State<RestClassicScreen>
 }
 
 class _ServiceDownBanner extends StatelessWidget {
-  const _ServiceDownBanner({required this.text});
+  const _ServiceDownBanner({required this.names});
 
-  final String text;
+  final List<String> names;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xCC3A2428),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: SalonTheme.danger.withValues(alpha: 0.45)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.cloud_off_rounded, color: SalonTheme.danger, size: 18),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              text,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontFamily: SalonTheme.uiFont,
-                fontFamilyFallback: SalonTheme.fontFallbacks,
-                color: SalonTheme.danger,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                height: 1.25,
-              ),
+    final label = names.length == 1
+        ? 'Service indisponible'
+        : '${names.length} services indisponibles';
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                const Color(0xCC4A1F28),
+                const Color(0xAA2A1520),
+                Colors.black.withValues(alpha: 0.35),
+              ],
             ),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: SalonTheme.danger.withValues(alpha: 0.42),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: SalonTheme.danger.withValues(alpha: 0.18),
+                blurRadius: 22,
+                offset: const Offset(0, 8),
+              ),
+            ],
           ),
-          Icon(
-            Icons.chevron_right_rounded,
-            color: Colors.white.withValues(alpha: 0.45),
-            size: 20,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: SalonTheme.danger.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: SalonTheme.danger.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: const Icon(
+                  Icons.cloud_off_rounded,
+                  color: SalonTheme.danger,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label.toUpperCase(),
+                      style: TextStyle(
+                        fontFamily: SalonTheme.uiFont,
+                        fontFamilyFallback: SalonTheme.fontFallbacks,
+                        color: SalonTheme.danger.withValues(alpha: 0.9),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final name in names)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.12),
+                              ),
+                            ),
+                            child: Text(
+                              name,
+                              style: const TextStyle(
+                                fontFamily: SalonTheme.uiFont,
+                                fontFamilyFallback: SalonTheme.fontFallbacks,
+                                color: SalonTheme.text,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  color: Colors.white.withValues(alpha: 0.4),
+                  size: 22,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
