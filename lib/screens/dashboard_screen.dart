@@ -13,6 +13,7 @@ import '../services/hockey_service.dart';
 import '../services/home_service.dart';
 import '../services/house_inventory.dart';
 import '../services/ls_match_service.dart';
+import '../services/service_monitor.dart';
 import '../services/nest_music_service.dart';
 import '../services/ntfy_announce_service.dart';
 import '../services/ntfy_inbox_service.dart';
@@ -40,6 +41,7 @@ import '../widgets/music_page.dart';
 import '../widgets/notify_overlay.dart';
 import '../widgets/photo_backdrop.dart';
 import '../widgets/roomba_strip.dart';
+import '../widgets/services_page.dart';
 import '../widgets/sports_panels.dart';
 import '../widgets/system_control_sheet.dart';
 import '../widgets/weather_panel.dart';
@@ -79,8 +81,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Timer? _idle;
   Timer? _refresh;
   Timer? _deviceSync;
+  Timer? _serviceProbe;
   Timer? _climateSync;
   Timer? _musicPoll;
+  bool _serviceProbeBusy = false;
+  final ServiceMonitor _services = ServiceMonitor.instance;
   Timer? _bindWatchdog;
   Timer? _sportsRefresh;
   Timer? _liveScorePoll;
@@ -205,6 +210,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _usingDemoCalendar = !_config.hasCalendars;
     }
     widget.controller.addListener(_onConfigChanged);
+    _services.updateConfig(_config);
+    _services.addListener(_onServicesChanged);
     _bindRuntime();
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       // Pas de setState ici : rebuild complet = clinotement (BackdropFilter / fond).
@@ -244,8 +251,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
     setState(() => _roomba = cached);
   }
 
+  void _onServicesChanged() {
+    if (!mounted) return;
+    setState(() {});
+    _publishRuntime();
+  }
+
   void _restartPeriodicTimers() {
     _deviceSync?.cancel();
+    _serviceProbe?.cancel();
     _climateSync?.cancel();
     _musicPoll?.cancel();
     _refresh?.cancel();
@@ -253,6 +267,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _deviceSync = Timer.periodic(
       const Duration(seconds: 10),
       (_) => unawaited(_syncDevices(includeClimate: false)),
+    );
+    final probeSecs = _config.serviceProbeSeconds.clamp(5, 300);
+    _serviceProbe = Timer.periodic(
+      Duration(seconds: probeSecs),
+      (_) => unawaited(_probeServices()),
     );
     // Capteur salon : indépendant des lampes et du blackout.
     _climateSync = Timer.periodic(
@@ -847,6 +866,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       clearRoomBatteryAlert: _home.roomBatteryAlert == null,
       health: _health,
       devices: devices,
+      services: _services.statuses.map((s) => s.toJson()).toList(),
+      servicesHasDown: _services.hasDown,
+      servicesSummary: _services.downSummary,
+      clearServicesSummary: !_services.hasDown,
     );
   }
 
@@ -856,7 +879,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _music.updateConfig(_config);
     _ntfy.updateConfig(_config);
     _ntfyInbox.updateConfig(_config);
+    _services.updateConfig(_config);
     _restartPeriodicTimers();
+    unawaited(_probeServices());
     if (mounted) setState(() {});
     // Debounce le rechargement réseau (évite lag à chaque save portail).
     _configDebounce?.cancel();
@@ -909,6 +934,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _publishRuntime();
     } catch (error) {
       debugPrint('Sync lampes: $error');
+    }
+  }
+
+  Future<void> _probeServices() async {
+    if (_serviceProbeBusy) return;
+    _serviceProbeBusy = true;
+    try {
+      _services.updateConfig(_config);
+      await _services.probeAll();
+    } catch (e) {
+      debugPrint('Probe services: $e');
+    } finally {
+      _serviceProbeBusy = false;
     }
   }
 
@@ -1022,6 +1060,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       await _backlight.setMax();
     }
     await _applyBlackout();
+    unawaited(_probeServices());
     final seed = widget.seed;
     final sportsReady = seed != null &&
         (seed.lsMatches.isNotEmpty ||
@@ -1436,15 +1475,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void dispose() {
     widget.controller.removeListener(_onConfigChanged);
+    _services.removeListener(_onServicesChanged);
     widget.runtime.unbind(this);
     unawaited(_ntfyInbox.stop());
     _blackoutPeekTimer?.cancel();
     _tick?.cancel();
     _idle?.cancel();
     _refresh?.cancel();
+    _deviceSync?.cancel();
+    _serviceProbe?.cancel();
     _sportsRefresh?.cancel();
     _liveScorePoll?.cancel();
-    _deviceSync?.cancel();
     _climateSync?.cancel();
     _musicPoll?.cancel();
     _bindWatchdog?.cancel();
@@ -1548,6 +1589,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     onOpenWeather: () => _openPageFromRest(DashPage.weather),
                     onOpenAgenda: () => _openPageFromRest(DashPage.agenda),
                     onOpenSports: () => _openPageFromRest(DashPage.sports),
+                    onOpenServices: () => _openPageFromRest(DashPage.services),
+                    serviceAlert: _services.downSummary,
                   )
                 : KeyedSubtree(
                     key: const ValueKey('dash'),
@@ -2001,6 +2044,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
             _ntfyInbox.suppressTitle(preset.title);
             await _ntfy.sendPreset(preset);
           },
+        ),
+      DashPage.services => ServicesPage(
+          statuses: _services.statuses,
+          refreshing: _serviceProbeBusy,
+          onRefresh: () => unawaited(_probeServices()),
         ),
     };
   }

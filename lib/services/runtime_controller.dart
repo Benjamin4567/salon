@@ -60,6 +60,9 @@ class RuntimeController extends ChangeNotifier {
   String? roomBatteryAlert;
   SystemHealth? health;
   List<RuntimeDeviceSnapshot> devices = const [];
+  List<Map<String, dynamic>> services = const [];
+  bool servicesHasDown = false;
+  String? servicesSummary;
   PendingRemoteAction? pendingAction;
 
   Object? _owner;
@@ -182,6 +185,10 @@ class RuntimeController extends ChangeNotifier {
     bool clearRoomBatteryAlert = false,
     SystemHealth? health,
     List<RuntimeDeviceSnapshot>? devices,
+    List<Map<String, dynamic>>? services,
+    bool? servicesHasDown,
+    String? servicesSummary,
+    bool clearServicesSummary = false,
   }) {
     var changed = false;
     void setField(bool condition, void Function() apply) {
@@ -267,6 +274,17 @@ class RuntimeController extends ChangeNotifier {
     });
     setField(devices != null, () {
       this.devices = devices!;
+    });
+    setField(services != null, () {
+      this.services = services!;
+    });
+    setField(servicesHasDown != null && servicesHasDown != this.servicesHasDown,
+        () {
+      this.servicesHasDown = servicesHasDown!;
+    });
+    setField(clearServicesSummary || servicesSummary != null, () {
+      this.servicesSummary =
+          clearServicesSummary ? null : servicesSummary;
     });
     if (changed) notifyListeners();
   }
@@ -460,6 +478,11 @@ class RuntimeController extends ChangeNotifier {
         'batteryAlert': roomBatteryAlert,
       },
       'devices': devices.map((d) => d.toJson()).toList(),
+      'services': {
+        'hasDown': servicesHasDown,
+        'summary': servicesSummary,
+        'items': services,
+      },
       'music': {
         'playing': p?.playing ?? false,
         'title': p?.title,

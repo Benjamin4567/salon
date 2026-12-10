@@ -80,6 +80,8 @@ class AppConfig {
     this.ntfyToken = '',
     this.ntfyListen = true,
     this.announcements = AppConfig.defaultAnnouncements,
+    this.monitoredServices = AppConfig.defaultMonitoredServices,
+    this.serviceProbeSeconds = 20,
   });
 
   final double latitude;
@@ -220,6 +222,21 @@ class AppConfig {
   /// Écoute le topic pour afficher les notifs sur le mural (veille incluse).
   final bool ntfyListen;
   final List<AnnouncementPreset> announcements;
+
+  /// Services LAN à surveiller (Scan to mail, etc.).
+  final List<MonitoredService> monitoredServices;
+
+  /// Intervalle de sonde HTTP (secondes).
+  final int serviceProbeSeconds;
+
+  static const defaultMonitoredServices = <MonitoredService>[
+    MonitoredService(
+      id: 'scan-to-mail',
+      name: 'Scan to mail',
+      url: 'http://192.168.0.34:5090/',
+      enabled: true,
+    ),
+  ];
 
   static const defaultWeekdayPlan = [
     'ecole',
@@ -486,6 +503,9 @@ class AppConfig {
       ntfyToken: json['ntfyToken'] as String? ?? '',
       ntfyListen: json['ntfyListen'] as bool? ?? true,
       announcements: _parseAnnouncements(json['announcements']),
+      monitoredServices: _parseMonitoredServices(json['monitoredServices']),
+      serviceProbeSeconds:
+          (json['serviceProbeSeconds'] as int? ?? 20).clamp(5, 300),
     );
   }
 
@@ -505,6 +525,21 @@ class AppConfig {
     return out.isEmpty
         ? List<AnnouncementPreset>.from(defaultAnnouncements)
         : out;
+  }
+
+  static List<MonitoredService> _parseMonitoredServices(dynamic raw) {
+    if (raw is! List) {
+      return List<MonitoredService>.from(defaultMonitoredServices);
+    }
+    if (raw.isEmpty) return const [];
+    final out = <MonitoredService>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final parsed =
+          MonitoredService.fromJson(Map<String, dynamic>.from(item));
+      if (parsed != null) out.add(parsed);
+    }
+    return out;
   }
 
   static List<String> _parseWeekdayPlan(dynamic raw) {
@@ -592,6 +627,9 @@ class AppConfig {
         'ntfyToken': ntfyToken,
         'ntfyListen': ntfyListen,
         'announcements': announcements.map((a) => a.toJson()).toList(),
+        'monitoredServices':
+            monitoredServices.map((s) => s.toJson()).toList(),
+        'serviceProbeSeconds': serviceProbeSeconds,
       };
 
   /// JSON pour l’API portail : secrets masqués (jamais renvoyés en clair).
@@ -717,6 +755,8 @@ class AppConfig {
     String? ntfyToken,
     bool? ntfyListen,
     List<AnnouncementPreset>? announcements,
+    List<MonitoredService>? monitoredServices,
+    int? serviceProbeSeconds,
   }) {
     return AppConfig(
       latitude: latitude ?? this.latitude,
@@ -801,8 +841,46 @@ class AppConfig {
       ntfyToken: ntfyToken ?? this.ntfyToken,
       ntfyListen: ntfyListen ?? this.ntfyListen,
       announcements: announcements ?? this.announcements,
+      monitoredServices: monitoredServices ?? this.monitoredServices,
+      serviceProbeSeconds:
+          serviceProbeSeconds ?? this.serviceProbeSeconds,
     );
   }
+}
+
+/// Service LAN surveillé (HTTP) depuis le mural / portail.
+class MonitoredService {
+  const MonitoredService({
+    required this.id,
+    required this.name,
+    required this.url,
+    this.enabled = true,
+  });
+
+  final String id;
+  final String name;
+  final String url;
+  final bool enabled;
+
+  static MonitoredService? fromJson(Map<String, dynamic> json) {
+    final id = (json['id'] as String? ?? '').trim();
+    final name = (json['name'] as String? ?? '').trim();
+    final url = (json['url'] as String? ?? '').trim();
+    if (id.isEmpty || name.isEmpty || url.isEmpty) return null;
+    return MonitoredService(
+      id: id,
+      name: name,
+      url: url,
+      enabled: json['enabled'] != false,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'url': url,
+        'enabled': enabled,
+      };
 }
 
 /// Annonce préenregistrée (mural → ntfy).

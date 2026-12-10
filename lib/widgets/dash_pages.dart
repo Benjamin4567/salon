@@ -16,6 +16,7 @@ enum DashPage {
   music,
   sports,
   announce,
+  services,
 }
 
 extension DashPageX on DashPage {
@@ -26,6 +27,7 @@ extension DashPageX on DashPage {
         DashPage.music => 'Musique',
         DashPage.sports => 'Sports',
         DashPage.announce => 'Annonces',
+        DashPage.services => 'Services',
       };
 }
 

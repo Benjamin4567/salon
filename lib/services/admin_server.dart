@@ -22,6 +22,7 @@ import 'security_store.dart';
 import 'totp.dart';
 import 'tuya_local_service.dart';
 import 'tuya_service.dart';
+import 'service_monitor.dart';
 import 'wallpaper_store.dart';
 import 'wifi_service.dart';
 
@@ -844,6 +845,43 @@ class AdminServer {
         final normalized = team == 'fri' ? 'fribourg' : team;
         await runtime.triggerGoal(normalized);
         _json(request, {'ok': true, 'team': normalized});
+        return;
+      }
+      if (request.method == 'GET' && path == '/api/services/status') {
+        final mon = ServiceMonitor.instance;
+        mon.updateConfig(controller.config);
+        _json(request, mon.toJson());
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/services/probe') {
+        final mon = ServiceMonitor.instance;
+        mon.updateConfig(controller.config);
+        final items = await mon.probeAll();
+        _json(request, {
+          'ok': true,
+          'hasDown': mon.hasDown,
+          'summary': mon.downSummary,
+          'services': items.map((s) => s.toJson()).toList(),
+        });
+        return;
+      }
+      if (request.method == 'POST' && path == '/api/services/simulate-down') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = body.isEmpty
+            ? <String, dynamic>{}
+            : jsonDecode(body) as Map<String, dynamic>;
+        final mon = ServiceMonitor.instance;
+        mon.updateConfig(controller.config);
+        if (map['clearAll'] == true) {
+          mon.clearAllSimulations();
+          _json(request, mon.toJson());
+          return;
+        }
+        final id = (map['id'] as String? ?? '').trim();
+        if (id.isEmpty) throw StateError('id manquant');
+        final down = map['down'] != false;
+        mon.setSimulatedDown(id, down);
+        _json(request, mon.toJson());
         return;
       }
       if (request.method == 'POST' && path == '/api/notify') {

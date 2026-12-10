@@ -48,6 +48,8 @@ class RestClassicScreen extends StatefulWidget {
     this.onOpenWeather,
     this.onOpenAgenda,
     this.onOpenSports,
+    this.onOpenServices,
+    this.serviceAlert,
   });
 
   final DateTime now;
@@ -80,6 +82,8 @@ class RestClassicScreen extends StatefulWidget {
   final VoidCallback? onOpenWeather;
   final VoidCallback? onOpenAgenda;
   final VoidCallback? onOpenSports;
+  final VoidCallback? onOpenServices;
+  final String? serviceAlert;
 
   @override
   State<RestClassicScreen> createState() => _RestClassicScreenState();
@@ -209,6 +213,13 @@ class _RestClassicScreenState extends State<RestClassicScreen>
                 child: Column(
                   children: [
                     _TopRow(place: place),
+                    if ((widget.serviceAlert ?? '').trim().isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      GestureDetector(
+                        onTap: widget.onOpenServices,
+                        child: _ServiceDownBanner(text: widget.serviceAlert!.trim()),
+                      ),
+                    ],
                     Expanded(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -293,6 +304,51 @@ class _RestClassicScreenState extends State<RestClassicScreen>
                 ),
               );
             },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ServiceDownBanner extends StatelessWidget {
+  const _ServiceDownBanner({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xCC3A2428),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: SalonTheme.danger.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off_rounded, color: SalonTheme.danger, size: 18),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: SalonTheme.uiFont,
+                fontFamilyFallback: SalonTheme.fontFallbacks,
+                color: SalonTheme.danger,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                height: 1.25,
+              ),
+            ),
+          ),
+          Icon(
+            Icons.chevron_right_rounded,
+            color: Colors.white.withValues(alpha: 0.45),
+            size: 20,
           ),
         ],
       ),

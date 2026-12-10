@@ -1,0 +1,194 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+import '../models.dart';
+
+/// Sonde HTTP des services internes (Scan to mail, etc.).
+class ServiceMonitor extends ChangeNotifier {
+  ServiceMonitor._();
+  static final ServiceMonitor instance = ServiceMonitor._();
+
+  List<MonitoredService> _config = const [];
+  final Map<String, ServiceProbeResult> _results = {};
+  final Set<String> _simulatedDown = {};
+  bool _probing = false;
+
+  List<ServiceProbeResult> get statuses {
+    final out = <ServiceProbeResult>[];
+    for (final s in _config) {
+      if (!s.enabled) continue;
+      final base = _results[s.id] ??
+          ServiceProbeResult(
+            id: s.id,
+            name: s.name,
+            url: s.url,
+            up: true,
+            checkedAt: null,
+          );
+      out.add(
+        base.copyWith(
+          name: s.name,
+          url: s.url,
+          simulatedDown: _simulatedDown.contains(s.id),
+        ),
+      );
+    }
+    return out;
+  }
+
+  List<ServiceProbeResult> get downServices =>
+      statuses.where((s) => !s.effectiveUp).toList();
+
+  bool get hasDown => downServices.isNotEmpty;
+
+  String? get downSummary {
+    final down = downServices;
+    if (down.isEmpty) return null;
+    if (down.length == 1) return '${down.first.name} indisponible';
+    return '${down.length} services indisponibles';
+  }
+
+  void updateConfig(AppConfig config) {
+    _config = List<MonitoredService>.from(config.monitoredServices);
+    // Drop stale simulate flags / results for removed ids.
+    final ids = _config.map((e) => e.id).toSet();
+    _simulatedDown.removeWhere((id) => !ids.contains(id));
+    _results.removeWhere((id, _) => !ids.contains(id));
+    notifyListeners();
+  }
+
+  void setSimulatedDown(String id, bool down) {
+    if (down) {
+      _simulatedDown.add(id);
+    } else {
+      _simulatedDown.remove(id);
+    }
+    notifyListeners();
+  }
+
+  void clearAllSimulations() {
+    if (_simulatedDown.isEmpty) return;
+    _simulatedDown.clear();
+    notifyListeners();
+  }
+
+  Future<List<ServiceProbeResult>> probeAll() async {
+    if (_probing) return statuses;
+    _probing = true;
+    try {
+      for (final s in _config) {
+        if (!s.enabled) continue;
+        final result = await _probeOne(s);
+        _results[s.id] = result;
+      }
+      notifyListeners();
+      return statuses;
+    } finally {
+      _probing = false;
+    }
+  }
+
+  Future<ServiceProbeResult> _probeOne(MonitoredService s) async {
+    final started = DateTime.now();
+    try {
+      final uri = Uri.parse(s.url);
+      final res = await http
+          .get(uri, headers: const {'User-Agent': 'salon-pi/service-monitor'})
+          .timeout(const Duration(seconds: 5));
+      final ms = DateTime.now().difference(started).inMilliseconds;
+      final up = res.statusCode >= 200 && res.statusCode < 500;
+      return ServiceProbeResult(
+        id: s.id,
+        name: s.name,
+        url: s.url,
+        up: up,
+        latencyMs: ms,
+        statusCode: res.statusCode,
+        error: up ? null : 'HTTP ${res.statusCode}',
+        checkedAt: DateTime.now(),
+      );
+    } catch (e) {
+      return ServiceProbeResult(
+        id: s.id,
+        name: s.name,
+        url: s.url,
+        up: false,
+        latencyMs: DateTime.now().difference(started).inMilliseconds,
+        error: e.toString().replaceFirst('Exception: ', ''),
+        checkedAt: DateTime.now(),
+      );
+    }
+  }
+
+  Map<String, dynamic> toJson() => {
+        'ok': true,
+        'hasDown': hasDown,
+        'summary': downSummary,
+        'services': statuses.map((s) => s.toJson()).toList(),
+        'simulatedIds': _simulatedDown.toList(),
+      };
+}
+
+class ServiceProbeResult {
+  const ServiceProbeResult({
+    required this.id,
+    required this.name,
+    required this.url,
+    required this.up,
+    this.latencyMs,
+    this.statusCode,
+    this.error,
+    this.checkedAt,
+    this.simulatedDown = false,
+  });
+
+  final String id;
+  final String name;
+  final String url;
+  final bool up;
+  final int? latencyMs;
+  final int? statusCode;
+  final String? error;
+  final DateTime? checkedAt;
+  final bool simulatedDown;
+
+  bool get effectiveUp => up && !simulatedDown;
+
+  ServiceProbeResult copyWith({
+    String? name,
+    String? url,
+    bool? up,
+    int? latencyMs,
+    int? statusCode,
+    String? error,
+    DateTime? checkedAt,
+    bool? simulatedDown,
+  }) {
+    return ServiceProbeResult(
+      id: id,
+      name: name ?? this.name,
+      url: url ?? this.url,
+      up: up ?? this.up,
+      latencyMs: latencyMs ?? this.latencyMs,
+      statusCode: statusCode ?? this.statusCode,
+      error: error ?? this.error,
+      checkedAt: checkedAt ?? this.checkedAt,
+      simulatedDown: simulatedDown ?? this.simulatedDown,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'url': url,
+        'up': up,
+        'effectiveUp': effectiveUp,
+        'simulatedDown': simulatedDown,
+        'latencyMs': latencyMs,
+        'statusCode': statusCode,
+        'error': error,
+        'checkedAt': checkedAt?.toIso8601String(),
+      };
+}

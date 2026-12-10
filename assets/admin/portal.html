@@ -692,6 +692,7 @@
     <button type="button" class="nav-btn" data-go="tuya"><span class="ico">💡</span> Lumières Tuya</button>
     <button type="button" class="nav-btn" data-go="devices"><span class="ico">🔌</span> Appareils</button>
     <button type="button" class="nav-btn" data-go="announce"><span class="ico">📣</span> Annonces</button>
+    <button type="button" class="nav-btn" data-go="services"><span class="ico">🩺</span> Services</button>
     <div class="nav-sec">Écran</div>
     <button type="button" class="nav-btn" data-go="wallpaper"><span class="ico">🖼️</span> Fond d’écran</button>
     <button type="button" class="nav-btn" data-go="screen"><span class="ico">🖥️</span> Écran & lieu</button>
@@ -1111,6 +1112,33 @@ Content-Type: application/json
         </div>
       </section>
 
+      <section class="panel" id="panel-services" data-title="Services internes">
+        <div class="card">
+          <h2>Surveillance LAN</h2>
+          <p class="lead">
+            Le mural sonde ces URLs et affiche une alerte (page Services + bandeau veille)
+            tant qu’un service est down.
+          </p>
+          <div class="grid2">
+            <div>
+              <label for="serviceProbeSeconds">Intervalle sonde (sec)</label>
+              <input id="serviceProbeSeconds" type="number" min="5" max="300" value="20"/>
+            </div>
+            <div style="display:flex;align-items:flex-end;gap:8px;padding-bottom:6px;flex-wrap:wrap">
+              <button type="button" class="btn" id="servicesProbeNow">Sonder maintenant</button>
+              <button type="button" class="btn ghost" id="servicesClearSim">Annuler simulations</button>
+            </div>
+          </div>
+          <p class="hint" id="servicesStatus" style="margin-top:10px"></p>
+        </div>
+        <div class="card">
+          <h2>Liste des services</h2>
+          <p class="lead">Ex. Scan to mail → <code>http://192.168.0.34:5090/</code></p>
+          <div id="monitoredServices"></div>
+          <button type="button" class="btn ghost" id="addMonitoredService" style="margin-top:10px">+ Ajouter un service</button>
+        </div>
+      </section>
+
       <section class="panel" id="panel-display" data-title="Affichage">
         <div class="card">
           <h2>Blocs du tableau</h2>
@@ -1256,6 +1284,7 @@ Content-Type: application/json
 const $ = (id) => document.getElementById(id);
 let devices = [];
 let announcements = [];
+let monitoredServices = [];
 let calendars = [];
 let selectedSsid = '';
 
@@ -1428,6 +1457,115 @@ function updateNtfyHint() {
   el.innerHTML = 'Abonnement téléphone : topic <code>' + topic + '</code> · serveur <code>' + server + '</code>';
 }
 
+function defaultMonitoredServices() {
+  return [
+    { id: 'scan-to-mail', name: 'Scan to mail', url: 'http://192.168.0.34:5090/', enabled: true },
+  ];
+}
+
+function serviceCard(s, i) {
+  const wrap = document.createElement('div');
+  wrap.className = 'card';
+  wrap.style.marginBottom = '10px';
+  wrap.style.padding = '12px';
+  wrap.innerHTML = `
+    <div class="grid2">
+      <div>
+        <label>Nom</label>
+        <input data-si="${i}" data-sk="name" value="${esc(s.name || '')}"/>
+      </div>
+      <div>
+        <label>Id</label>
+        <input data-si="${i}" data-sk="id" value="${esc(s.id || '')}" placeholder="scan-to-mail"/>
+      </div>
+    </div>
+    <label>URL à sonder</label>
+    <input data-si="${i}" data-sk="url" value="${esc(s.url || '')}" placeholder="http://192.168.0.34:5090/"/>
+    <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <label class="inline"><input type="checkbox" data-si="${i}" data-sk="enabled" ${s.enabled !== false ? 'checked' : ''}/> Actif</label>
+      <button type="button" class="btn ghost" data-ssim="${i}">Simuler DOWN</button>
+      <button type="button" class="btn ghost" data-srok="${i}">Fin simulation</button>
+      <button type="button" class="btn ghost" data-srm="${i}">Supprimer</button>
+      <span class="hint" data-slive="${i}"></span>
+    </div>`;
+  return wrap;
+}
+
+function renderMonitoredServices() {
+  const root = $('monitoredServices');
+  if (!root) return;
+  root.innerHTML = '';
+  monitoredServices.forEach((s, i) => root.appendChild(serviceCard(s, i)));
+  root.querySelectorAll('[data-srm]').forEach(btn => {
+    btn.onclick = () => {
+      monitoredServices.splice(Number(btn.dataset.srm), 1);
+      renderMonitoredServices();
+      scheduleAutoSave();
+    };
+  });
+  root.querySelectorAll('[data-ssim]').forEach(btn => {
+    btn.onclick = () => simulateServiceDown(monitoredServices[Number(btn.dataset.ssim)]?.id, true);
+  });
+  root.querySelectorAll('[data-srok]').forEach(btn => {
+    btn.onclick = () => simulateServiceDown(monitoredServices[Number(btn.dataset.srok)]?.id, false);
+  });
+  root.querySelectorAll('[data-sk]').forEach(inp => {
+    const apply = () => {
+      const i = Number(inp.dataset.si);
+      if (inp.type === 'checkbox') monitoredServices[i][inp.dataset.sk] = !!inp.checked;
+      else monitoredServices[i][inp.dataset.sk] = inp.value;
+      scheduleAutoSave();
+    };
+    inp.oninput = apply;
+    inp.onchange = apply;
+  });
+}
+
+async function refreshServicesStatus() {
+  const el = $('servicesStatus');
+  if (!el) return;
+  try {
+    const data = await fetch('/api/services/status').then(r => {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+    const items = data.services || [];
+    const down = items.filter(s => !s.effectiveUp);
+    el.className = down.length ? 'err' : 'ok';
+    el.textContent = down.length
+      ? (data.summary || (down.length + ' down'))
+      : ('OK · ' + items.length + ' service(s)');
+    items.forEach(s => {
+      const idx = monitoredServices.findIndex(m => m.id === s.id);
+      if (idx < 0) return;
+      const live = document.querySelector('[data-slive="' + idx + '"]');
+      if (!live) return;
+      live.textContent = s.simulatedDown
+        ? 'TEST DOWN'
+        : (s.effectiveUp ? ('OK' + (s.latencyMs != null ? ' · ' + s.latencyMs + ' ms' : '')) : (s.error || 'DOWN'));
+      live.style.color = s.simulatedDown ? 'var(--sand, #B8C9E0)' : (s.effectiveUp ? 'var(--ok)' : 'var(--danger)');
+    });
+  } catch (e) {
+    el.className = 'err';
+    el.textContent = String(e.message || e);
+  }
+}
+
+async function simulateServiceDown(id, down) {
+  if (!id) return;
+  try {
+    await fetch('/api/services/simulate-down', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, down: !!down }),
+    });
+    await refreshServicesStatus();
+  } catch (e) {
+    const el = $('servicesStatus');
+    if (el) { el.className = 'err'; el.textContent = String(e.message || e); }
+  }
+}
+
 function renderDevices() {
   const root = $('devices');
   root.innerHTML = '';
@@ -1517,6 +1655,10 @@ function fill(cfg) {
   announcements = Array.isArray(cfg.announcements) && cfg.announcements.length
     ? cfg.announcements.map(a => ({...a}))
     : defaultAnnouncements();
+  monitoredServices = Array.isArray(cfg.monitoredServices)
+    ? cfg.monitoredServices.map(s => ({...s, enabled: s.enabled !== false}))
+    : defaultMonitoredServices();
+  if ($('serviceProbeSeconds')) $('serviceProbeSeconds').value = cfg.serviceProbeSeconds ?? 20;
   if ($('ntfyTopic')) $('ntfyTopic').value = cfg.ntfyTopic || '';
   if ($('ntfyToken')) $('ntfyToken').value = cfg.ntfyToken || '';
   if ($('ntfyListen')) $('ntfyListen').checked = cfg.ntfyListen !== false;
@@ -1524,6 +1666,7 @@ function fill(cfg) {
   renderCalendars();
   renderDevices();
   renderAnnouncements();
+  renderMonitoredServices();
   updateNtfyHint();
 }
 
@@ -1615,6 +1758,13 @@ function collect() {
       body: (a.body || a.title || '').trim(),
       icon: (a.icon || 'campaign').trim() || 'campaign',
     })),
+    serviceProbeSeconds: Number($('serviceProbeSeconds')?.value) || 20,
+    monitoredServices: monitoredServices.map((s, i) => ({
+      id: (s.id || ('svc' + i)).toString().trim(),
+      name: (s.name || 'Service').trim(),
+      url: (s.url || '').trim(),
+      enabled: s.enabled !== false,
+    })).filter(s => s.url),
   };
   return { ..._legacyCfg, ...out, briefEnabled: false, autoShowMorningBrief: false };
 }
@@ -1966,6 +2116,48 @@ if ($('addAnnouncement')) {
     scheduleAutoSave();
   };
 }
+if ($('addMonitoredService')) {
+  $('addMonitoredService').onclick = () => {
+    monitoredServices.push({
+      id: 'svc-' + Date.now().toString(36),
+      name: 'Nouveau service',
+      url: 'http://',
+      enabled: true,
+    });
+    renderMonitoredServices();
+    scheduleAutoSave();
+  };
+}
+if ($('servicesProbeNow')) {
+  $('servicesProbeNow').onclick = async () => {
+    const el = $('servicesStatus');
+    if (el) el.textContent = 'Sonde…';
+    try {
+      await fetch('/api/services/probe', { method: 'POST' });
+      await refreshServicesStatus();
+    } catch (e) {
+      if (el) { el.className = 'err'; el.textContent = String(e.message || e); }
+    }
+  };
+}
+if ($('servicesClearSim')) {
+  $('servicesClearSim').onclick = async () => {
+    try {
+      await fetch('/api/services/simulate-down', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clearAll: true }),
+      });
+      await refreshServicesStatus();
+    } catch (e) {
+      const el = $('servicesStatus');
+      if (el) { el.className = 'err'; el.textContent = String(e.message || e); }
+    }
+  };
+}
+if ($('serviceProbeSeconds')) {
+  $('serviceProbeSeconds').oninput = () => scheduleAutoSave();
+}
 if ($('ntfyTopic')) {
   $('ntfyTopic').oninput = () => { updateNtfyHint(); scheduleAutoSave(); };
 }
@@ -2208,6 +2400,8 @@ const TITLES = {
   guide: 'Ce que fait le Pi',
   wifi: 'Wi‑Fi', calendar: 'Calendriers', spotify: 'Spotify / Nest',
   tuya: 'Lumières Tuya', devices: 'Appareils',
+  announce: 'Annonces',
+  services: 'Services internes',
   wallpaper: 'Fond d’écran',
   screen: 'Écran & lieu',
   display: 'Affichage',
@@ -2705,6 +2899,7 @@ function showPanel(id) {
   if (id === 'wallpaper') loadWallpapers();
   if (id === 'update') refreshAppVersion();
   if (id === 'security') loadSecurityStatus();
+  if (id === 'services') refreshServicesStatus();
   if (id === 'live') startLivePoll();
   else if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
 }

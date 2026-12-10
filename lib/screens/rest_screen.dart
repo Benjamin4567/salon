@@ -39,6 +39,8 @@ class RestScreen extends StatelessWidget {
     this.onOpenWeather,
     this.onOpenAgenda,
     this.onOpenSports,
+    this.onOpenServices,
+    this.serviceAlert,
   });
 
   final DateTime now;
@@ -72,6 +74,8 @@ class RestScreen extends StatelessWidget {
   final VoidCallback? onOpenWeather;
   final VoidCallback? onOpenAgenda;
   final VoidCallback? onOpenSports;
+  final VoidCallback? onOpenServices;
+  final String? serviceAlert;
 
   @override
   Widget build(BuildContext context) {
@@ -109,6 +113,8 @@ class RestScreen extends StatelessWidget {
         onOpenWeather: onOpenWeather,
         onOpenAgenda: onOpenAgenda,
         onOpenSports: onOpenSports,
+        onOpenServices: onOpenServices,
+        serviceAlert: serviceAlert,
       ),
     );
   }

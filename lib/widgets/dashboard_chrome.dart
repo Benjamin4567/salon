@@ -67,6 +67,11 @@ class DashSideRail extends StatelessWidget {
                 selected: page == DashPage.announce,
                 onTap: () => onSelect(DashPage.announce),
               ),
+              _RailIcon(
+                icon: Icons.monitor_heart_rounded,
+                selected: page == DashPage.services,
+                onTap: () => onSelect(DashPage.services),
+              ),
               const Spacer(),
               _RailIcon(
                 icon: Icons.nightlight_round,
