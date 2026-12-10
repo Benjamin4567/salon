@@ -64,7 +64,7 @@ class ServicesPage extends StatelessWidget {
                         crossAxisCount: cols,
                         mainAxisSpacing: 12,
                         crossAxisSpacing: 12,
-                        childAspectRatio: wide ? 1.55 : 1.35,
+                        childAspectRatio: wide ? 1.35 : 1.15,
                       ),
                       itemCount: statuses.length,
                       itemBuilder: (context, i) =>
@@ -193,6 +193,20 @@ class _HeaderBar extends StatelessWidget {
   }
 }
 
+IconData serviceMonitorIcon(String key) {
+  return switch (key) {
+    'document_scanner' || 'scanner' || 'print' => Icons.document_scanner_rounded,
+    'security' || 'shield' || 'adguard' => Icons.security_rounded,
+    'dns' || 'router' => Icons.dns_rounded,
+    'storage' || 'nas' => Icons.storage_rounded,
+    'home' || 'home_assistant' => Icons.home_rounded,
+    'cloud' => Icons.cloud_rounded,
+    'computer' || 'server' => Icons.dns_rounded,
+    'mail' => Icons.mail_rounded,
+    _ => Icons.monitor_heart_rounded,
+  };
+}
+
 class _ServiceTile extends StatelessWidget {
   const _ServiceTile({required this.status});
 
@@ -208,6 +222,9 @@ class _ServiceTile extends StatelessWidget {
     final checked = status.checkedAt == null
         ? '—'
         : DateFormat('HH:mm:ss').format(status.checkedAt!.toLocal());
+    final desc = status.description.trim().isEmpty
+        ? 'Service interne du réseau salon.'
+        : status.description.trim();
 
     final accent = status.simulatedDown
         ? SalonTheme.sand
@@ -255,18 +272,16 @@ class _ServiceTile extends StatelessWidget {
               Row(
                 children: [
                   Container(
-                    width: 34,
-                    height: 34,
+                    width: 38,
+                    height: 38,
                     decoration: BoxDecoration(
                       color: accent.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(11),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(
-                      ok
-                          ? Icons.check_rounded
-                          : Icons.priority_high_rounded,
+                      serviceMonitorIcon(status.icon),
                       color: accent,
-                      size: 18,
+                      size: 20,
                     ),
                   ),
                   const Spacer(),
@@ -297,7 +312,7 @@ class _ServiceTile extends StatelessWidget {
               const Spacer(),
               Text(
                 status.name,
-                maxLines: 2,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontFamily: SalonTheme.uiFont,
@@ -308,24 +323,39 @@ class _ServiceTile extends StatelessWidget {
                   height: 1.15,
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 5),
+              Text(
+                desc,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: SalonTheme.uiFont,
+                  fontFamilyFallback: SalonTheme.fontFallbacks,
+                  color: Colors.white.withValues(alpha: 0.62),
+                  fontSize: 12,
+                  height: 1.25,
+                ),
+              ),
+              const SizedBox(height: 8),
               Text(
                 hostLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.42),
-                  fontSize: 12,
+                  color: Colors.white.withValues(alpha: 0.38),
+                  fontSize: 11,
                   fontFamily: SalonTheme.uiFont,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Icon(
-                    Icons.schedule_rounded,
+                    ok ? Icons.schedule_rounded : Icons.error_outline_rounded,
                     size: 13,
-                    color: Colors.white.withValues(alpha: 0.35),
+                    color: ok
+                        ? Colors.white.withValues(alpha: 0.35)
+                        : SalonTheme.danger.withValues(alpha: 0.9),
                   ),
                   const SizedBox(width: 5),
                   Expanded(

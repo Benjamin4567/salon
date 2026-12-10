@@ -235,6 +235,8 @@ class AppConfig {
       name: 'Scan to mail',
       url: 'http://192.168.0.34:5090/',
       enabled: true,
+      icon: 'document_scanner',
+      description: 'Envoie les scans de l’imprimante vers la messagerie.',
     ),
   ];
 
@@ -855,12 +857,20 @@ class MonitoredService {
     required this.name,
     required this.url,
     this.enabled = true,
+    this.icon = 'dns',
+    this.description = '',
   });
 
   final String id;
   final String name;
   final String url;
   final bool enabled;
+
+  /// Clé Material (ex. document_scanner, security, dns).
+  final String icon;
+
+  /// Court texte affiché sur la carte moniteur.
+  final String description;
 
   static MonitoredService? fromJson(Map<String, dynamic> json) {
     final id = (json['id'] as String? ?? '').trim();
@@ -872,7 +882,45 @@ class MonitoredService {
       name: name,
       url: url,
       enabled: json['enabled'] != false,
+      icon: (json['icon'] as String? ?? '').trim().isEmpty
+          ? _guessIcon(id, name)
+          : (json['icon'] as String).trim(),
+      description: (json['description'] as String? ?? '').trim().isEmpty
+          ? _guessDescription(id, name)
+          : (json['description'] as String).trim(),
     );
+  }
+
+  static String _guessIcon(String id, String name) {
+    final blob = '$id $name'.toLowerCase();
+    if (blob.contains('scan') || blob.contains('mail') || blob.contains('print')) {
+      return 'document_scanner';
+    }
+    if (blob.contains('adguard') ||
+        blob.contains('dns') ||
+        blob.contains('pihole') ||
+        blob.contains('guard')) {
+      return 'security';
+    }
+    if (blob.contains('nas') || blob.contains('syno') || blob.contains('file')) {
+      return 'storage';
+    }
+    if (blob.contains('ha') || blob.contains('home')) return 'home';
+    return 'dns';
+  }
+
+  static String _guessDescription(String id, String name) {
+    final blob = '$id $name'.toLowerCase();
+    if (blob.contains('scan') || blob.contains('mail')) {
+      return 'Envoie les scans de l’imprimante vers la messagerie.';
+    }
+    if (blob.contains('adguard') || blob.contains('pihole')) {
+      return 'Filtrage DNS / blocage des pubs sur le réseau.';
+    }
+    if (blob.contains('nas') || blob.contains('syno')) {
+      return 'Stockage et services du NAS.';
+    }
+    return 'Service interne du réseau salon.';
   }
 
   Map<String, dynamic> toJson() => {
@@ -880,6 +928,8 @@ class MonitoredService {
         'name': name,
         'url': url,
         'enabled': enabled,
+        'icon': icon,
+        'description': description,
       };
 }
 

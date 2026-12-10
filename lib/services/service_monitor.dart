@@ -24,6 +24,8 @@ class ServiceMonitor extends ChangeNotifier {
             id: s.id,
             name: s.name,
             url: s.url,
+            icon: s.icon,
+            description: s.description,
             up: true,
             checkedAt: null,
           );
@@ -31,6 +33,8 @@ class ServiceMonitor extends ChangeNotifier {
         base.copyWith(
           name: s.name,
           url: s.url,
+          icon: s.icon,
+          description: s.description,
           simulatedDown: _simulatedDown.contains(s.id),
         ),
       );
@@ -108,6 +112,8 @@ class ServiceMonitor extends ChangeNotifier {
         id: s.id,
         name: s.name,
         url: s.url,
+        icon: s.icon,
+        description: s.description,
         up: up,
         latencyMs: ms,
         statusCode: res.statusCode,
@@ -119,6 +125,8 @@ class ServiceMonitor extends ChangeNotifier {
         id: s.id,
         name: s.name,
         url: s.url,
+        icon: s.icon,
+        description: s.description,
         up: false,
         latencyMs: DateTime.now().difference(started).inMilliseconds,
         error: e.toString().replaceFirst('Exception: ', ''),
@@ -142,6 +150,8 @@ class ServiceProbeResult {
     required this.name,
     required this.url,
     required this.up,
+    this.icon = 'dns',
+    this.description = '',
     this.latencyMs,
     this.statusCode,
     this.error,
@@ -152,6 +162,8 @@ class ServiceProbeResult {
   final String id;
   final String name;
   final String url;
+  final String icon;
+  final String description;
   final bool up;
   final int? latencyMs;
   final int? statusCode;
@@ -164,6 +176,8 @@ class ServiceProbeResult {
   ServiceProbeResult copyWith({
     String? name,
     String? url,
+    String? icon,
+    String? description,
     bool? up,
     int? latencyMs,
     int? statusCode,
@@ -175,6 +189,8 @@ class ServiceProbeResult {
       id: id,
       name: name ?? this.name,
       url: url ?? this.url,
+      icon: icon ?? this.icon,
+      description: description ?? this.description,
       up: up ?? this.up,
       latencyMs: latencyMs ?? this.latencyMs,
       statusCode: statusCode ?? this.statusCode,
@@ -188,6 +204,8 @@ class ServiceProbeResult {
         'id': id,
         'name': name,
         'url': url,
+        'icon': icon,
+        'description': description,
         'up': up,
         'effectiveUp': effectiveUp,
         'simulatedDown': simulatedDown,

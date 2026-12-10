@@ -198,6 +198,19 @@ class WifiService {
       }
     }
 
+    // DNS fixe routeur (évite AdGuard / DHCP qui tombe si le filtre est down).
+    await _run([
+      'nmcli',
+      'connection',
+      'modify',
+      ssid,
+      'ipv4.ignore-auto-dns',
+      'yes',
+      'ipv4.dns',
+      '192.168.0.1',
+    ], allowFail: true);
+    await _run(['nmcli', 'connection', 'up', ssid], allowFail: true);
+
     return status();
   }
 

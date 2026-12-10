@@ -86,6 +86,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Timer? _musicPoll;
   bool _serviceProbeBusy = false;
   final ServiceMonitor _services = ServiceMonitor.instance;
+  /// Services déjà alertés ntfy tant qu’ils restent DOWN (évite le spam).
+  final Set<String> _serviceDownAlerted = {};
   Timer? _bindWatchdog;
   Timer? _sportsRefresh;
   Timer? _liveScorePoll;
@@ -255,6 +257,38 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (!mounted) return;
     setState(() {});
     _publishRuntime();
+    _checkServiceDownAlerts();
+  }
+
+  void _checkServiceDownAlerts() {
+    for (final s in _services.statuses) {
+      if (!s.effectiveUp) {
+        if (_serviceDownAlerted.add(s.id)) {
+          unawaited(_notifyServiceDown(s));
+        }
+      } else {
+        _serviceDownAlerted.remove(s.id);
+      }
+    }
+  }
+
+  Future<void> _notifyServiceDown(ServiceProbeResult s) async {
+    if (!_config.ntfyConfigured) return;
+    final host = Uri.tryParse(s.url)?.host ?? s.url;
+    final detail = (s.error ?? 'injoignable').trim();
+    final sim = s.simulatedDown ? ' (test)' : '';
+    try {
+      await _ntfy.send(
+        title: '${s.name} indisponible$sim',
+        body: detail.isEmpty
+            ? 'Le service $host ne répond plus.'
+            : '$host — $detail',
+        key: 'svc-down-${s.id}',
+        tags: 'warning',
+      );
+    } catch (e) {
+      debugPrint('ntfy service down: $e');
+    }
   }
 
   void _restartPeriodicTimers() {
@@ -943,6 +977,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     try {
       _services.updateConfig(_config);
       await _services.probeAll();
+      _checkServiceDownAlerts();
     } catch (e) {
       debugPrint('Probe services: $e');
     } finally {

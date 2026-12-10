@@ -66,10 +66,17 @@ class NtfyAnnounceService {
       payload['tags'] = [tags.trim()];
     }
 
+    final headers = <String, String>{
+      'Content-Type': 'application/json; charset=utf-8',
+    };
+    final token = config.ntfyToken.trim();
+    if (token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
     final response = await http
         .post(
           uri,
-          headers: const {'Content-Type': 'application/json; charset=utf-8'},
+          headers: headers,
           body: jsonEncode(payload),
         )
         .timeout(const Duration(seconds: 12));

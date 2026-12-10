@@ -1459,7 +1459,14 @@ function updateNtfyHint() {
 
 function defaultMonitoredServices() {
   return [
-    { id: 'scan-to-mail', name: 'Scan to mail', url: 'http://192.168.0.34:5090/', enabled: true },
+    {
+      id: 'scan-to-mail',
+      name: 'Scan to mail',
+      url: 'http://192.168.0.34:5090/',
+      enabled: true,
+      icon: 'document_scanner',
+      description: 'Envoie les scans de l’imprimante vers la messagerie.',
+    },
   ];
 }
 
@@ -1481,6 +1488,16 @@ function serviceCard(s, i) {
     </div>
     <label>URL à sonder</label>
     <input data-si="${i}" data-sk="url" value="${esc(s.url || '')}" placeholder="http://192.168.0.34:5090/"/>
+    <div class="grid2" style="margin-top:8px">
+      <div>
+        <label>Icône</label>
+        <input data-si="${i}" data-sk="icon" value="${esc(s.icon || 'dns')}" placeholder="document_scanner / security / dns"/>
+      </div>
+      <div>
+        <label>Description</label>
+        <input data-si="${i}" data-sk="description" value="${esc(s.description || '')}" placeholder="À quoi sert ce service"/>
+      </div>
+    </div>
     <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <label class="inline"><input type="checkbox" data-si="${i}" data-sk="enabled" ${s.enabled !== false ? 'checked' : ''}/> Actif</label>
       <button type="button" class="btn ghost" data-ssim="${i}">Simuler DOWN</button>
@@ -1764,6 +1781,8 @@ function collect() {
       name: (s.name || 'Service').trim(),
       url: (s.url || '').trim(),
       enabled: s.enabled !== false,
+      icon: (s.icon || 'dns').toString().trim() || 'dns',
+      description: (s.description || '').toString().trim(),
     })).filter(s => s.url),
   };
   return { ..._legacyCfg, ...out, briefEnabled: false, autoShowMorningBrief: false };
@@ -2123,6 +2142,8 @@ if ($('addMonitoredService')) {
       name: 'Nouveau service',
       url: 'http://',
       enabled: true,
+      icon: 'dns',
+      description: '',
     });
     renderMonitoredServices();
     scheduleAutoSave();
