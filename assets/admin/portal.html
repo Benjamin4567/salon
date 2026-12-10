@@ -1875,9 +1875,6 @@ async function refreshSpotifyAccountLabel() {
     }
     const n = (typeof total === 'number') ? (' · ' + total + ' playlist(s) API') : '';
     el.innerHTML = 'Compte Spotify connecté : <strong>' + esc(user) + '</strong>' + n;
-    if (/nest|google/i.test(user)) {
-      el.innerHTML += '<br><span class="err">Ce n’est pas ton compte perso — déconnecte, déconnecte-toi de Spotify dans le navigateur, puis reconnecte avec Benjamin.fontaine.</span>';
-    }
   } catch (_) {}
 }
 
@@ -1894,11 +1891,6 @@ $('spotifyConnect').onclick = async () => {
       );
       return;
     }
-    alert(
-      'Important : dans le navigateur, connecte-toi avec ton compte Spotify perso (ex. Benjamin.fontaine),\n' +
-      'pas le compte « Google Nest Mini ».\n\n' +
-      'Si besoin : spotify.com → déconnexion, puis continue.'
-    );
     const cfg = collect();
     await fetch('/api/config', {
       method: 'PUT',
