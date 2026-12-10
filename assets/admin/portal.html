@@ -899,6 +899,7 @@
             (téléphone → Nest), le mural bascule en contrôle Cast (play/pause/skip/volume).
           </p>
           <p class="hint" id="spotifyStatus">Refresh token : non connecté</p>
+          <p class="lead" id="spotifyAccount" style="margin-top:6px"></p>
           <div class="actions">
             <button type="button" class="btn-primary" id="spotifyConnect">Connecter Spotify</button>
             <button type="button" class="btn-ghost" id="spotifyDisconnect">Changer de compte</button>
@@ -1655,7 +1656,11 @@ function fill(cfg) {
   $('spotifyStatus').textContent = tok
     ? ('Refresh token : OK · Nest id : ' + (cfg.spotifyNestDeviceId ? 'memorise' : 'pas encore'))
     : 'Refresh token : non connecte';
-  if (tok) { try { loadSpotifyPlaylistPicker(); } catch (_) {} }
+  if ($('spotifyAccount')) $('spotifyAccount').textContent = '';
+  if (tok) {
+    try { loadSpotifyPlaylistPicker(); } catch (_) {}
+    try { refreshSpotifyAccountLabel(); } catch (_) {}
+  }
   const tuya = cfg.tuya || {};
   $('tuyaAccessId').value = tuya.accessId || '';
   $('tuyaAccessSecret').value = tuya.accessSecret || '';
@@ -1856,6 +1861,26 @@ async function load() {
   await refreshWifi();
 }
 
+async function refreshSpotifyAccountLabel() {
+  const el = $('spotifyAccount');
+  if (!el) return;
+  try {
+    const res = await fetch('/api/spotify/diagnose');
+    const data = await res.json();
+    const user = (data.spotifyUser || '').trim();
+    const total = data.playlistsTotal;
+    if (!user) {
+      el.textContent = '';
+      return;
+    }
+    const n = (typeof total === 'number') ? (' · ' + total + ' playlist(s) API') : '';
+    el.innerHTML = 'Compte Spotify connecté : <strong>' + esc(user) + '</strong>' + n;
+    if (/nest|google/i.test(user)) {
+      el.innerHTML += '<br><span class="err">Ce n’est pas ton compte perso — déconnecte, déconnecte-toi de Spotify dans le navigateur, puis reconnecte avec Benjamin.fontaine.</span>';
+    }
+  } catch (_) {}
+}
+
 $('spotifyConnect').onclick = async () => {
   try {
     const host = (location.hostname || '').toLowerCase();
@@ -1869,6 +1894,11 @@ $('spotifyConnect').onclick = async () => {
       );
       return;
     }
+    alert(
+      'Important : dans le navigateur, connecte-toi avec ton compte Spotify perso (ex. Benjamin.fontaine),\n' +
+      'pas le compte « Google Nest Mini ».\n\n' +
+      'Si besoin : spotify.com → déconnexion, puis continue.'
+    );
     const cfg = collect();
     await fetch('/api/config', {
       method: 'PUT',
