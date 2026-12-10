@@ -1072,6 +1072,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _publishRuntime();
   }
 
+  /// Navigation depuis un bloc accueil (ou rail).
+  void _openPage(DashPage page) {
+    if (!mounted) return;
+    setState(() => _dashPage = page);
+    _publishRuntime();
+    _armIdle();
+  }
+
   /// Sortie de veille directe vers une page (sans brief).
   void _openPageFromRest(DashPage page) {
     if (!mounted) return;
@@ -1853,6 +1861,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return MusicBar(
       playback: _playback,
       busy: _musicBusy,
+      onOpen: () => _openPage(DashPage.music),
       onStart: () => unawaited(_musicAction(_music.startMusic)),
       onPlayPause: () => unawaited(
         _musicAction(
@@ -1915,6 +1924,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           weather: _weatherData,
                           placeName: _weatherPlaceName(),
                           staleLabel: _ageLabel(_weatherFetchedAt),
+                          onOpen: () => _openPage(DashPage.weather),
                         ),
                       )
                     else
@@ -1931,6 +1941,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     usingDemo: _usingDemoCalendar,
                     staleLabel: _ageLabel(_eventsFetchedAt),
                     errors: _calendarErrors,
+                    onOpen: () => _openPage(DashPage.agenda),
                   ),
                 ),
               ],
@@ -1949,6 +1960,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   matches: _lsMatches,
                   error: _lsError,
                   maxRows: 4,
+                  onOpen: () => _openPage(DashPage.sports),
                 ),
               ),
               const SizedBox(width: 12),
@@ -1967,6 +1979,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   matches: _hockeyMatches,
                   error: _hockeyError,
                   maxRows: 4,
+                  onOpen: () => _openPage(DashPage.sports),
                 ),
               ),
             ],
@@ -2107,7 +2120,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               children: [
                 DashSideRail(
                   page: _dashPage,
-                  onSelect: (p) => setState(() => _dashPage = p),
+                  onSelect: _openPage,
                   onRest: _enterRest,
                 ),
                 const SizedBox(width: 12),

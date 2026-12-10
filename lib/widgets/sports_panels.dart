@@ -18,16 +18,19 @@ class _SportsCard extends StatelessWidget {
     required this.icon,
     required this.hasError,
     required this.body,
+    this.onOpen,
   });
 
   final String title;
   final IconData icon;
   final bool hasError;
   final Widget body;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
     return GlassCard(
+      onTap: onOpen,
       padding: _cardPadding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -135,11 +138,13 @@ class LsFixturesPanel extends StatelessWidget {
     required this.matches,
     required this.error,
     this.maxRows = 6,
+    this.onOpen,
   });
 
   final List<LsMatch> matches;
   final String? error;
   final int maxRows;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -148,6 +153,7 @@ class LsFixturesPanel extends StatelessWidget {
       title: 'LAUSANNE-SPORT',
       icon: Icons.sports_soccer,
       hasError: hasError,
+      onOpen: onOpen,
       body: hasError
           ? _statusText('Matchs indisponibles', error: true)
           : matches.isEmpty
@@ -356,11 +362,13 @@ class HockeyFixturesPanel extends StatelessWidget {
     required this.matches,
     required this.error,
     this.maxRows = 10,
+    this.onOpen,
   });
 
   final List<HockeyMatch> matches;
   final String? error;
   final int maxRows;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -369,6 +377,7 @@ class HockeyFixturesPanel extends StatelessWidget {
       title: 'FRIBOURG-GOTTÉRON',
       icon: Icons.sports_hockey,
       hasError: hasError,
+      onOpen: onOpen,
       body: hasError
           ? _statusText('Matchs indisponibles', error: true)
           : matches.isEmpty

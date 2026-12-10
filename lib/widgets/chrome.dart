@@ -71,6 +71,7 @@ class GlassCard extends StatelessWidget {
     this.filled = true,
     this.glow = false,
     this.clipContent = true,
+    this.onTap,
   });
 
   final Widget child;
@@ -81,71 +82,86 @@ class GlassCard extends StatelessWidget {
   /// false = laisse les glyphes/ombres dépasser (évite coupe horloge).
   final bool clipContent;
 
+  /// Ouvre la page liée (accueil → détail).
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
     final radius = SalonTheme.radiusLg;
+    late final Widget card;
     if (!filled) {
-      return DecoratedBox(
+      card = DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: radius,
           border: Border.all(color: SalonTheme.glassBorder),
         ),
         child: Padding(padding: padding, child: child),
       );
-    }
+    } else {
+      final decoration = BoxDecoration(
+        borderRadius: radius,
+        color: SalonTheme.glass,
+        border: Border.all(color: SalonTheme.glassBorder),
+        boxShadow: SalonTheme.softLift,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: 0.10),
+            Colors.white.withValues(alpha: 0.03),
+            Colors.black.withValues(alpha: 0.22),
+          ],
+        ),
+      );
 
-    final decoration = BoxDecoration(
-      borderRadius: radius,
-      color: SalonTheme.glass,
-      border: Border.all(color: SalonTheme.glassBorder),
-      boxShadow: SalonTheme.softLift,
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Colors.white.withValues(alpha: 0.10),
-          Colors.white.withValues(alpha: 0.03),
-          Colors.black.withValues(alpha: 0.22),
-        ],
-      ),
-    );
-
-    final body = Stack(
-      clipBehavior: Clip.none,
-      children: [
-        if (glow)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(-0.5, -0.7),
-                    radius: 1.15,
-                    colors: [
-                      SalonTheme.accent.withValues(alpha: 0.10),
-                      Colors.transparent,
-                    ],
+      final body = Stack(
+        clipBehavior: Clip.none,
+        children: [
+          if (glow)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(-0.5, -0.7),
+                      radius: 1.15,
+                      colors: [
+                        SalonTheme.accent.withValues(alpha: 0.10),
+                        Colors.transparent,
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        Padding(padding: padding, child: child),
-      ],
-    );
+          Padding(padding: padding, child: child),
+        ],
+      );
 
-    // clipContent:false → pas de ClipRRect ni BackdropFilter :
-    // le blur crée un saveLayer qui coupe les glyphes (bande sur HH:mm).
-    if (!clipContent) {
-      return DecoratedBox(decoration: decoration, child: body);
+      // clipContent:false → pas de ClipRRect ni BackdropFilter :
+      // le blur crée un saveLayer qui coupe les glyphes (bande sur HH:mm).
+      if (!clipContent) {
+        card = DecoratedBox(decoration: decoration, child: body);
+      } else {
+        card = ClipRRect(
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+            child: DecoratedBox(decoration: decoration, child: body),
+          ),
+        );
+      }
     }
 
-    return ClipRRect(
+    if (onTap == null) return card;
+    return Material(
+      color: Colors.transparent,
       borderRadius: radius,
-      clipBehavior: Clip.antiAlias,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-        child: DecoratedBox(decoration: decoration, child: body),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        child: card,
       ),
     );
   }

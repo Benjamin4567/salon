@@ -14,6 +14,7 @@ class WeatherPanel extends StatelessWidget {
     this.staleLabel,
     this.compact = false,
     this.week = false,
+    this.onOpen,
   });
 
   final WeatherSnapshot? weather;
@@ -25,6 +26,9 @@ class WeatherPanel extends StatelessWidget {
 
   /// Bloc sous l’agenda : actuel + prévisions 7 jours.
   final bool week;
+
+  /// Clic → page Météo.
+  final VoidCallback? onOpen;
 
   Widget _buildCompact(WeatherSnapshot data) {
     final place =
@@ -241,6 +245,7 @@ class WeatherPanel extends StatelessWidget {
     final data = weather;
     if (week) {
       return GlassCard(
+        onTap: onOpen,
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: data == null
             ? const Center(
@@ -257,6 +262,7 @@ class WeatherPanel extends StatelessWidget {
     }
     if (compact) {
       return GlassCard(
+        onTap: onOpen,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         child: data == null
             ? const Center(
@@ -272,6 +278,7 @@ class WeatherPanel extends StatelessWidget {
       );
     }
     return GlassCard(
+      onTap: onOpen,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: data == null
           ? const Center(

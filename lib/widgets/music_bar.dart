@@ -16,6 +16,7 @@ class MusicBar extends StatelessWidget {
     required this.onStart,
     this.onVolumeDown,
     this.onVolumeUp,
+    this.onOpen,
   });
 
   final NestPlayback? playback;
@@ -28,6 +29,9 @@ class MusicBar extends StatelessWidget {
   final VoidCallback? onVolumeDown;
   final VoidCallback? onVolumeUp;
 
+  /// Clic hors boutons → page Musique.
+  final VoidCallback? onOpen;
+
   @override
   Widget build(BuildContext context) {
     final p = playback;
@@ -35,7 +39,7 @@ class MusicBar extends StatelessWidget {
     final playing = p?.playing == true;
     final volPct = p?.volume == null ? null : (p!.volume! * 100).round();
 
-    return DecoratedBox(
+    final bar = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: SalonTheme.radiusMd,
         border: Border.all(
@@ -59,47 +63,60 @@ class MusicBar extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.graphic_eq_rounded,
-                  color: hasSession ? SalonTheme.sand : SalonTheme.sandDim,
-                  size: 18,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 320),
-                    child: Text(
-                      hasSession
-                          ? p.displayTitle
-                          : (p?.error ?? 'Musique'),
-                      key: ValueKey(hasSession ? p.displayTitle : p?.error),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: SalonTheme.uiFont,
-                        fontFamilyFallback: SalonTheme.fontFallbacks,
-                        color: p?.error != null && !hasSession
-                            ? SalonTheme.danger
-                            : SalonTheme.text,
-                        fontWeight: FontWeight.w500,
-                        fontSize: 13,
-                        letterSpacing: 0.15,
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onOpen,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.graphic_eq_rounded,
+                        color:
+                            hasSession ? SalonTheme.sand : SalonTheme.sandDim,
+                        size: 18,
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 320),
+                          child: Text(
+                            hasSession
+                                ? p.displayTitle
+                                : (p?.error ?? 'Musique'),
+                            key: ValueKey(
+                              hasSession ? p.displayTitle : p?.error,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: SalonTheme.uiFont,
+                              fontFamilyFallback: SalonTheme.fontFallbacks,
+                              color: p?.error != null && !hasSession
+                                  ? SalonTheme.danger
+                                  : SalonTheme.text,
+                              fontWeight: FontWeight.w500,
+                              fontSize: 13,
+                              letterSpacing: 0.15,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (busy)
+                        const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.5,
+                            color: SalonTheme.sand,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-                if (busy)
-                  const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 1.5,
-                      color: SalonTheme.sand,
-                    ),
-                  ),
-              ],
+              ),
             ),
             const SizedBox(height: 8),
             FittedBox(
@@ -154,6 +171,12 @@ class MusicBar extends StatelessWidget {
           ],
         ),
       ),
+    );
+
+    if (onOpen == null) return bar;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: bar,
     );
   }
 }

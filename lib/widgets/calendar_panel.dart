@@ -18,6 +18,7 @@ class CalendarPanel extends StatelessWidget {
     this.usingDemo = false,
     this.staleLabel,
     this.errors = const [],
+    this.onOpen,
   });
 
   final List<CalendarEvent> events;
@@ -28,11 +29,15 @@ class CalendarPanel extends StatelessWidget {
   /// Erreurs iCal lisibles (pas de TimeoutException brut).
   final List<String> errors;
 
+  /// Clic → page Agenda.
+  final VoidCallback? onOpen;
+
   @override
   Widget build(BuildContext context) {
     // GlassCard hors du ticker → le BackdropFilter ne se reconstruit pas
     // chaque seconde (source fréquente de clinotement sur le Pi).
     return GlassCard(
+      onTap: onOpen,
       child: _CalendarLiveBody(
         events: events,
         now: now,
