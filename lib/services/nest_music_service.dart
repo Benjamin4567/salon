@@ -1280,6 +1280,60 @@ class NestMusicService {
       out['token'] = '$e'.replaceFirst('Bad state: ', '');
       return out;
     }
+    try {
+      final me = await http
+          .get(
+            Uri.parse('https://api.spotify.com/v1/me'),
+            headers: _authHeaders(),
+          )
+          .timeout(const Duration(seconds: 10));
+      out['meHttp'] = me.statusCode;
+      if (me.statusCode < 300) {
+        final m = jsonDecode(me.body) as Map<String, dynamic>;
+        out['spotifyUser'] = '${m['display_name'] ?? ''}'.trim();
+        out['spotifyUserId'] = '${m['id'] ?? ''}'.trim();
+        out['spotifyProduct'] = '${m['product'] ?? ''}'.trim();
+      } else {
+        out['meError'] = _spotifyErr(me);
+      }
+    } catch (e) {
+      out['meError'] = '$e'.replaceFirst('Bad state: ', '');
+    }
+    try {
+      final pl = await http
+          .get(
+            Uri.parse('https://api.spotify.com/v1/me/playlists')
+                .replace(queryParameters: {'limit': '50', 'offset': '0'}),
+            headers: _authHeaders(),
+          )
+          .timeout(const Duration(seconds: 15));
+      out['playlistsHttp'] = pl.statusCode;
+      if (pl.statusCode < 300) {
+        final m = jsonDecode(pl.body) as Map<String, dynamic>;
+        final items = m['items'] as List<dynamic>? ?? const [];
+        var nulls = 0;
+        final names = <String>[];
+        for (final raw in items) {
+          if (raw == null) {
+            nulls += 1;
+            continue;
+          }
+          if (raw is Map) {
+            final n = '${raw['name'] ?? ''}'.trim();
+            if (n.isNotEmpty) names.add(n);
+          }
+        }
+        out['playlistsTotal'] = (m['total'] as num?)?.toInt() ?? names.length;
+        out['playlistsPage'] = items.length;
+        out['playlistsNull'] = nulls;
+        out['playlistsNames'] = names;
+        out['playlistsNext'] = '${m['next'] ?? ''}'.trim().isNotEmpty;
+      } else {
+        out['playlistsError'] = _spotifyErr(pl);
+      }
+    } catch (e) {
+      out['playlistsError'] = '$e'.replaceFirst('Bad state: ', '');
+    }
     // Pas de réveil Cast ici (évite TV / Chromecast). Liste Connect seulement.
     try {
       final devices = await _listSpotifyDevices();

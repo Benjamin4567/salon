@@ -93,9 +93,10 @@ class _MusicPageState extends State<MusicPage> {
       String? hint;
       if (real <= 1) {
         hint =
-            'Peu de playlists visibles — sur :8080 reconnecte Spotify '
-            '(accepter tous les droits) puis actualise. '
-            'Les « Made for You » n’apparaissent pas toujours via l’API.';
+            'Seulement $real playlist via Spotify. '
+            'Vérifie le compte connecté (portail → Spotify), '
+            'reconnecte avec tous les droits, puis actualise. '
+            'Les playlists « Made for You » / algo n’apparaissent souvent pas.';
       }
       setState(() {
         _playlists = list;

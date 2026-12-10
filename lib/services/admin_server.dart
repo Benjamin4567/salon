@@ -1380,6 +1380,8 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
           'ok': true,
           'showLiked': controller.config.spotifyShowLiked,
           'visibleIds': controller.config.spotifyVisiblePlaylistIds,
+          'spotifyUser': music.lastSpotifyUserLabel,
+          'apiTotal': music.lastSpotifyPlaylistTotal,
           'playlists': list
               .where((p) => !p.isLikedSongs)
               .map((p) => {
@@ -1388,6 +1390,7 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
                     'uri': p.uri,
                     'imageUrl': p.imageUrl,
                     'trackCount': p.trackCount,
+                    'canBrowse': p.canBrowse,
                   })
               .toList(),
         });
