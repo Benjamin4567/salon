@@ -101,13 +101,21 @@ class ServiceMonitor extends ChangeNotifier {
 
   Future<ServiceProbeResult> _probeOne(MonitoredService s) async {
     final started = DateTime.now();
+    final client = http.Client();
     try {
       final uri = Uri.parse(s.url);
-      final res = await http
-          .get(uri, headers: const {'User-Agent': 'salon-pi/service-monitor'})
-          .timeout(const Duration(seconds: 5));
+      // Ne pas suivre les redirects : Scan to mail répond 302 → /login
+      // (page lente) ; suivre la chaîne dépasse le timeout alors que le
+      // service est bien UP.
+      final req = http.Request('GET', uri)
+        ..headers['User-Agent'] = 'salon-pi/service-monitor'
+        ..followRedirects = false;
+      final streamed =
+          await client.send(req).timeout(const Duration(seconds: 5));
+      await streamed.stream.drain<void>();
       final ms = DateTime.now().difference(started).inMilliseconds;
-      final up = res.statusCode >= 200 && res.statusCode < 500;
+      final code = streamed.statusCode;
+      final up = code >= 200 && code < 500;
       return ServiceProbeResult(
         id: s.id,
         name: s.name,
@@ -116,8 +124,8 @@ class ServiceMonitor extends ChangeNotifier {
         description: s.description,
         up: up,
         latencyMs: ms,
-        statusCode: res.statusCode,
-        error: up ? null : 'HTTP ${res.statusCode}',
+        statusCode: code,
+        error: up ? null : 'HTTP $code',
         checkedAt: DateTime.now(),
       );
     } catch (e) {
@@ -132,6 +140,8 @@ class ServiceMonitor extends ChangeNotifier {
         error: e.toString().replaceFirst('Exception: ', ''),
         checkedAt: DateTime.now(),
       );
+    } finally {
+      client.close();
     }
   }
 
