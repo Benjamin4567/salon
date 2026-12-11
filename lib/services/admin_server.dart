@@ -27,7 +27,7 @@ import 'service_monitor.dart';
 import 'wallpaper_store.dart';
 import 'wifi_service.dart';
 
-/// Session portail (local MFA ou Active Directory).
+/// Session portail (Active Directory). Expire après 1 h d’inactivité.
 class PortalSession {
   PortalSession({
     required this.user,
@@ -35,15 +35,29 @@ class PortalSession {
     required this.source,
     required this.expires,
     this.displayName = '',
-  });
+    DateTime? lastActivity,
+  }) : lastActivity = lastActivity ?? DateTime.now();
 
   final String user;
   final String role; // admin | viewer
   final String source; // local | ad
   final DateTime expires;
   final String displayName;
+  final DateTime lastActivity;
 
   bool get isAdmin => role == 'admin';
+
+  PortalSession touched(Duration idleTtl) {
+    final now = DateTime.now();
+    return PortalSession(
+      user: user,
+      role: role,
+      source: source,
+      displayName: displayName,
+      lastActivity: now,
+      expires: now.add(idleTtl),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'user': user,
@@ -51,6 +65,7 @@ class PortalSession {
         'source': source,
         'expires': expires.toUtc().toIso8601String(),
         'displayName': displayName,
+        'lastActivity': lastActivity.toUtc().toIso8601String(),
       };
 
   static PortalSession? fromJson(String token, Map<String, dynamic> json) {
@@ -58,6 +73,7 @@ class PortalSession {
     if (exp == null) return null;
     final user = (json['user'] as String? ?? '').trim();
     if (user.isEmpty) return null;
+    final last = DateTime.tryParse('${json['lastActivity'] ?? ''}') ?? exp;
     return PortalSession(
       user: user,
       role: (json['role'] as String? ?? 'viewer').trim() == 'admin'
@@ -66,6 +82,7 @@ class PortalSession {
       source: (json['source'] as String? ?? 'local').trim(),
       expires: exp,
       displayName: (json['displayName'] as String? ?? user).trim(),
+      lastActivity: last,
     );
   }
 }
@@ -106,9 +123,23 @@ class AdminServer {
   }
 
   static const _sessionCookie = 'salon_session';
-  static const _sessionTtl = Duration(hours: 8);
-  static const _sessionTtlRemember = Duration(days: 30);
+  /// Comme Scan to mail : 1 h sans activité → déconnexion.
+  static const _sessionTtl = Duration(hours: 1);
   static const _mfaPendingTtl = Duration(minutes: 5);
+
+  static const _fsAllowedRoots = <String>[
+    '/home/salon',
+    '/var/lib/salon',
+    '/opt/salon',
+    '/tmp',
+  ];
+
+  static const _fsDeniedNameFragments = <String>[
+    'master.key',
+    'sessions.json',
+    'ldap.env',
+    '.enc',
+  ];
 
   Future<String> _portalHtml() async {
     return _cachedPortalHtml ??=
@@ -174,7 +205,8 @@ class AdminServer {
   Future<void> start() async {
     if (_server != null) return;
     await loadPersistedSessions();
-    final server = await HttpServer.bind(InternetAddress.anyIPv4, port);
+    // Écoute loopback uniquement — nginx (:8080) proxy vers ici.
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
     _server = server;
     server.listen(_handle);
   }
@@ -197,11 +229,24 @@ class AdminServer {
       ..set('Cache-Control', 'no-store');
   }
 
-  String? _clientIp(HttpRequest request) =>
-      request.connectionInfo?.remoteAddress.address;
+  /// IP client réelle derrière nginx (sinon peer TCP).
+  String _clientIp(HttpRequest request) {
+    final peer = request.connectionInfo?.remoteAddress;
+    final peerIsLoopback = peer?.isLoopback == true;
+    if (peerIsLoopback) {
+      final realIp = (request.headers.value('x-real-ip') ?? '').trim();
+      if (realIp.isNotEmpty) return realIp;
+      final xff = (request.headers.value('x-forwarded-for') ?? '').trim();
+      if (xff.isNotEmpty) {
+        // Premier hop = client d’origine (nginx ajoute à la fin).
+        return xff.split(',').first.trim();
+      }
+    }
+    return peer?.address ?? 'unknown';
+  }
 
   bool _rateLimited(HttpRequest request) {
-    final ip = _clientIp(request) ?? 'unknown';
+    final ip = _clientIp(request);
     final now = DateTime.now();
     final list = (_loginFails[ip] ?? [])
         .where((t) => now.difference(t) < const Duration(minutes: 5))
@@ -211,15 +256,14 @@ class AdminServer {
   }
 
   void _recordLoginFail(HttpRequest request) {
-    final ip = _clientIp(request) ?? 'unknown';
+    final ip = _clientIp(request);
     final list = _loginFails[ip] ?? [];
     list.add(DateTime.now());
     _loginFails[ip] = list;
   }
 
   void _clearLoginFails(HttpRequest request) {
-    final ip = _clientIp(request);
-    if (ip != null) _loginFails.remove(ip);
+    _loginFails.remove(_clientIp(request));
   }
 
   String? _sessionToken(HttpRequest request) {
@@ -232,16 +276,28 @@ class AdminServer {
     return null;
   }
 
-  PortalSession? _sessionOf(HttpRequest request) {
+  PortalSession? _sessionOf(HttpRequest request, {bool touch = false}) {
     final token = _sessionToken(request);
     if (token == null) return null;
     final session = _sessions[token];
     if (session == null) return null;
-    if (DateTime.now().isAfter(session.expires)) {
+    final now = DateTime.now();
+    // Idle 1 h (Scan to mail) : lastActivity OU expires.
+    final idleDeadline = session.lastActivity.add(_sessionTtl);
+    if (now.isAfter(session.expires) || now.isAfter(idleDeadline)) {
       _sessions.remove(token);
+      unawaited(_persistSessions());
       return null;
     }
-    return session;
+    if (!touch) return session;
+    final refreshed = session.touched(_sessionTtl);
+    _sessions[token] = refreshed;
+    _setSessionCookie(request, token);
+    // Persistance allégée : au plus toutes les ~2 min.
+    if (now.difference(session.lastActivity) > const Duration(minutes: 2)) {
+      unawaited(_persistSessions());
+    }
+    return refreshed;
   }
 
   bool _hasValidSession(HttpRequest request) => _sessionOf(request) != null;
@@ -332,10 +388,9 @@ class AdminServer {
     return null;
   }
 
-  /// Scripts sur le même Pi (loopback + bridge Docker 172.16–31).
-  /// Le LAN 192.168.x reste protégé (session / Basic / MFA).
-  /// Derrière nginx : le peer est 127.0.0.1 — on refuse le bypass si
-  /// `X-Forwarded-For` est présent (client réel hors machine).
+  /// Scripts HA sur le Pi uniquement (loopback).
+  /// Derrière nginx : X-Forwarded-For / X-Real-IP → jamais trusted.
+  /// Plus de confiance automatique du subnet Docker 172.16–31.
   bool _isTrustedLocal(HttpRequest request) {
     final forwarded = (request.headers.value('x-forwarded-for') ?? '').trim();
     if (forwarded.isNotEmpty) return false;
@@ -344,17 +399,7 @@ class AdminServer {
       return false;
     }
     final ip = request.connectionInfo?.remoteAddress;
-    if (ip == null) return false;
-    if (ip.isLoopback) return true;
-    final a = ip.address;
-    if (a.startsWith('172.')) {
-      final parts = a.split('.');
-      if (parts.length >= 2) {
-        final second = int.tryParse(parts[1]) ?? -1;
-        if (second >= 16 && second <= 31) return true;
-      }
-    }
-    return false;
+    return ip != null && ip.isLoopback;
   }
 
   File _sessionsFile() {
@@ -562,7 +607,6 @@ class AdminServer {
           jsonEncode({
             'ok': false,
             'error': 'Identifiants incorrects',
-            'detail': ad.error,
           }),
         )
         ..close();
@@ -591,23 +635,14 @@ class AdminServer {
     final wantsJson = ct.contains('json');
     String mfaToken = '';
     String code = '';
-    var remember = false;
     if (wantsJson) {
       final map = jsonDecode(raw.isEmpty ? '{}' : raw) as Map<String, dynamic>;
       mfaToken = (map['mfaToken'] ?? map['t'] ?? '').toString();
       code = (map['code'] ?? map['totp'] ?? '').toString();
-      final r = map['remember'];
-      remember = r == true ||
-          r == 1 ||
-          '$r'.toLowerCase() == 'true' ||
-          '$r' == '1' ||
-          '$r'.toLowerCase() == 'on';
     } else {
       final params = Uri.splitQueryString(raw, encoding: utf8);
       mfaToken = params['mfaToken'] ?? params['t'] ?? '';
       code = params['code'] ?? params['totp'] ?? '';
-      final r = (params['remember'] ?? '').toLowerCase();
-      remember = r == '1' || r == 'true' || r == 'on' || r == 'yes';
     }
 
     final pending = _mfaPending[mfaToken];
@@ -651,20 +686,20 @@ class AdminServer {
 
     _mfaPending.remove(mfaToken);
     _clearLoginFails(request);
-    final ttl = remember ? _sessionTtlRemember : _sessionTtl;
+    // Plus de « se souvenir 30 jours » — idle 1 h comme le login AD.
     final token = _mintSession(
       user: pending.user,
       role: 'admin',
       source: 'local',
       displayName: pending.user,
-      ttl: ttl,
+      ttl: _sessionTtl,
     );
-    _setSessionCookie(request, token, ttl: ttl);
+    _setSessionCookie(request, token);
     if (wantsJson) {
       _json(request, {
         'ok': true,
-        'remember': remember,
-        'sessionDays': remember ? 30 : null,
+        'remember': false,
+        'sessionHours': 1,
         'role': 'admin',
         'source': 'local',
       });
@@ -701,6 +736,13 @@ class AdminServer {
         return;
       }
       if (request.method == 'GET' && path == '/login/mfa') {
+        if (_adOnly) {
+          request.response
+            ..statusCode = HttpStatus.found
+            ..headers.set(HttpHeaders.locationHeader, '/login')
+            ..close();
+          return;
+        }
         final t = request.uri.queryParameters['t'] ?? '';
         final err = request.uri.queryParameters['e'] == '1';
         _html(request, _mfaHtml(mfaToken: t, error: err));
@@ -711,10 +753,21 @@ class AdminServer {
         return;
       }
       if (request.method == 'POST' && path == '/login/mfa') {
+        if (_adOnly) {
+          _unauthorized(request);
+          return;
+        }
         await _handleMfaPost(request);
         return;
       }
       if (request.method == 'GET' && path == '/setup') {
+        if (_adOnly) {
+          request.response
+            ..statusCode = HttpStatus.found
+            ..headers.set(HttpHeaders.locationHeader, '/login')
+            ..close();
+          return;
+        }
         if (security.state.setupComplete && !_authorized(request)) {
           _unauthorized(request);
           return;
@@ -759,6 +812,17 @@ class AdminServer {
           _unauthorized(request);
           return;
         }
+      }
+
+      // Glisse la fenêtre d’inactivité (1 h) sur chaque requête authentifiée.
+      if (!skipAuth) {
+        _sessionOf(request, touch: true);
+      }
+
+      // Explorateur fichiers : admin uniquement (évite fuite secrets / sessions).
+      if (path.startsWith('/api/files') && !_canWrite(request)) {
+        _forbiddenWrite(request);
+        return;
       }
 
       // Viewers AD : consultation seule (GET). Loopback HA : écriture OK.
@@ -1795,8 +1859,52 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
     return entity.absolute.path;
   }
 
+  /// Jail : racines autorisées + refuse secrets (sessions, clés, ldap.env…).
+  String? _jailFsPath(String? raw) {
+    final absolute = _resolveFsPath(raw).replaceAll('\\', '/');
+    String canonical;
+    try {
+      final type = FileSystemEntity.typeSync(absolute, followLinks: false);
+      if (type == FileSystemEntityType.notFound) {
+        canonical = absolute;
+      } else {
+        canonical =
+            File(absolute).resolveSymbolicLinksSync().replaceAll('\\', '/');
+      }
+    } catch (_) {
+      canonical = absolute;
+    }
+    while (canonical.contains('//')) {
+      canonical = canonical.replaceAll('//', '/');
+    }
+    final lower = canonical.toLowerCase();
+    for (final frag in _fsDeniedNameFragments) {
+      if (lower.contains(frag.toLowerCase())) return null;
+    }
+    if (lower.startsWith('/etc/salon') ||
+        lower.contains('/.ssh/') ||
+        lower.endsWith('/.ssh')) {
+      return null;
+    }
+    for (final root in _fsAllowedRoots) {
+      if (canonical == root || canonical.startsWith('$root/')) {
+        return canonical;
+      }
+    }
+    return null;
+  }
+
+  String? _requireFsPath(HttpRequest request, String? raw) {
+    final path = _jailFsPath(raw);
+    if (path == null) {
+      _json(request, {'ok': false, 'error': 'Chemin non autorisé'});
+    }
+    return path;
+  }
+
   Future<void> _handleFilesList(HttpRequest request) async {
-    final target = _resolveFsPath(request.uri.queryParameters['path']);
+    final target = _requireFsPath(request, request.uri.queryParameters['path']);
+    if (target == null) return;
     final type = FileSystemEntity.typeSync(target, followLinks: false);
     if (type == FileSystemEntityType.notFound) {
       _json(request, {'ok': false, 'error': 'Introuvable: $target'});
@@ -1861,18 +1969,17 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
       'disk': disk,
       'shortcuts': [
         {'label': 'Accueil', 'path': _fsHome()},
-        {'label': 'Racine /', 'path': '/'},
         {'label': 'Salon app', 'path': '/opt/salon'},
         {'label': 'Config', 'path': '/var/lib/salon'},
         {'label': 'Photos', 'path': '/var/lib/salon/photos'},
-        {'label': 'Logs', 'path': '/var/log'},
         {'label': 'Tmp', 'path': '/tmp'},
       ],
     });
   }
 
   Future<void> _handleFilesPreview(HttpRequest request) async {
-    final target = _resolveFsPath(request.uri.queryParameters['path']);
+    final target = _requireFsPath(request, request.uri.queryParameters['path']);
+    if (target == null) return;
     final file = File(target);
     if (!await file.exists()) {
       _json(request, {'ok': false, 'error': 'Fichier introuvable'});
@@ -1916,7 +2023,8 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
   }
 
   Future<void> _handleFilesDownload(HttpRequest request) async {
-    final target = _resolveFsPath(request.uri.queryParameters['path']);
+    final target = _requireFsPath(request, request.uri.queryParameters['path']);
+    if (target == null) return;
     final file = File(target);
     if (!await file.exists()) {
       request.response
@@ -1949,15 +2057,7 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
     await request.response.close();
   }
 
-  bool _fsMutableAllowed(String path) {
-    final p = path;
-    if (p == '/' || p.isEmpty) return false;
-    const blocked = ['/proc', '/sys', '/dev', '/run', '/boot'];
-    for (final b in blocked) {
-      if (p == b || p.startsWith('$b/')) return false;
-    }
-    return true;
-  }
+  bool _fsMutableAllowed(String path) => _jailFsPath(path) != null;
 
   Future<Map<String, dynamic>> _diskUsage(String path) async {
     try {
@@ -1994,7 +2094,8 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
   }
 
   Future<void> _handleFilesDisk(HttpRequest request) async {
-    final target = _resolveFsPath(request.uri.queryParameters['path']);
+    final target = _requireFsPath(request, request.uri.queryParameters['path']);
+    if (target == null) return;
     final info = await _diskUsage(target);
     _json(request, info);
   }
@@ -2010,7 +2111,8 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
 
   Future<void> _handleFilesMkdir(HttpRequest request) async {
     final map = await _readJsonBody(request);
-    final parent = _resolveFsPath(map['path']?.toString());
+    final parent = _requireFsPath(request, map['path']?.toString());
+    if (parent == null) return;
     final name = (map['name']?.toString() ?? '').trim();
     if (name.isEmpty || name.contains('/') || name.contains('\\') || name == '..') {
       request.response.statusCode = HttpStatus.badRequest;
@@ -2028,7 +2130,8 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
   }
 
   Future<void> _handleFilesUpload(HttpRequest request) async {
-    final dirPath = _resolveFsPath(request.uri.queryParameters['path']);
+    final dirPath = _requireFsPath(request, request.uri.queryParameters['path']);
+    if (dirPath == null) return;
     if (!_fsMutableAllowed(dirPath)) {
       request.response.statusCode = HttpStatus.forbidden;
       _json(request, {'ok': false, 'error': 'Dossier protégé'});
@@ -2060,13 +2163,10 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
 
   Future<void> _handleFilesRename(HttpRequest request) async {
     final map = await _readJsonBody(request);
-    final from = _resolveFsPath(map['from']?.toString());
-    final to = _resolveFsPath(map['to']?.toString());
-    if (!_fsMutableAllowed(from) || !_fsMutableAllowed(to)) {
-      request.response.statusCode = HttpStatus.forbidden;
-      _json(request, {'ok': false, 'error': 'Chemin protégé'});
-      return;
-    }
+    final from = _requireFsPath(request, map['from']?.toString());
+    if (from == null) return;
+    final to = _requireFsPath(request, map['to']?.toString());
+    if (to == null) return;
     final type = FileSystemEntity.typeSync(from, followLinks: false);
     if (type == FileSystemEntityType.notFound) {
       request.response.statusCode = HttpStatus.notFound;
@@ -2089,13 +2189,10 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
 
   Future<void> _handleFilesCopy(HttpRequest request) async {
     final map = await _readJsonBody(request);
-    final from = _resolveFsPath(map['from']?.toString());
-    final to = _resolveFsPath(map['to']?.toString());
-    if (!_fsMutableAllowed(to)) {
-      request.response.statusCode = HttpStatus.forbidden;
-      _json(request, {'ok': false, 'error': 'Destination protégée'});
-      return;
-    }
+    final from = _requireFsPath(request, map['from']?.toString());
+    if (from == null) return;
+    final to = _requireFsPath(request, map['to']?.toString());
+    if (to == null) return;
     final type = FileSystemEntity.typeSync(from, followLinks: false);
     if (type == FileSystemEntityType.notFound) {
       request.response.statusCode = HttpStatus.notFound;
@@ -2125,12 +2222,8 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
   }
 
   Future<void> _handleFilesDelete(HttpRequest request) async {
-    final target = _resolveFsPath(request.uri.queryParameters['path']);
-    if (!_fsMutableAllowed(target)) {
-      request.response.statusCode = HttpStatus.forbidden;
-      _json(request, {'ok': false, 'error': 'Chemin protégé'});
-      return;
-    }
+    final target = _requireFsPath(request, request.uri.queryParameters['path']);
+    if (target == null) return;
     final type = FileSystemEntity.typeSync(target, followLinks: false);
     if (type == FileSystemEntityType.notFound) {
       request.response.statusCode = HttpStatus.notFound;
@@ -2643,10 +2736,7 @@ String _mfaHtml({required String mfaToken, bool error = false}) {
     <input type="hidden" name="t" value="$safe"/>
     <label for="code">Code MFA</label>
     <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus/>
-    <label class="check" for="remember">
-      <input id="remember" name="remember" type="checkbox" value="1" checked/>
-      Se souvenir de moi pendant 30 jours
-    </label>
+    <p class="muted">Session limitée à 1 heure d’inactivité.</p>
     <button type="submit">Valider</button>
   </form>
 </div>

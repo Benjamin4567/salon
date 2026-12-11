@@ -629,6 +629,7 @@
   body.readonly input[type="checkbox"] {
     pointer-events: none !important;
   }
+  body.readonly .admin-only { display: none !important; }
   @media (prefers-color-scheme: dark) {
     .readonly-banner {
       background: #3a2a0a;
@@ -703,7 +704,7 @@
       <a href="#guide" class="nav-btn" data-go="guide">Ce que fait le Pi</a>
       <a href="#security" class="nav-btn" data-go="security">Sécurité</a>
       <a href="#update" class="nav-btn" data-go="update">Mise à jour</a>
-      <a href="#files" class="nav-btn" data-go="files">Explorateur</a>
+      <a href="#files" class="nav-btn admin-only" data-go="files">Explorateur</a>
   </nav>
 
   <div class="page-head">
@@ -1289,6 +1290,9 @@ function setCanWrite(ok) {
   window.__canWrite = !!ok;
   document.body.classList.toggle('readonly', !window.__canWrite);
   document.body.classList.remove('auth-pending');
+  if (!window.__canWrite && location.hash === '#files') {
+    try { showPanel('live'); } catch (_) {}
+  }
 }
 
 function assertCanWrite(silent) {
@@ -2636,9 +2640,10 @@ async function loadSecurityStatus() {
     const canWrite = s.canWrite === true && s.role === 'admin';
     setCanWrite(canWrite);
     if (el) {
-      el.textContent = canWrite
+      el.textContent = (canWrite
         ? 'Auth : Active Directory — admin'
-        : 'Auth : Active Directory — lecture seule';
+        : 'Auth : Active Directory — lecture seule')
+        + ' · session 1 h d’inactivité';
     }
   } catch (e) {
     setCanWrite(false);

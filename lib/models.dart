@@ -650,6 +650,15 @@ class AppConfig {
     final ts = (tuya['accessSecret'] as String? ?? '').trim();
     tuya['accessSecret'] = ts.isEmpty ? '' : '••••••••';
     m['tuya'] = tuya;
+    // Clés locales appareils (LAN) — jamais renvoyées au portail.
+    final devices = (m['devices'] as List?) ?? const [];
+    m['devices'] = devices.map((raw) {
+      if (raw is! Map) return raw;
+      final d = Map<String, dynamic>.from(raw);
+      final lk = (d['tuyaLocalKey'] as String? ?? '').trim();
+      if (lk.isNotEmpty) d['tuyaLocalKey'] = '••••••••';
+      return d;
+    }).toList();
     return m;
   }
 
@@ -681,6 +690,26 @@ class AppConfig {
       next = next.copyWith(
         tuya: tuya.copyWith(accessSecret: previous.tuya.accessSecret),
       );
+    }
+    // Préserve les clés locales Tuya si le portail renvoie le masque.
+    if (previous.devices.isNotEmpty) {
+      final prevById = {
+        for (final d in previous.devices)
+          if (d.id.trim().isNotEmpty) d.id: d,
+      };
+      final merged = next.devices.map((d) {
+        final prev = prevById[d.id];
+        if (prev == null) return d;
+        final key = (d.tuyaLocalKey ?? '').trim();
+        if (key.isEmpty || key.startsWith('••')) {
+          final prevKey = (prev.tuyaLocalKey ?? '').trim();
+          if (prevKey.isNotEmpty) {
+            return d.copyWith(tuyaLocalKey: prevKey);
+          }
+        }
+        return d;
+      }).toList();
+      next = next.copyWith(devices: merged);
     }
     return next;
   }

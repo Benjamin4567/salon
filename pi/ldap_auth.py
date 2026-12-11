@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 
 def _env(key: str, default: str = "") -> str:
@@ -39,6 +40,25 @@ def normalize_username(username: str) -> str:
     if "@" in username:
         username = username.split("@", 1)[0]
     return username.strip().lower()
+
+
+def ldap_escape(value: str) -> str:
+    """Échappe les caractères spéciaux des filtres LDAP."""
+    out = []
+    for ch in value:
+        if ch == "\\":
+            out.append("\\5c")
+        elif ch == "*":
+            out.append("\\2a")
+        elif ch == "(":
+            out.append("\\28")
+        elif ch == ")":
+            out.append("\\29")
+        elif ch == "\x00":
+            out.append("\\00")
+        else:
+            out.append(ch)
+    return "".join(out)
 
 
 def group_dn(group_name: str) -> str | None:
@@ -71,40 +91,56 @@ def group_dn(group_name: str) -> str | None:
 
 
 def ldapsearch(bind_dn: str, password: str, search_filter: str, attrs: list[str]) -> tuple[int, str, str]:
-    cmd = [
-        "ldapsearch",
-        "-x",
-        "-LLL",
-        "-o",
-        "ldif-wrap=no",
-        "-H",
-        LDAP_URL,
-        "-D",
-        bind_dn,
-        "-w",
-        password,
-        "-b",
-        LDAP_BASE_DN,
-        search_filter,
-        *attrs,
-    ]
-    env = os.environ.copy()
-    # Cert Synology souvent auto-signé sur le LAN.
-    env.setdefault("LDAPTLS_REQCERT", "never")
+    # Mot de passe via fichier (-y) pour ne pas apparaître dans `ps`.
+    pass_path = ""
     try:
-        proc = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            env=env,
-            timeout=12,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        return 124, "", "timeout"
-    except FileNotFoundError:
-        return 127, "", "ldapsearch missing"
-    return proc.returncode, proc.stdout or "", proc.stderr or ""
+        fd, pass_path = tempfile.mkstemp(prefix="salon-ldap-", text=True)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(password)
+        try:
+            os.chmod(pass_path, 0o600)
+        except OSError:
+            pass
+        cmd = [
+            "ldapsearch",
+            "-x",
+            "-LLL",
+            "-o",
+            "ldif-wrap=no",
+            "-H",
+            LDAP_URL,
+            "-D",
+            bind_dn,
+            "-y",
+            pass_path,
+            "-b",
+            LDAP_BASE_DN,
+            search_filter,
+            *attrs,
+        ]
+        env = os.environ.copy()
+        # Cert Synology souvent auto-signé sur le LAN.
+        env.setdefault("LDAPTLS_REQCERT", "never")
+        try:
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=12,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            return 124, "", "timeout"
+        except FileNotFoundError:
+            return 127, "", "ldapsearch missing"
+        return proc.returncode, proc.stdout or "", proc.stderr or ""
+    finally:
+        if pass_path:
+            try:
+                os.unlink(pass_path)
+            except OSError:
+                pass
 
 
 def parse_attr(ldif: str, name: str) -> str:
@@ -117,9 +153,10 @@ def in_group(upn: str, password: str, username: str, group_name: str) -> bool:
     dn = group_dn(group_name)
     if not dn:
         return False
+    safe_user = ldap_escape(username)
     filt = (
         f"(&(objectCategory=person)(objectClass=user)"
-        f"(sAMAccountName={username})"
+        f"(sAMAccountName={safe_user})"
         f"(memberOf:{LDAP_MATCHING_RULE}:={dn}))"
     )
     code, out, _ = ldapsearch(upn, password, filt, ["dn"])
@@ -140,7 +177,14 @@ def main() -> int:
         return 1
 
     upn = f"{username}@{LDAP_DOMAIN}"
-    user_filter = LDAP_USER_FILTER.format(username=username)
+    safe_user = ldap_escape(username)
+    try:
+        user_filter = LDAP_USER_FILTER.format(username=safe_user)
+    except (KeyError, ValueError):
+        user_filter = (
+            f"(&(objectCategory=person)(objectClass=user)"
+            f"(sAMAccountName={safe_user}))"
+        )
     code, out, err = ldapsearch(
         upn,
         password,
@@ -153,7 +197,6 @@ def main() -> int:
                 {
                     "ok": False,
                     "error": "auth_failed",
-                    "detail": (err or out or "")[:240],
                 }
             )
         )
