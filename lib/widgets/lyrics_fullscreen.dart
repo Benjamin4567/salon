@@ -58,7 +58,7 @@ class _LyricsFullscreenState extends State<LyricsFullscreen> {
     final displayMs = duration > 0 ? (ratio * duration).round() : progressMs;
 
     return Material(
-      color: const Color(0xF50A0E16),
+      color: Colors.black,
       child: SafeArea(
         child: Column(
           children: [
