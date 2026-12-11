@@ -2242,192 +2242,222 @@ class _MfaPending {
 
 String _authShellCss() => '''
   :root {
-    --sand:#c4a574; --sand-bright:#e2c9a0; --text:#f4efe6; --muted:#a89f90;
-    --danger:#e07070; --bg:#1a1410; --panel:rgba(28,22,18,0.82); --line:rgba(255,255,255,0.12);
+    --bg: #f5f6f8;
+    --ink: #1a1f2c;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --card: #ffffff;
+    --primary: #d71920;
+    --primary-dark: #9a1016;
+    --bad: #b42318;
+    --shadow: 0 8px 24px rgba(26, 31, 44, 0.06);
+    --radius: 14px;
+    --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #10151e;
+      --ink: #e8eef7;
+      --muted: #a8b3c5;
+      --line: #2a3444;
+      --card: #182031;
+      --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body {
     margin: 0; min-height: 100%;
-    font-family: "Cormorant Garamond", "Times New Roman", serif; color: var(--text);
-    background:
-      radial-gradient(ellipse 90% 70% at 15% 10%, rgba(196,165,116,0.22), transparent 55%),
-      radial-gradient(ellipse 70% 50% at 90% 85%, rgba(80,50,30,0.45), transparent 50%),
-      linear-gradient(165deg, #2a2118 0%, #12100e 48%, #1c1612 100%);
-    display: grid; place-items: center; padding: 24px;
+    font-family: var(--font); color: var(--ink);
+    background: var(--bg); font-size: 15px; line-height: 1.45;
   }
-  .shell { width: min(420px, 100%); }
+  header.app-header {
+    display: flex; justify-content: space-between; gap: 12px; align-items: center;
+    padding: 14px 22px; color: #fff;
+    background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+    box-shadow: 0 4px 16px rgba(215, 25, 32, 0.2);
+  }
+  .brand-title { font-size: 18px; font-weight: 700; }
+  .header-subtitle { margin-top: 2px; font-size: 12px; opacity: .85; }
+  .login-shell {
+    min-height: calc(100vh - 78px); min-height: calc(100dvh - 78px);
+    display: grid; place-items: center; padding: 28px 16px;
+  }
   .card {
-    width: 100%;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 18px; padding: 36px 28px 28px;
-    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
-    box-shadow: 0 24px 60px rgba(0,0,0,0.45);
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--radius); box-shadow: var(--shadow);
+    padding: 18px; margin-bottom: 14px;
   }
-  .mark {
-    width: 42px; height: 42px; margin: 0 auto 18px;
-    border: 2px solid var(--sand); border-radius: 10px; position: relative;
-    background: rgba(196,165,116,0.14);
+  .login-card { width: min(440px, 100%); padding: 28px; }
+  .login-card h2 { margin: 0 0 8px; font-size: 30px; font-weight: 700; letter-spacing: -0.01em; }
+  .muted { color: var(--muted); margin: 0 0 18px; }
+  .chip {
+    display: inline-flex; padding: 4px 9px; border-radius: 999px;
+    background: #eef2f7; font-weight: 600; font-size: 12px; margin-bottom: 12px;
   }
-  .mark:after {
-    content:""; position:absolute; left:22%; right:22%; top:58%;
-    height:2px; background: var(--sand);
-  }
-  .brand {
-    font-family: "Cormorant Garamond", serif;
-    font-size: 42px; letter-spacing: 0.18em;
-    text-transform: uppercase; color: var(--text); margin: 0 0 8px;
-    font-weight: 500; text-align: center; line-height: 1;
-  }
-  .sub {
-    margin: 0 0 26px; color: var(--muted); font-size: 14px; line-height: 1.45;
-    text-align: center; font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+  @media (prefers-color-scheme: dark) {
+    .chip { background: #243044; }
   }
   label {
-    display: block; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
-    color: var(--muted); margin: 0 0 6px;
-    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+    display: block; margin: 12px 0 6px; font-weight: 700; font-size: 13px;
   }
   input {
-    width: 100%; border-radius: 10px; border: 1px solid var(--line);
-    background: rgba(12,10,8,0.55); color: var(--text); padding: 13px 14px;
-    font-size: 15px; margin-bottom: 14px; outline: none;
-    transition: border-color .15s, box-shadow .15s; color-scheme: dark;
-    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+    width: 100%; padding: 12px 13px; border-radius: 12px;
+    border: 1px solid #d5dbe5; background: #fff; color: var(--ink);
+    font: inherit; outline: none;
+  }
+  @media (prefers-color-scheme: dark) {
+    input { background: #10151e; border-color: var(--line); color-scheme: dark; }
   }
   input:focus {
-    border-color: var(--sand);
-    box-shadow: 0 0 0 3px rgba(196,165,116,0.22);
+    border-color: #f0a0a3;
+    box-shadow: 0 0 0 3px rgba(215, 25, 32, 0.15);
   }
+  input[type="checkbox"] { width: auto; }
   button {
-    width: 100%; margin-top: 10px; border: 0; border-radius: 10px;
-    padding: 13px 16px; font-size: 14px; font-weight: 600; letter-spacing: 0.04em;
-    background: linear-gradient(180deg, var(--sand-bright), var(--sand));
-    color: #1a1410; cursor: pointer;
-    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 100%; margin-top: 16px; padding: 11px 14px; min-height: 42px;
+    border: 0; border-radius: 12px; background: var(--primary); color: #fff;
+    font-weight: 700; font-size: 14px; cursor: pointer; font-family: inherit;
   }
   button:hover { filter: brightness(1.05); }
-  button.secondary {
-    background: transparent; color: var(--sand);
-    border: 1px solid rgba(196,165,116,0.4); margin-top: 8px;
-  }
   .err {
-    color: #ffb4b4; font-size: 13px; margin: 0 0 14px; padding: 10px 12px;
-    border-radius: 10px; background: rgba(224,112,112,0.12);
-    border: 1px solid rgba(224,112,112,0.35);
-    font-family: "IBM Plex Sans", "Segoe UI", sans-serif; text-align: center;
+    color: var(--bad); font-size: 13px; margin: 0 0 12px; padding: 12px 14px;
+    border-radius: 14px; background: #fdecea; border: 1px solid #f5c2c0;
   }
-  .hint {
-    color: var(--muted); font-size: 12.5px; line-height: 1.45; margin: 0 0 14px;
-    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+  @media (prefers-color-scheme: dark) {
+    .err { background: #3b1410; border-color: #7f1d1d; color: #fecaca; }
   }
+  .hint { color: var(--muted); font-size: 13px; line-height: 1.45; margin: 0 0 14px; }
   .check {
     display: flex; align-items: center; gap: 10px;
-    margin: 4px 0 14px; color: var(--text); font-size: 13px;
-    text-transform: none; letter-spacing: 0; cursor: pointer; font-weight: 400;
-    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+    margin: 14px 0 4px; color: var(--ink); font-size: 13px;
+    cursor: pointer; font-weight: 600;
   }
-  .check input {
-    width: 16px; height: 16px; margin: 0; padding: 0;
-    accent-color: var(--sand); cursor: pointer; flex: 0 0 auto;
+  .check input { accent-color: var(--primary); flex: 0 0 auto; }
+  code {
+    padding: 2px 6px; border-radius: 6px; background: #eef2f7;
+    word-break: break-all; font-size: 12px;
   }
-  code { color: var(--sand); word-break: break-all; font-size: 12px; font-family: "IBM Plex Mono", monospace; }
-  #qrImg { display:block; margin: 12px auto 16px; width: 220px; height: 220px; background:#fff; padding:8px; border-radius:8px; }
+  @media (prefers-color-scheme: dark) {
+    code { background: #0f172a; color: #fca5a5; }
+  }
+  #qrImg {
+    display:block; margin: 12px auto 16px; width: 220px; height: 220px;
+    background:#fff; padding:8px; border-radius:8px;
+  }
+  .flash {
+    padding: 12px 14px; margin-bottom: 14px; border-radius: 14px;
+    background: #eef2ff; border: 1px solid #c7d2fe;
+  }
+  @media (max-width: 720px) {
+    .login-shell { padding: 18px 12px; }
+    .login-card { padding: 20px 16px; }
+    .login-card h2 { font-size: 22px; }
+  }
 ''';
+
+String _authPage({
+  required String title,
+  required String subtitle,
+  required String body,
+  String extraCss = '',
+}) {
+  return '''<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>$title</title>
+<style>${_authShellCss()}$extraCss</style>
+</head>
+<body>
+<header class="app-header">
+  <div>
+    <div class="brand-title">Salon</div>
+    <div class="header-subtitle">$subtitle</div>
+  </div>
+</header>
+$body
+</body>
+</html>
+''';
+}
 
 String _loginHtml({bool error = false}) {
   final errBlock = error
-      ? '<p class="err">Identifiants incorrects. Réessaie.</p>'
+      ? '<div class="flash err" style="background:#fdecea;border-color:#f5c2c0;color:#b42318">Identifiants incorrects.</div>'
       : '';
-  return '''<!DOCTYPE html>
-<html lang="fr">
-<head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>Salon — Connexion</title>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet"/>
-<style>${_authShellCss()}</style>
-</head>
-<body>
-  <div class="shell">
-    <form class="card" method="post" action="/login" autocomplete="username">
-      <div class="mark" aria-hidden="true"></div>
-      <h1 class="brand">Salon</h1>
-      <p class="sub">Connexion au portail — mot de passe puis code MFA</p>
-      $errBlock
-      <label for="username">Utilisateur</label>
-      <input id="username" name="username" type="text" value="admin" autocomplete="username" required autofocus/>
-      <label for="password">Mot de passe</label>
-      <input id="password" name="password" type="password" autocomplete="current-password" required/>
-      <button type="submit">Se connecter</button>
-    </form>
-  </div>
-</body>
-</html>
-''';
+  return _authPage(
+    title: 'Salon — Connexion',
+    subtitle: 'Accès sécurisé',
+    body: '''
+<div class="login-shell">
+  <form class="card login-card" method="post" action="/login" autocomplete="username">
+    <div class="chip">Portail</div>
+    <h2>Connexion</h2>
+    <p class="muted">Mot de passe puis code MFA.</p>
+    $errBlock
+    <label for="username">Identifiant</label>
+    <input id="username" name="username" type="text" value="admin" autocomplete="username" placeholder="admin" required autofocus/>
+    <label for="password">Mot de passe</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required/>
+    <button type="submit">Se connecter</button>
+  </form>
+</div>
+''',
+  );
 }
 
 String _mfaHtml({required String mfaToken, bool error = false}) {
-  final errBlock =
-      error ? '<p class="err">Code incorrect ou expiré. Réessaie.</p>' : '';
+  final errBlock = error
+      ? '<div class="flash err" style="background:#fdecea;border-color:#f5c2c0;color:#b42318">Code incorrect ou expiré.</div>'
+      : '';
   final safe = const HtmlEscape().convert(mfaToken);
-  return '''<!DOCTYPE html>
-<html lang="fr">
-<head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>Salon — MFA</title>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet"/>
-<style>${_authShellCss()}</style>
-</head>
-<body>
-  <div class="shell">
-    <form class="card" method="post" action="/login/mfa" autocomplete="one-time-code">
-      <div class="mark" aria-hidden="true"></div>
-      <h1 class="brand">Salon</h1>
-      <p class="sub">Entre le code à 6 chiffres de ton application d’authentification</p>
-      $errBlock
-      <input type="hidden" name="t" value="$safe"/>
-      <label for="code">Code MFA</label>
-      <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus/>
-      <label class="check" for="remember">
-        <input id="remember" name="remember" type="checkbox" value="1" checked/>
-        Se souvenir de moi pendant 30 jours
-      </label>
-      <button type="submit">Valider</button>
-    </form>
-  </div>
-</body>
-</html>
-''';
+  return _authPage(
+    title: 'Salon — MFA',
+    subtitle: 'Accès sécurisé',
+    body: '''
+<div class="login-shell">
+  <form class="card login-card" method="post" action="/login/mfa" autocomplete="one-time-code">
+    <div class="chip">MFA</div>
+    <h2>Code à 6 chiffres</h2>
+    <p class="muted">Entre le code de ton application d’authentification.</p>
+    $errBlock
+    <input type="hidden" name="t" value="$safe"/>
+    <label for="code">Code MFA</label>
+    <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus/>
+    <label class="check" for="remember">
+      <input id="remember" name="remember" type="checkbox" value="1" checked/>
+      Se souvenir de moi pendant 30 jours
+    </label>
+    <button type="submit">Valider</button>
+  </form>
+</div>
+''',
+  );
 }
 
 String _setupHtml() {
-  return '''<!DOCTYPE html>
-<html lang="fr">
-<head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>Salon — Sécurité</title>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet"/>
-<style>${_authShellCss()}
+  return _authPage(
+    title: 'Salon — Sécurité',
+    subtitle: 'Premier verrouillage',
+    extraCss: '''
   .step { display:none; }
   .step.on { display:block; }
-  .ok { color:#8fd4a0; font-size:14px; margin:0 0 12px; font-family:"IBM Plex Sans",sans-serif; }
-  #qrImg { display:block; margin: 12px auto 18px; width: 220px; height: 220px; background:#fff; padding:10px; border-radius:12px; }
-</style>
-</head>
-<body>
-  <div class="shell">
-  <div class="card">
-    <div class="mark" aria-hidden="true"></div>
-    <h1 class="brand">Salon</h1>
-    <p class="sub">Premier verrouillage : mot de passe fort + MFA (Authenticator)</p>
+  .ok { color:#157a3d; font-size:14px; margin:0 0 12px; font-weight:700; }
+''',
+    body: '''
+<div class="login-shell">
+  <div class="card login-card">
+    <div class="chip">Setup</div>
+    <h2>Sécurité</h2>
+    <p class="muted">Mot de passe fort (≥12) puis MFA (Authenticator).</p>
     <p id="msg" class="err" style="display:none"></p>
 
     <div id="stepPass" class="step on">
-      <p class="hint">Choisis un utilisateur et un mot de passe d’au moins 12 caractères. Ensuite on ajoute le MFA.</p>
+      <p class="hint">Choisis un utilisateur et un mot de passe. Ensuite on ajoute le MFA.</p>
       <label for="username">Utilisateur</label>
       <input id="username" type="text" value="admin" autocomplete="username"/>
       <label for="password">Nouveau mot de passe</label>
@@ -2451,7 +2481,7 @@ String _setupHtml() {
       <button type="button" onclick="location.href='/'">Ouvrir le portail</button>
     </div>
   </div>
-  </div>
+</div>
 <script>
 async function j(url, body) {
   const r = await fetch(url, {
@@ -2512,7 +2542,6 @@ document.getElementById('btnTotp').onclick = async () => {
   } catch (_) {}
 })();
 </script>
-</body>
-</html>
-''';
+''',
+  );
 }

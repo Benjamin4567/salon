@@ -4,8 +4,12 @@ Adresse : `http://<ip-du-pi>:8080`
 
 ## Connexion
 
-Identifiants définis par `SALON_ADMIN_USER` / `SALON_ADMIN_PASS` sur le Pi
-(systemd drop-in recommandé).
+Page de login Salon (même design que Scan to mail) : identifiant + mot de passe, puis code MFA.
+Session cookie (ou Basic pour scripts/apps).
+
+## Apparence
+
+Header rouge, navigation horizontale, cartes claires — aligné sur le portail Scan to mail.
 
 ## Sections
 
@@ -13,18 +17,19 @@ Identifiants définis par `SALON_ADMIN_USER` / `SALON_ADMIN_PASS` sur le Pi
 |--------|---------|
 | **Live** | État du tableau en temps réel |
 | **Wi‑Fi** | Connexion réseau |
-| **Brief matin** | Adresses, horaires, plan semaine |
 | **Calendriers** | URLs iCal |
-| **Spotify / Nest** | OAuth + nom de l’enceinte |
-| **Lumières Tuya** | Cloud + clés LAN (Smart Life → « Ajouter à l’écran ») |
+| **Spotify / Nest** | OAuth + enceinte |
+| **Lumières Tuya** | Cloud + clés LAN |
 | **Appareils** | Mapping écran / capteurs |
+| **Annonces** | Presets Nest |
+| **Services** | Moniteur LAN (Scan to mail, etc.) |
+| **Fond d’écran** | Galerie photos |
 | **Écran & lieu** | GPS météo, luminosité, blackout |
-| **Affichage** | Blocs visibles + mode veille + neige |
-
-Sur le **mur** (pas le portail) : long-clic sur une lumière → popup **Maison** pour commander tous les appareils Smart Life avec clé locale. Roomba / notifs : [HOME-ASSISTANT.md](HOME-ASSISTANT.md).
-| **Photos** | Fonds / bibliothèque |
-| **Chauffage** | Courbe 24 h + PDF 7 j |
-| **Mise à jour** | Upload `salon-update.zip` (**salon uniquement**, pas chambre) |
-| **Explorateur** | Parcourir le disque, upload, stockage |
+| **Affichage** | Blocs visibles + veille |
+| **Sécurité** | Mot de passe / MFA |
+| **Mise à jour** | Upload `salon-update.zip` |
+| **Explorateur** | Disque Pi |
 
 Les réglages s’**enregistrent automatiquement**.
+
+Sur le **mur** : long-clic sur une lumière → popup **Maison**. Roomba / notifs : [HOME-ASSISTANT.md](HOME-ASSISTANT.md).
