@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
@@ -164,49 +165,70 @@ class _LyricsFullscreenState extends State<LyricsFullscreen> {
 
     return Material(
       color: Colors.black,
-      child: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: widget.onClose,
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 32),
-                    color: Colors.white70,
-                    tooltip: 'Fermer',
-                  ),
-                  const Spacer(),
-                  Text(
-                    hasTrack ? 'Paroles' : 'Musique',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.55),
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.6,
-                    ),
-                  ),
-                  const Spacer(),
-                  const SizedBox(width: 48),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          _LyricsBlurredArt(artUrl: art),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xCC000000),
+                  Color(0x99000000),
+                  Color(0xE6000000),
                 ],
+                stops: [0.0, 0.45, 1.0],
               ),
             ),
-            Expanded(
-              child: SyncedLyricsView(
-                playback: widget.playback,
-                compact: false,
-                enabled: true,
-                onSeekLine: widget.onSeek == null
-                    ? null
-                    : (ms) {
-                        setState(() => _dragProgress = null);
-                        widget.onSeek!(ms);
-                      },
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-              child: DecoratedBox(
+          ),
+          SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        onPressed: widget.onClose,
+                        icon: const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 32,
+                        ),
+                        color: Colors.white70,
+                        tooltip: 'Fermer',
+                      ),
+                      const Spacer(),
+                      Text(
+                        hasTrack ? 'Paroles' : 'Musique',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.55),
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                      const Spacer(),
+                      const SizedBox(width: 48),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: SyncedLyricsView(
+                    playback: widget.playback,
+                    compact: false,
+                    enabled: true,
+                    onSeekLine: widget.onSeek == null
+                        ? null
+                        : (ms) {
+                            setState(() => _dragProgress = null);
+                            widget.onSeek!(ms);
+                          },
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                  child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(24),
                   color: SalonTheme.glass,
@@ -382,9 +404,47 @@ class _LyricsFullscreenState extends State<LyricsFullscreen> {
                 ),
               ),
             ),
-          ],
-        ),
+              ],
+            ),
+          ),
+        ],
       ),
+    );
+  }
+}
+
+/// Cover album floutée (ImageFiltered, pas BackdropFilter — léger sur Pi).
+class _LyricsBlurredArt extends StatelessWidget {
+  const _LyricsBlurredArt({this.artUrl});
+
+  final String? artUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = (artUrl ?? '').trim();
+    return ColoredBox(
+      color: Colors.black,
+      child: url.isEmpty
+          ? const SizedBox.expand()
+          : AnimatedSwitcher(
+              duration: const Duration(milliseconds: 300),
+              switchInCurve: Curves.easeOut,
+              switchOutCurve: Curves.easeIn,
+              child: KeyedSubtree(
+                key: ValueKey(url),
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                  child: Image.network(
+                    url,
+                    fit: BoxFit.cover,
+                    width: double.infinity,
+                    height: double.infinity,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, __, ___) => const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ),
     );
   }
 }
@@ -742,10 +802,10 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
             final alpha = active
                 ? 1.0
                 : dist == 1
-                    ? 0.5
+                    ? 0.42
                     : dist == 2
-                        ? 0.28
-                        : 0.14;
+                        ? 0.22
+                        : 0.12;
             return Material(
               color: Colors.transparent,
               child: InkWell(
@@ -754,18 +814,28 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
                   padding: const EdgeInsets.symmetric(horizontal: 18),
                   child: Align(
                     alignment: Alignment.center,
-                    child: Text(
-                      lines[i].text,
-                      textAlign: TextAlign.center,
-                      softWrap: true,
-                      maxLines: widget.compact ? 2 : 3,
-                      overflow: TextOverflow.fade,
-                      style: TextStyle(
-                        fontFamily: SalonTheme.displayFont,
-                        fontSize: active ? activeSize : baseSize,
-                        fontWeight: active ? FontWeight.w600 : FontWeight.w300,
-                        height: 1.25,
-                        color: Colors.white.withValues(alpha: alpha),
+                    child: AnimatedScale(
+                      scale: active ? 1.04 : 1.0,
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      child: AnimatedDefaultTextStyle(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        style: TextStyle(
+                          fontFamily: SalonTheme.displayFont,
+                          fontSize: active ? activeSize : baseSize,
+                          fontWeight:
+                              active ? FontWeight.w600 : FontWeight.w300,
+                          height: 1.25,
+                          color: Colors.white.withValues(alpha: alpha),
+                        ),
+                        child: Text(
+                          lines[i].text,
+                          textAlign: TextAlign.center,
+                          softWrap: true,
+                          maxLines: widget.compact ? 2 : 3,
+                          overflow: TextOverflow.fade,
+                        ),
                       ),
                     ),
                   ),
