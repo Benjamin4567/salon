@@ -111,7 +111,7 @@ $applyBody = @(
     '  run chmod 600 /etc/salon/ldap.env'
     'fi'
     'run sed -i "s/^LDAP_ACCESS_GROUP=.*/LDAP_ACCESS_GROUP=salon/" /etc/salon/ldap.env 2>/dev/null || true'
-    'grep -q "^LDAP_ACCESS_GROUP=" /etc/salon/ldap.env || printf "%s\n" "LDAP_ACCESS_GROUP=salon" | run tee -a /etc/salon/ldap.env >/dev/null'
+    'run bash -lc "grep -q \"^LDAP_ACCESS_GROUP=\" /etc/salon/ldap.env || echo LDAP_ACCESS_GROUP=salon >> /etc/salon/ldap.env"'
     'run mkdir -p /etc/systemd/system/salon.service.d'
     'printf "%s\n" "[Service]" "EnvironmentFile=-/etc/salon/ldap.env" | run tee /etc/systemd/system/salon.service.d/ldap.conf >/dev/null'
     'run systemctl daemon-reload'
