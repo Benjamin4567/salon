@@ -46,6 +46,7 @@ class RestClassicScreen extends StatefulWidget {
     this.onMusicNext,
     this.onMusicStop,
     this.onOpenMusic,
+    this.onLyricsFullscreen,
     this.onOpenWeather,
     this.onOpenAgenda,
     this.onOpenSports,
@@ -81,6 +82,7 @@ class RestClassicScreen extends StatefulWidget {
   final VoidCallback? onMusicNext;
   final VoidCallback? onMusicStop;
   final VoidCallback? onOpenMusic;
+  final VoidCallback? onLyricsFullscreen;
   final VoidCallback? onOpenWeather;
   final VoidCallback? onOpenAgenda;
   final VoidCallback? onOpenSports;
@@ -273,6 +275,7 @@ class _RestClassicScreenState extends State<RestClassicScreen>
                           onNext: widget.onMusicNext!,
                           onStop: widget.onMusicStop,
                           onOpen: widget.onOpenMusic,
+                          onLyricsFullscreen: widget.onLyricsFullscreen,
                         ),
                       ),
                       const SizedBox(height: 12),

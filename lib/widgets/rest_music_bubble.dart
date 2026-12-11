@@ -14,6 +14,7 @@ class RestMusicBubble extends StatelessWidget {
     required this.onNext,
     this.onStop,
     this.onOpen,
+    this.onLyricsFullscreen,
   });
 
   final NestPlayback playback;
@@ -24,6 +25,9 @@ class RestMusicBubble extends StatelessWidget {
 
   /// Tap hors boutons (pochette / titre) → page musique.
   final VoidCallback? onOpen;
+
+  /// Bouton paroles plein écran (entre titre et contrôles).
+  final VoidCallback? onLyricsFullscreen;
 
   static bool shouldShow(NestPlayback? playback) {
     if (playback == null) return false;
@@ -140,6 +144,14 @@ class RestMusicBubble extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (onLyricsFullscreen != null) ...[
+                      const SizedBox(width: 4),
+                      _BubbleBtn(
+                        icon: Icons.mic_rounded,
+                        onTap: onLyricsFullscreen!,
+                        accent: true,
+                      ),
+                    ],
                     const SizedBox(width: 8),
                     _BubbleBtn(
                       icon: Icons.skip_previous_rounded,
@@ -195,19 +207,29 @@ class _BubbleBtn extends StatelessWidget {
     required this.icon,
     required this.onTap,
     this.emphasize = false,
+    this.accent = false,
   });
 
   final IconData icon;
   final VoidCallback onTap;
   final bool emphasize;
+  final bool accent;
 
   @override
   Widget build(BuildContext context) {
     final size = emphasize ? 56.0 : 48.0;
+    final bg = emphasize
+        ? SalonTheme.sand.withValues(alpha: 0.2)
+        : accent
+            ? SalonTheme.accent.withValues(alpha: 0.22)
+            : Colors.white.withValues(alpha: 0.06);
+    final fg = emphasize
+        ? SalonTheme.sand
+        : accent
+            ? SalonTheme.accent
+            : Colors.white;
     return Material(
-      color: emphasize
-          ? SalonTheme.sand.withValues(alpha: 0.2)
-          : Colors.white.withValues(alpha: 0.06),
+      color: bg,
       shape: const CircleBorder(),
       child: InkWell(
         customBorder: const CircleBorder(),
@@ -218,7 +240,7 @@ class _BubbleBtn extends StatelessWidget {
           child: Icon(
             icon,
             size: emphasize ? 32 : 26,
-            color: emphasize ? SalonTheme.sand : Colors.white,
+            color: fg,
           ),
         ),
       ),

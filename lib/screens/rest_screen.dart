@@ -36,6 +36,7 @@ class RestScreen extends StatelessWidget {
     this.onMusicNext,
     this.onMusicStop,
     this.onOpenMusic,
+    this.onLyricsFullscreen,
     this.onOpenWeather,
     this.onOpenAgenda,
     this.onOpenSports,
@@ -72,6 +73,7 @@ class RestScreen extends StatelessWidget {
   final VoidCallback? onMusicNext;
   final VoidCallback? onMusicStop;
   final VoidCallback? onOpenMusic;
+  final VoidCallback? onLyricsFullscreen;
   final VoidCallback? onOpenWeather;
   final VoidCallback? onOpenAgenda;
   final VoidCallback? onOpenSports;
@@ -112,6 +114,7 @@ class RestScreen extends StatelessWidget {
         onMusicNext: onMusicNext,
         onMusicStop: onMusicStop,
         onOpenMusic: onOpenMusic,
+        onLyricsFullscreen: onLyricsFullscreen,
         onOpenWeather: onOpenWeather,
         onOpenAgenda: onOpenAgenda,
         onOpenSports: onOpenSports,

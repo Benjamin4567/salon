@@ -36,6 +36,7 @@ import '../widgets/goal_overlay.dart';
 import '../widgets/home_panel.dart';
 import '../widgets/house_control_sheet.dart';
 import '../widgets/match_event_overlay.dart';
+import '../widgets/lyrics_fullscreen.dart';
 import '../widgets/music_bar.dart';
 import '../widgets/music_page.dart';
 import '../widgets/notify_overlay.dart';
@@ -139,6 +140,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<CalendarEvent> _events = const [];
   List<String> _calendarErrors = const [];
   bool _resting = false;
+  bool _lyricsFullscreen = false;
   bool _doNotDisturb = false;
   bool _blackout = false;
   bool _blackoutPeek = false; // réveil tactile temporaire pendant blackout
@@ -1339,8 +1341,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _armIdle() {
     _idle?.cancel();
+    // Paroles plein écran : pas de veille.
+    if (_lyricsFullscreen) return;
     _idle = Timer(Duration(seconds: _config.idleSeconds), () {
       if (!mounted) return;
+      if (_lyricsFullscreen) return;
       if (_blackout && !_blackoutPeek) return;
       _goToRest();
       if (_blackout) {
@@ -1348,6 +1353,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
         unawaited(_backlight.setOff());
       }
     });
+  }
+
+  void _openLyricsFullscreen() {
+    _idle?.cancel();
+    if (!mounted) return;
+    setState(() => _lyricsFullscreen = true);
+  }
+
+  void _closeLyricsFullscreen() {
+    if (!mounted) return;
+    setState(() => _lyricsFullscreen = false);
+    if (!_resting) _armIdle();
   }
 
   /// Ferme menus / dialogues avant la veille (sinon ils restent devant).
@@ -1365,6 +1382,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _goToRest() {
     if (!mounted) return;
+    if (_lyricsFullscreen) return;
     _dismissOverlays();
     setState(() {
       _resting = true;
@@ -1541,6 +1559,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (event) {
+        // Paroles plein écran : bloque la veille, pas de réveil/accueil.
+        if (_lyricsFullscreen) {
+          _idle?.cancel();
+          return;
+        }
         final inRestUi =
             _resting && !(_blackout && !_blackoutPeek);
         // En veille : ne pas réveiller au premier contact (bulle musique).
@@ -1629,6 +1652,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       );
                     },
                     onOpenMusic: _openMusicFromRest,
+                    onLyricsFullscreen: _openLyricsFullscreen,
                     onOpenWeather: () => _openPageFromRest(DashPage.weather),
                     onOpenAgenda: () => _openPageFromRest(DashPage.agenda),
                     onOpenSports: () => _openPageFromRest(DashPage.sports),
@@ -1641,6 +1665,47 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     child: _dashboard(),
                   ),
           ),
+          if (_lyricsFullscreen)
+            Positioned.fill(
+              child: LyricsFullscreen(
+                playback: _playback,
+                busy: _musicBusy,
+                onClose: _closeLyricsFullscreen,
+                onPlayPause: () {
+                  final wasPlaying = _playback?.playing == true;
+                  _optimisticPlayback(
+                    (p) => p.copyWith(playing: !wasPlaying),
+                  );
+                  unawaited(
+                    _musicAction(
+                      () => _music.playToggle(currentlyPlaying: wasPlaying),
+                      blockUi: false,
+                    ),
+                  );
+                },
+                onPrevious: () => unawaited(
+                  _musicAction(_music.previous, blockUi: false),
+                ),
+                onNext: () => unawaited(
+                  _musicAction(_music.next, blockUi: false),
+                ),
+                onStop: () {
+                  _optimisticPlayback(
+                    (p) => p.copyWith(playing: false, clearTrack: true),
+                  );
+                  unawaited(_musicAction(_music.stop, blockUi: false));
+                },
+                onVolumeChanged: (ratio) {
+                  if (_playback == null) return;
+                  setState(() {
+                    _playback = _playback!.copyWith(volume: ratio);
+                  });
+                },
+                onVolumeCommit: (ratio) => unawaited(
+                  _musicAction(() => _music.setVolume(ratio), blockUi: false),
+                ),
+              ),
+            ),
           if (_topPull > 8 && !_systemMenuOpen)
             Positioned(
               top: 0,
@@ -2075,6 +2140,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           onDiagnose: () => unawaited(
             showMusicDiagnoseDialog(context, _music.diagnose),
           ),
+          onLyricsFullscreen: _openLyricsFullscreen,
+          lyricsFullscreenActive: _lyricsFullscreen,
         ),
       DashPage.sports => SportsPage(
           lsMatches: _lsMatches,
