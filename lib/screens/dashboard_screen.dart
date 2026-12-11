@@ -1304,7 +1304,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
 
   Future<void> _applyBlackout() async {
-    final active = _config.isBlackoutActive(_now);
+    final scheduled = _config.isBlackoutActive(_now);
+    // Mode paroles : ne pas éteindre l’écran (sinon tactile « mort »).
+    if (_lyricsFullscreen) {
+      if (_blackout && !_blackoutPeek) {
+        if (mounted) {
+          setState(() {
+            _blackoutPeek = true;
+            _resting = false;
+          });
+        }
+        await _backlight.setMax();
+      }
+      return;
+    }
+    final active = scheduled;
     if (active == _blackout) {
       if (active && !_blackoutPeek) {
         await _backlight.setOff();
@@ -1374,8 +1388,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _openLyricsFullscreen() {
     _idle?.cancel();
+    _blackoutPeekTimer?.cancel();
     if (!mounted) return;
-    setState(() => _lyricsFullscreen = true);
+    setState(() {
+      _lyricsFullscreen = true;
+      // Si extinction déjà active : rallume pour les paroles.
+      if (_blackout) {
+        _blackoutPeek = true;
+        _resting = false;
+      }
+    });
+    unawaited(_backlight.setMax());
     _restartPeriodicTimers();
     unawaited(_pollMusic());
   }
@@ -1385,6 +1408,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     setState(() => _lyricsFullscreen = false);
     _restartPeriodicTimers();
     if (!_resting) _armIdle();
+    // Rattrape l’extinction planifiée si on est encore dans la plage.
+    unawaited(_applyBlackout());
   }
 
   /// Ferme menus / dialogues avant la veille (sinon ils restent devant).
@@ -1579,9 +1604,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (event) {
-        // Paroles plein écran : bloque la veille, pas de réveil/accueil.
+        // Paroles plein écran : pas de veille idle, mais toujours
+        // pouvoir rallumer si l’extinction a coupé le backlight.
         if (_lyricsFullscreen) {
           _idle?.cancel();
+          if (_blackout && !_blackoutPeek) {
+            // Pas de _wake() (peek timer + accueil) : juste rallumer.
+            _blackoutPeekTimer?.cancel();
+            setState(() {
+              _blackoutPeek = true;
+              _resting = false;
+            });
+            unawaited(_backlight.setMax());
+          }
           return;
         }
         final inRestUi =
