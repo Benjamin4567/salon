@@ -6,9 +6,9 @@ import '../services/lyrics_service.dart';
 import '../services/nest_music_service.dart';
 import '../theme.dart';
 
-/// Légère avance (Spotify progress un peu en retard). Petit pour éviter
-/// d’afficher la ligne suivante puis de revenir en arrière.
-const int kLyricsLeadMs = 350;
+/// Pas d’avance artificielle : le lead faisait passer à la ligne suivante
+/// trop tôt, puis un resync Spotify donnait l’impression de « reculer ».
+const int kLyricsLeadMs = 0;
 
 /// Plein écran paroles (style Spotify) — contrôles en bas, pas de veille côté dashboard.
 class LyricsFullscreen extends StatefulWidget {
@@ -126,16 +126,12 @@ class _LyricsFullscreenState extends State<LyricsFullscreen> {
   }
 
   void _maybeReleaseVolumeHold() {
+    // Ne jamais lâcher le volume local tant que Spotify n’a pas rattrapé.
+    // (Avant : un timeout renvoyait le curseur à l’ancienne valeur.)
     final held = _heldVolume;
-    final until = _volumeHoldUntil;
-    if (held == null || until == null) return;
+    if (held == null) return;
     final server = widget.playback?.volume;
-    if (server != null && (server - held).abs() < 0.04) {
-      _heldVolume = null;
-      _volumeHoldUntil = null;
-      return;
-    }
-    if (DateTime.now().isAfter(until)) {
+    if (server != null && (server - held).abs() < 0.03) {
       _heldVolume = null;
       _volumeHoldUntil = null;
     }
@@ -143,11 +139,7 @@ class _LyricsFullscreenState extends State<LyricsFullscreen> {
 
   double get _displayVolume {
     if (_dragVolume != null) return _dragVolume!.clamp(0.0, 1.0);
-    if (_heldVolume != null &&
-        _volumeHoldUntil != null &&
-        DateTime.now().isBefore(_volumeHoldUntil!)) {
-      return _heldVolume!.clamp(0.0, 1.0);
-    }
+    if (_heldVolume != null) return _heldVolume!.clamp(0.0, 1.0);
     return (widget.playback?.volume ?? 0.5).clamp(0.0, 1.0);
   }
 
@@ -368,8 +360,7 @@ class _LyricsFullscreenState extends State<LyricsFullscreen> {
                                           setState(() {
                                             _dragVolume = null;
                                             _heldVolume = v;
-                                            _volumeHoldUntil = DateTime.now()
-                                                .add(const Duration(seconds: 4));
+                                            _volumeHoldUntil = null;
                                           });
                                           widget.onVolumeCommit?.call(v);
                                         },
@@ -461,13 +452,14 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
     final server = p?.progressMs ?? 0;
     final playingChanged = (oldP?.playing == true) != (p?.playing == true);
     final delta = server - _localProgressMs;
-    // Spotify lag en arrière est normal — ne pas resync (sinon phrase qui recule).
-    // Resync seulement sur vrai seek avant/arrière.
+    // Jamais allowBackward ici : le yoyo venait surtout du lag Spotify.
     if (playingChanged) {
-      _reanchor(fetch: false, allowBackward: true);
-    } else if (delta > 1800) {
       _reanchor(fetch: false, allowBackward: false);
-    } else if (delta < -2500) {
+    } else if (delta > 2000) {
+      // Seek avant (ou gros saut) — avance OK, pas de recul de phrase.
+      _reanchor(fetch: false, allowBackward: false);
+    } else if (delta < -3000) {
+      // Vrai seek arrière utilisateur seulement.
       _reanchor(fetch: false, allowBackward: true);
     }
   }
@@ -509,10 +501,9 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
     final p = widget.playback;
     if (p == null) return;
     if (!p.playing || !_anchorPlaying) {
-      // Pause : suit Spotify sans avancer l’horloge locale.
-      final server = p.progressMs ?? _localProgressMs;
-      _localProgressMs = server;
-      _updateActive(_effectiveProgress(server), allowBackward: true);
+      // Pause : fige l’horloge — ne pas suivre un progress Spotify en retard
+      // (sinon la phrase active recule).
+      _updateActive(_effectiveProgress(_localProgressMs), allowBackward: false);
       return;
     }
     final anchor = _anchorAt;

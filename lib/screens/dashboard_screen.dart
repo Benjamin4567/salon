@@ -157,6 +157,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   SystemHealth? _health;
   NestPlayback? _playback;
   bool _musicBusy = false;
+  /// Volume choisi par l’UI — le poll Spotify ne doit pas l’écraser.
+  double? _volumeOverride;
   double _screenBrightness = 1.0;
   AppConfig get _config => widget.controller.config;
 
@@ -1003,8 +1005,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _pollMusic() async {
     if (!mounted || _musicBusy) return;
     try {
-      final p = await _music.status();
+      var p = await _music.status();
       if (!mounted) return;
+      // Garde le volume UI : Spotify renvoie souvent l’ancienne valeur.
+      if (_volumeOverride != null) {
+        p = p.copyWith(volume: _volumeOverride);
+      }
       final prev = _playback;
       // Ignore les micro-variations de progression (évite rebuild / clinotement).
       final same = prev != null &&
@@ -1703,12 +1709,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 },
                 onVolumeChanged: (ratio) {
                   if (_playback == null) return;
+                  _volumeOverride = ratio;
                   setState(() {
                     _playback = _playback!.copyWith(volume: ratio);
                   });
                 },
                 onVolumeCommit: (ratio) {
                   if (_playback == null) return;
+                  _volumeOverride = ratio;
                   setState(() {
                     _playback = _playback!.copyWith(volume: ratio);
                   });
@@ -2135,13 +2143,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           onVolumeChanged: (ratio) {
             if (_playback == null) return;
+            _volumeOverride = ratio;
             setState(() {
               _playback = _playback!.copyWith(volume: ratio);
             });
           },
-          onVolumeCommit: (ratio) => unawaited(
-            _musicAction(() => _music.setVolume(ratio), blockUi: false),
-          ),
+          onVolumeCommit: (ratio) {
+            if (_playback == null) return;
+            _volumeOverride = ratio;
+            setState(() {
+              _playback = _playback!.copyWith(volume: ratio);
+            });
+            unawaited(
+              _musicAction(
+                () => _music.setVolume(ratio),
+                blockUi: false,
+                pollAfter: false,
+              ),
+            );
+          },
           loadPlaylists: () => _music.fetchPlaylists(),
           loadTracks: (pl) => _music.fetchPlaylistTracks(pl.id),
           onPlayPlaylist: (pl) => _musicAction(
