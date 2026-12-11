@@ -588,6 +588,46 @@
   @media (max-width: 960px) {
     .page-head { align-items: flex-start; flex-direction: column; }
   }
+  .readonly-banner {
+    display: none;
+    margin: 0 0 14px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: #fff4d6;
+    border: 1px solid #f5d78e;
+    color: #9a6700;
+    font-weight: 600;
+    font-size: 14px;
+  }
+  body.readonly .readonly-banner { display: block; }
+  body.readonly .savebar #save { display: none !important; }
+  body.readonly button.btn-primary,
+  body.readonly button.btn-danger,
+  body.readonly .btn-primary,
+  body.readonly .btn-danger,
+  body.readonly label.btn-primary {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+  body.readonly input:not([type="checkbox"]):not([readonly]),
+  body.readonly select,
+  body.readonly textarea {
+    pointer-events: none;
+    background: #f3f4f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    .readonly-banner {
+      background: #3a2a0a;
+      border-color: #7a5a12;
+      color: #f5d78e;
+    }
+    body.readonly input:not([type="checkbox"]):not([readonly]),
+    body.readonly select,
+    body.readonly textarea {
+      background: #141b27;
+    }
+  }
+
   @media (max-width: 720px) {
     header.app-header {
       padding: 12px 14px;
@@ -661,6 +701,9 @@
         <div class="disk-track"><div class="disk-fill" id="diskPillFill"></div></div>
       </div>
     </div>
+  </div>
+  <div class="readonly-banner" id="readonlyBanner">
+    Lecture seule — ton compte Active Directory n’est pas admin. Les modifications sont désactivées.
   </div>
 
 <div class="panels">
@@ -2218,6 +2261,10 @@ $('addDevice').onclick = () => {
 };
 
 async function saveConfig(silent) {
+  if (document.body.classList.contains('readonly')) {
+    if (!silent) toast('Lecture seule — pas d’enregistrement', 'err');
+    return;
+  }
   const status = $('status');
   if (!silent) {
     status.className = '';
@@ -2536,18 +2583,29 @@ if ($('wpRefresh')) $('wpRefresh').onclick = () => loadWallpapers();
 async function loadSecurityStatus() {
   const el = $('secStatus');
   const who = $('secConnected');
-  if (!el) return;
   try {
     const r = await fetch('/api/security/status', { credentials: 'same-origin' });
     const s = await r.json();
     if (!r.ok) throw new Error(s.error || 'HTTP ' + r.status);
     const connected = s.connectedUser || s.adminUser || 'inconnu';
-    if (who) who.textContent = 'Connecté en tant que « ' + connected + ' ».';
+    if (who) {
+      who.textContent = 'Connecté en tant que « ' + connected + ' »'
+        + (s.role ? ' (' + s.role + ')' : '')
+        + (s.source ? ' · ' + s.source : '') + '.';
+    }
     const hdr = $('headerUserLabel');
     if (hdr) hdr.textContent = connected;
-    el.textContent = 'Auth portail: session + MFA';
+    const canWrite = s.canWrite !== false && s.role !== 'viewer';
+    document.body.classList.toggle('readonly', !canWrite);
+    if (el) {
+      el.textContent = canWrite
+        ? (s.ldapEnabled
+            ? 'Auth : Active Directory (admin) ou compte local + MFA'
+            : 'Auth : compte local + MFA')
+        : 'Auth : Active Directory — lecture seule';
+    }
   } catch (e) {
-    el.textContent = 'Impossible de lire le statut : ' + (e.message || e);
+    if (el) el.textContent = 'Impossible de lire le statut : ' + (e.message || e);
     if (who) who.textContent = '—';
   }
 }

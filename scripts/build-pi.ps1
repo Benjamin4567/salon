@@ -64,7 +64,8 @@ $extra = @(
     "pi\zigbee\configuration.yaml",
     "pi\zigbee\docker-compose.yml",
     "pi\zigbee\mosquitto.conf",
-    "pi\nginx\salon.conf"
+    "pi\nginx\salon.conf",
+    "pi\ldap_auth.py"
 )
 foreach ($rel in $extra) {
     $src = Join-Path $Repo $rel

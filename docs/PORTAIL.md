@@ -4,8 +4,12 @@ Adresse : `http://<ip-du-pi>:8080`
 
 ## Connexion
 
-Page de login Salon (même design que Scan to mail) : identifiant + mot de passe, puis code MFA.
-Session cookie (ou Basic pour scripts/apps).
+- **Active Directory** (recommandé) : compte du domaine `sora.local` (ex. `benjamin`).
+  - membre de **Domain Admins** → admin portail (peut modifier)
+  - sinon → **lecture seule**
+- **Compte local** unique (`security.enc`) : mot de passe + MFA (secours / setup)
+
+Le Pi est joint au domaine (SSSD). La vérif passe par LDAPS (`/opt/salon/ldap_auth.py`, config `/etc/salon/ldap.env`).
 
 ## Apparence
 

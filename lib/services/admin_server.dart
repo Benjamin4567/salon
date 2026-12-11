@@ -18,6 +18,7 @@ import 'heating_report_service.dart';
 import 'password_hasher.dart';
 import 'qr_svg.dart';
 import 'runtime_controller.dart';
+import 'ldap_auth_service.dart';
 import 'security_store.dart';
 import 'totp.dart';
 import 'tuya_local_service.dart';
@@ -25,6 +26,49 @@ import 'tuya_service.dart';
 import 'service_monitor.dart';
 import 'wallpaper_store.dart';
 import 'wifi_service.dart';
+
+/// Session portail (local MFA ou Active Directory).
+class PortalSession {
+  PortalSession({
+    required this.user,
+    required this.role,
+    required this.source,
+    required this.expires,
+    this.displayName = '',
+  });
+
+  final String user;
+  final String role; // admin | viewer
+  final String source; // local | ad
+  final DateTime expires;
+  final String displayName;
+
+  bool get isAdmin => role == 'admin';
+
+  Map<String, dynamic> toJson() => {
+        'user': user,
+        'role': role,
+        'source': source,
+        'expires': expires.toUtc().toIso8601String(),
+        'displayName': displayName,
+      };
+
+  static PortalSession? fromJson(String token, Map<String, dynamic> json) {
+    final exp = DateTime.tryParse('${json['expires'] ?? ''}');
+    if (exp == null) return null;
+    final user = (json['user'] as String? ?? '').trim();
+    if (user.isEmpty) return null;
+    return PortalSession(
+      user: user,
+      role: (json['role'] as String? ?? 'viewer').trim() == 'admin'
+          ? 'admin'
+          : 'viewer',
+      source: (json['source'] as String? ?? 'local').trim(),
+      expires: exp,
+      displayName: (json['displayName'] as String? ?? user).trim(),
+    );
+  }
+}
 
 /// Petit site de réglages sur le LAN (ex. http://salon.local:8080).
 class AdminServer {
@@ -34,18 +78,21 @@ class AdminServer {
     RuntimeController? runtime,
     int? port,
     WifiService? wifi,
+    LdapAuthService? ldap,
   })  : runtime = runtime ?? RuntimeController(),
         port = port ??
             int.tryParse(
               Platform.environment['SALON_ADMIN_PORT'] ?? '',
             ) ??
             8080,
-        wifi = wifi ?? WifiService();
+        wifi = wifi ?? WifiService(),
+        ldap = ldap ?? LdapAuthService();
 
   final ConfigController controller;
   final SecurityStore security;
   final RuntimeController runtime;
   final WifiService wifi;
+  final LdapAuthService ldap;
   final int port;
 
   HttpServer? _server;
@@ -68,7 +115,7 @@ class AdminServer {
         await rootBundle.loadString('assets/admin/portal.html');
   }
 
-  final Map<String, DateTime> _sessions = {};
+  final Map<String, PortalSession> _sessions = {};
   final Map<String, _MfaPending> _mfaPending = {};
   final Map<String, List<DateTime>> _loginFails = {};
   String? _totpSetupDraft;
@@ -147,19 +194,21 @@ class AdminServer {
     return null;
   }
 
-  bool _hasValidSession(HttpRequest request) {
+  PortalSession? _sessionOf(HttpRequest request) {
     final token = _sessionToken(request);
-    if (token == null) return false;
-    final exp = _sessions[token];
-    if (exp == null) return false;
-    if (DateTime.now().isAfter(exp)) {
+    if (token == null) return null;
+    final session = _sessions[token];
+    if (session == null) return null;
+    if (DateTime.now().isAfter(session.expires)) {
       _sessions.remove(token);
-      return false;
+      return null;
     }
-    return true;
+    return session;
   }
 
-  /// Basic auth (apps Android / scripts) : user + mdp, sans TOTP.
+  bool _hasValidSession(HttpRequest request) => _sessionOf(request) != null;
+
+  /// Basic auth (scripts) : compte local uniquement, rôle admin.
   bool _hasBasicAuth(HttpRequest request) {
     final header = request.headers.value(HttpHeaders.authorizationHeader);
     if (header == null || !header.startsWith('Basic ')) return false;
@@ -178,8 +227,34 @@ class AdminServer {
   bool _authorized(HttpRequest request) =>
       _hasValidSession(request) || _hasBasicAuth(request);
 
-  /// Utilisateur portail connecté (proxy AD ou Basic local).
+  /// Admin = session AD Domain Admins, compte local, Basic local, ou loopback.
+  bool _canWrite(HttpRequest request) {
+    if (_isTrustedLocal(request)) return true;
+    if (_hasBasicAuth(request)) return true;
+    final session = _sessionOf(request);
+    return session?.isAdmin == true;
+  }
+
+  void _forbiddenWrite(HttpRequest request) {
+    request.response
+      ..statusCode = HttpStatus.forbidden
+      ..headers.contentType = ContentType.json
+      ..write(
+        jsonEncode({
+          'ok': false,
+          'error': 'Lecture seule — compte AD non admin',
+          'role': 'viewer',
+        }),
+      )
+      ..close();
+  }
+
+  /// Utilisateur portail connecté (session, Basic local, ou proxy).
   String? _connectedPortalUser(HttpRequest request) {
+    final session = _sessionOf(request);
+    if (session != null) {
+      return session.displayName.isNotEmpty ? session.displayName : session.user;
+    }
     final proxyUser = request.headers.value('x-remote-user')?.trim();
     if (proxyUser != null && proxyUser.isNotEmpty) return proxyUser;
 
@@ -194,6 +269,11 @@ class AdminServer {
     } catch (_) {
       return null;
     }
+  }
+
+  String? _connectedRole(HttpRequest request) {
+    if (_isTrustedLocal(request) || _hasBasicAuth(request)) return 'admin';
+    return _sessionOf(request)?.role;
   }
 
   /// Scripts sur le même Pi (loopback + bridge Docker 172.16–31).
@@ -233,9 +313,28 @@ class AdminServer {
       final map = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
       final now = DateTime.now();
       for (final e in map.entries) {
-        final exp = DateTime.tryParse('${e.value}');
-        if (exp != null && exp.isAfter(now)) {
-          _sessions[e.key] = exp;
+        // Ancien format : token → ISO date
+        if (e.value is String) {
+          final exp = DateTime.tryParse('${e.value}');
+          if (exp != null && exp.isAfter(now)) {
+            _sessions[e.key] = PortalSession(
+              user: security.state.adminUser,
+              role: 'admin',
+              source: 'local',
+              expires: exp,
+              displayName: security.state.adminUser,
+            );
+          }
+          continue;
+        }
+        if (e.value is Map) {
+          final session = PortalSession.fromJson(
+            e.key,
+            Map<String, dynamic>.from(e.value as Map),
+          );
+          if (session != null && session.expires.isAfter(now)) {
+            _sessions[e.key] = session;
+          }
         }
       }
     } catch (_) {}
@@ -244,12 +343,12 @@ class AdminServer {
   Future<void> _persistSessions() async {
     try {
       final now = DateTime.now();
-      _sessions.removeWhere((_, exp) => now.isAfter(exp));
+      _sessions.removeWhere((_, s) => now.isAfter(s.expires));
       final file = _sessionsFile();
       await file.parent.create(recursive: true);
-      final payload = <String, String>{
+      final payload = <String, dynamic>{
         for (final e in _sessions.entries)
-          if (e.value.isAfter(now)) e.key: e.value.toUtc().toIso8601String(),
+          if (e.value.expires.isAfter(now)) e.key: e.value.toJson(),
       };
       await file.writeAsString('${jsonEncode(payload)}\n', flush: true);
       try {
@@ -258,11 +357,23 @@ class AdminServer {
     } catch (_) {}
   }
 
-  String _mintSession({Duration? ttl}) {
+  String _mintSession({
+    required String user,
+    required String role,
+    required String source,
+    String? displayName,
+    Duration? ttl,
+  }) {
     final lifetime = ttl ?? _sessionTtl;
     final bytes = List<int>.generate(24, (_) => _rng.nextInt(256));
     final token = base64Url.encode(bytes);
-    _sessions[token] = DateTime.now().add(lifetime);
+    _sessions[token] = PortalSession(
+      user: user,
+      role: role == 'admin' ? 'admin' : 'viewer',
+      source: source,
+      expires: DateTime.now().add(lifetime),
+      displayName: (displayName ?? user).trim(),
+    );
     unawaited(_persistSessions());
     return token;
   }
@@ -358,48 +469,91 @@ class AdminServer {
       pass = params['password'] ?? params['pass'] ?? '';
     }
 
-    if (!security.verifyPassword(user, pass)) {
-      _recordLoginFail(request);
-      if (wantsJson) {
+    // 1) Compte local unique → MFA
+    if (security.verifyPassword(user, pass)) {
+      _clearLoginFails(request);
+
+      if (!security.state.setupComplete || !security.state.hasTotp) {
+        final token = _mintSession(
+          user: security.state.adminUser,
+          role: 'admin',
+          source: 'local',
+          displayName: security.state.adminUser,
+        );
+        _setSessionCookie(request, token);
+        if (wantsJson) {
+          _json(request, {'ok': true, 'needsSetup': true, 'role': 'admin'});
+          return;
+        }
         request.response
-          ..statusCode = HttpStatus.unauthorized
-          ..headers.contentType = ContentType.json
-          ..write(jsonEncode({'ok': false, 'error': 'Identifiants incorrects'}))
+          ..statusCode = HttpStatus.found
+          ..headers.set(HttpHeaders.locationHeader, '/setup')
           ..close();
         return;
       }
-      request.response
-        ..statusCode = HttpStatus.found
-        ..headers.set(HttpHeaders.locationHeader, '/login?e=1')
-        ..close();
-      return;
-    }
 
-    _clearLoginFails(request);
-
-    // Setup incomplet → session provisoire vers /setup
-    if (!security.state.setupComplete || !security.state.hasTotp) {
-      final token = _mintSession();
-      _setSessionCookie(request, token);
+      final pending = _mintMfaPending(user);
       if (wantsJson) {
-        _json(request, {'ok': true, 'needsSetup': true});
+        _json(request, {
+          'ok': true,
+          'needsMfa': true,
+          'mfaToken': pending,
+          'source': 'local',
+        });
         return;
       }
       request.response
         ..statusCode = HttpStatus.found
-        ..headers.set(HttpHeaders.locationHeader, '/setup')
+        ..headers.set(HttpHeaders.locationHeader, '/login/mfa?t=$pending')
         ..close();
       return;
     }
 
-    final pending = _mintMfaPending(user);
+    // 2) Active Directory (Pi joint au domaine)
+    final ad = await ldap.authenticate(user, pass);
+    if (ad.ok) {
+      _clearLoginFails(request);
+      final token = _mintSession(
+        user: ad.username,
+        role: ad.role,
+        source: 'ad',
+        displayName: ad.displayName,
+      );
+      _setSessionCookie(request, token);
+      if (wantsJson) {
+        _json(request, {
+          'ok': true,
+          'role': ad.role,
+          'source': 'ad',
+          'displayName': ad.displayName,
+        });
+        return;
+      }
+      request.response
+        ..statusCode = HttpStatus.found
+        ..headers.set(HttpHeaders.locationHeader, '/')
+        ..close();
+      return;
+    }
+
+    _recordLoginFail(request);
     if (wantsJson) {
-      _json(request, {'ok': true, 'needsMfa': true, 'mfaToken': pending});
+      request.response
+        ..statusCode = HttpStatus.unauthorized
+        ..headers.contentType = ContentType.json
+        ..write(
+          jsonEncode({
+            'ok': false,
+            'error': 'Identifiants incorrects',
+            'detail': ad.error,
+          }),
+        )
+        ..close();
       return;
     }
     request.response
       ..statusCode = HttpStatus.found
-      ..headers.set(HttpHeaders.locationHeader, '/login/mfa?t=$pending')
+      ..headers.set(HttpHeaders.locationHeader, '/login?e=1')
       ..close();
   }
 
@@ -481,13 +635,21 @@ class AdminServer {
     _mfaPending.remove(mfaToken);
     _clearLoginFails(request);
     final ttl = remember ? _sessionTtlRemember : _sessionTtl;
-    final token = _mintSession(ttl: ttl);
+    final token = _mintSession(
+      user: pending.user,
+      role: 'admin',
+      source: 'local',
+      displayName: pending.user,
+      ttl: ttl,
+    );
     _setSessionCookie(request, token, ttl: ttl);
     if (wantsJson) {
       _json(request, {
         'ok': true,
         'remember': remember,
         'sessionDays': remember ? 30 : null,
+        'role': 'admin',
+        'source': 'local',
       });
       return;
     }
@@ -573,6 +735,23 @@ class AdminServer {
           (!security.state.setupComplete && _isSecurityPath(path));
       if (!skipAuth && !_authorized(request)) {
         _unauthorized(request);
+        return;
+      }
+
+      // Viewers AD : consultation seule (GET). Loopback / local admin : écriture OK.
+      final isMutating = request.method == 'POST' ||
+          request.method == 'PUT' ||
+          request.method == 'DELETE' ||
+          request.method == 'PATCH';
+      final writeExempt = path == '/logout' ||
+          path.startsWith('/login') ||
+          path == '/api/spotify/callback' ||
+          (!security.state.setupComplete && _isSecurityPath(path));
+      if (isMutating &&
+          !writeExempt &&
+          !skipAuth &&
+          !_canWrite(request)) {
+        _forbiddenWrite(request);
         return;
       }
 
@@ -2083,9 +2262,17 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
   Future<bool> _handleSecurityApi(HttpRequest request, String path) async {
     if (request.method == 'GET' && path == '/api/security/status') {
       final s = security.state;
+      final session = _sessionOf(request);
       _json(request, {
         'ok': true,
         'connectedUser': _connectedPortalUser(request),
+        'role': _connectedRole(request) ?? 'viewer',
+        'source': session?.source ??
+            (_hasBasicAuth(request) || _isTrustedLocal(request)
+                ? 'local'
+                : null),
+        'canWrite': _canWrite(request),
+        'ldapEnabled': LdapAuthService.enabled,
         'adminUser': s.adminUser,
         'hasPassword': s.hasPassword,
         'hasTotp': s.hasTotp,
@@ -2175,7 +2362,12 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
       );
       _totpSetupDraft = null;
       if (security.state.setupComplete) {
-        final token = _mintSession();
+        final token = _mintSession(
+          user: security.state.adminUser,
+          role: 'admin',
+          source: 'local',
+          displayName: security.state.adminUser,
+        );
         _setSessionCookie(request, token);
       }
       _json(request, {'ok': true, 'setupComplete': security.state.setupComplete});
@@ -2397,10 +2589,10 @@ String _loginHtml({bool error = false}) {
   <form class="card login-card" method="post" action="/login" autocomplete="username">
     <div class="chip">Portail</div>
     <h2>Connexion</h2>
-    <p class="muted">Mot de passe puis code MFA.</p>
+    <p class="muted">Compte Active Directory (ex. benjamin), ou compte local admin + MFA.</p>
     $errBlock
     <label for="username">Identifiant</label>
-    <input id="username" name="username" type="text" value="admin" autocomplete="username" placeholder="admin" required autofocus/>
+    <input id="username" name="username" type="text" value="" autocomplete="username" placeholder="benjamin" required autofocus/>
     <label for="password">Mot de passe</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required/>
     <button type="submit">Se connecter</button>
