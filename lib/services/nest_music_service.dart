@@ -11,6 +11,8 @@ class NestPlayback {
     required this.playing,
     this.title,
     this.artist,
+    this.album,
+    this.trackId,
     this.deviceName,
     this.error,
     this.volume,
@@ -23,6 +25,8 @@ class NestPlayback {
   final bool playing;
   final String? title;
   final String? artist;
+  final String? album;
+  final String? trackId;
   final String? deviceName;
   final String? error;
 
@@ -61,6 +65,8 @@ class NestPlayback {
     bool? playing,
     String? title,
     String? artist,
+    String? album,
+    String? trackId,
     String? deviceName,
     String? error,
     double? volume,
@@ -75,6 +81,8 @@ class NestPlayback {
       playing: playing ?? this.playing,
       title: clearTrack ? null : (title ?? this.title),
       artist: clearTrack ? null : (artist ?? this.artist),
+      album: clearTrack ? null : (album ?? this.album),
+      trackId: clearTrack ? null : (trackId ?? this.trackId),
       deviceName: deviceName ?? this.deviceName,
       error: clearError ? null : (error ?? this.error),
       volume: clearTrack ? null : (volume ?? this.volume),
@@ -1073,10 +1081,14 @@ class NestMusicService {
       }
       final progress = map['progress_ms'];
       final duration = item?['duration_ms'];
+      final albumName = '${album?['name'] ?? ''}'.trim();
+      final trackId = '${item?['id'] ?? ''}'.trim();
       return NestPlayback(
         playing: map['is_playing'] == true,
         title: item?['name'] as String?,
         artist: artists.isEmpty ? null : artists,
+        album: albumName.isEmpty ? null : albumName,
+        trackId: trackId.isEmpty ? null : trackId,
         deviceName: activeName,
         volume: volume,
         albumArtUrl: art,

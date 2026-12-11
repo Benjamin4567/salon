@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../services/lyrics_service.dart';
 import '../services/nest_music_service.dart';
 import '../theme.dart';
 import 'chrome.dart';
+
+enum _MusicSideMode { playlists, lyrics }
 
 /// Page plein écran Spotify → Nest + navigateur de playlists.
 class MusicPage extends StatefulWidget {
@@ -63,6 +68,7 @@ class _MusicPageState extends State<MusicPage> {
   bool _loadingTracks = false;
   String? _libraryError;
   bool _loadedOnce = false;
+  _MusicSideMode _sideMode = _MusicSideMode.playlists;
 
   @override
   void initState() {
@@ -355,27 +361,43 @@ class _MusicPageState extends State<MusicPage> {
                   ),
                 ),
                 const SizedBox(width: 16),
-                // Bibliothèque
+                // Playlists ou paroles
                 Expanded(
                   flex: 6,
-                  child: _LibraryPanel(
-                    configured: widget.configured,
-                    busy: widget.busy,
-                    playlists: _playlists,
-                    tracks: _tracks,
-                    open: _open,
-                    loadingPlaylists: _loadingPlaylists,
-                    loadingTracks: _loadingTracks,
-                    error: _libraryError,
-                    onRefresh: _loadPlaylists,
-                    onBack: () => setState(() {
-                      _open = null;
-                      _tracks = const [];
-                      _libraryError = null;
-                    }),
-                    onOpenPlaylist: _openPlaylist,
-                    onPlayPlaylist: (pl) => widget.onPlayPlaylist(pl),
-                    onPlayTrack: (pl, t) => widget.onPlayTrack(pl, t),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _SideModeTabs(
+                        mode: _sideMode,
+                        onChanged: (m) => setState(() => _sideMode = m),
+                      ),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: _sideMode == _MusicSideMode.lyrics
+                            ? _LyricsPanel(playback: widget.playback)
+                            : _LibraryPanel(
+                                configured: widget.configured,
+                                busy: widget.busy,
+                                playlists: _playlists,
+                                tracks: _tracks,
+                                open: _open,
+                                loadingPlaylists: _loadingPlaylists,
+                                loadingTracks: _loadingTracks,
+                                error: _libraryError,
+                                onRefresh: _loadPlaylists,
+                                onBack: () => setState(() {
+                                  _open = null;
+                                  _tracks = const [];
+                                  _libraryError = null;
+                                }),
+                                onOpenPlaylist: _openPlaylist,
+                                onPlayPlaylist: (pl) =>
+                                    widget.onPlayPlaylist(pl),
+                                onPlayTrack: (pl, t) =>
+                                    widget.onPlayTrack(pl, t),
+                              ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -1396,3 +1418,320 @@ Future<void> showMusicDiagnoseDialog(
     );
   }
 }
+
+class _SideModeTabs extends StatelessWidget {
+  const _SideModeTabs({required this.mode, required this.onChanged});
+
+  final _MusicSideMode mode;
+  final ValueChanged<_MusicSideMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget tab(String label, IconData icon, _MusicSideMode value) {
+      final on = mode == value;
+      return Expanded(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () => onChanged(value),
+            borderRadius: BorderRadius.circular(12),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              decoration: BoxDecoration(
+                color: on
+                    ? Colors.white.withValues(alpha: 0.12)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: on
+                      ? Colors.white.withValues(alpha: 0.22)
+                      : Colors.white.withValues(alpha: 0.06),
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 16, color: on ? SalonTheme.sand : Colors.white54),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: on ? Colors.white : Colors.white60,
+                      fontWeight: on ? FontWeight.w600 : FontWeight.w500,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        tab('Playlists', Icons.queue_music_rounded, _MusicSideMode.playlists),
+        const SizedBox(width: 8),
+        tab('Paroles', Icons.notes_rounded, _MusicSideMode.lyrics),
+      ],
+    );
+  }
+}
+
+class _LyricsPanel extends StatefulWidget {
+  const _LyricsPanel({required this.playback});
+
+  final NestPlayback? playback;
+
+  @override
+  State<_LyricsPanel> createState() => _LyricsPanelState();
+}
+
+class _LyricsPanelState extends State<_LyricsPanel> {
+  final _lyrics = LyricsService();
+  final _scroll = ScrollController();
+  LyricsResult? _result;
+  String? _error;
+  bool _loading = false;
+  String? _fetchKey;
+  int _localProgressMs = 0;
+  DateTime? _anchorAt;
+  int _anchorProgressMs = 0;
+  Timer? _tick;
+  int _activeIndex = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncFromPlayback(reset: true);
+    _tick = Timer.periodic(const Duration(milliseconds: 200), (_) => _onTick());
+  }
+
+  @override
+  void didUpdateWidget(covariant _LyricsPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncFromPlayback(
+      reset: oldWidget.playback?.trackId != widget.playback?.trackId ||
+          oldWidget.playback?.title != widget.playback?.title,
+    );
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _syncFromPlayback({required bool reset}) {
+    final p = widget.playback;
+    final progress = p?.progressMs ?? 0;
+    _anchorProgressMs = progress;
+    _anchorAt = DateTime.now();
+    _localProgressMs = progress;
+    if (reset) {
+      _fetchIfNeeded();
+    }
+  }
+
+  void _onTick() {
+    final p = widget.playback;
+    if (p == null || !p.playing) {
+      _updateActive(_localProgressMs);
+      return;
+    }
+    final anchor = _anchorAt;
+    if (anchor == null) return;
+    final elapsed = DateTime.now().difference(anchor).inMilliseconds;
+    final next = _anchorProgressMs + elapsed;
+    final dur = p.durationMs;
+    _localProgressMs =
+        dur != null && dur > 0 ? next.clamp(0, dur) : next;
+    _updateActive(_localProgressMs);
+  }
+
+  Future<void> _fetchIfNeeded() async {
+    final p = widget.playback;
+    final title = (p?.title ?? '').trim();
+    final artist = (p?.artist ?? '').trim();
+    if (title.isEmpty) {
+      setState(() {
+        _result = null;
+        _error = null;
+        _fetchKey = null;
+        _loading = false;
+        _activeIndex = -1;
+      });
+      return;
+    }
+    final key = '${p?.trackId ?? ''}|$title|$artist|${p?.durationMs ?? 0}';
+    if (key == _fetchKey && (_result != null || _loading)) return;
+    _fetchKey = key;
+    setState(() {
+      _loading = true;
+      _error = null;
+      _result = null;
+      _activeIndex = -1;
+    });
+    final res = await _lyrics.fetch(
+      title: title,
+      artist: artist,
+      album: p?.album,
+      durationMs: p?.durationMs,
+    );
+    if (!mounted || _fetchKey != key) return;
+    setState(() {
+      _loading = false;
+      _result = res;
+      if (res == null || res.isEmpty) {
+        _error = 'Paroles introuvables pour ce titre';
+      }
+    });
+    _updateActive(_localProgressMs);
+  }
+
+  void _updateActive(int progressMs) {
+    final res = _result;
+    if (res == null || res.isEmpty) return;
+    if (!res.synced) {
+      if (_activeIndex != 0) setState(() => _activeIndex = 0);
+      return;
+    }
+    var idx = 0;
+    for (var i = 0; i < res.lines.length; i++) {
+      if (res.lines[i].timeMs <= progressMs) {
+        idx = i;
+      } else {
+        break;
+      }
+    }
+    if (idx == _activeIndex) return;
+    setState(() => _activeIndex = idx);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final target = (idx * 42.0) - 80;
+      _scroll.animateTo(
+        target.clamp(0.0, _scroll.position.maxScrollExtent),
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasTrack = widget.playback?.hasTrack == true;
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.22),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Paroles',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: _loading
+                    ? null
+                    : () {
+                        _fetchKey = null;
+                        _fetchIfNeeded();
+                      },
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                color: Colors.white54,
+                tooltip: 'Recharger',
+              ),
+            ],
+          ),
+          Expanded(child: _body(hasTrack)),
+        ],
+      ),
+    );
+  }
+
+  Widget _body(bool hasTrack) {
+    if (!hasTrack) {
+      return Center(
+        child: Text(
+          'Lance une piste pour voir les paroles',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Colors.white.withValues(alpha: 0.45)),
+        ),
+      );
+    }
+    if (_loading) {
+      return const Center(
+        child: SizedBox(
+          width: 28,
+          height: 28,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Text(
+            _error!,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+          ),
+        ),
+      );
+    }
+    final lines = _result?.lines ?? const <LyricsLine>[];
+    if (lines.isEmpty) {
+      return Center(
+        child: Text(
+          'Aucune parole',
+          style: TextStyle(color: Colors.white.withValues(alpha: 0.45)),
+        ),
+      );
+    }
+    return ListView.builder(
+      controller: _scroll,
+      itemCount: lines.length,
+      padding: const EdgeInsets.symmetric(vertical: 24),
+      itemBuilder: (context, i) {
+        final active = i == _activeIndex;
+        final near = (i - _activeIndex).abs() <= 1;
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+          child: AnimatedDefaultTextStyle(
+            duration: const Duration(milliseconds: 180),
+            style: TextStyle(
+              fontFamily: SalonTheme.displayFont,
+              fontSize: active ? 20 : 15,
+              fontWeight: active ? FontWeight.w500 : FontWeight.w300,
+              height: 1.35,
+              color: active
+                  ? Colors.white
+                  : Colors.white.withValues(alpha: near ? 0.55 : 0.28),
+            ),
+            child: Text(
+              lines[i].text,
+              textAlign: TextAlign.center,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
