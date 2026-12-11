@@ -1704,6 +1704,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 onVolumeCommit: (ratio) => unawaited(
                   _musicAction(() => _music.setVolume(ratio), blockUi: false),
                 ),
+                onSeek: (positionMs) {
+                  _optimisticPlayback(
+                    (p) => p.copyWith(progressMs: positionMs),
+                  );
+                  unawaited(
+                    _musicAction(
+                      () => _music.seekTo(positionMs),
+                      blockUi: false,
+                    ),
+                  );
+                },
               ),
             ),
           if (_topPull > 8 && !_systemMenuOpen)

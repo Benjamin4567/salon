@@ -941,6 +941,34 @@ class NestMusicService {
 
   Future<void> previous() => _skip('previous');
 
+  /// Seek Spotify Connect à [positionMs] (0 = début).
+  Future<void> seekTo(int positionMs) async {
+    await _ensureToken();
+    final pos = positionMs < 0 ? 0 : positionMs;
+    Future<http.Response> put([String? deviceId]) {
+      final params = <String, String>{'position_ms': '$pos'};
+      if (deviceId != null && deviceId.isNotEmpty) {
+        params['device_id'] = deviceId;
+      }
+      return http
+          .put(
+            Uri.parse('https://api.spotify.com/v1/me/player/seek')
+                .replace(queryParameters: params),
+            headers: _authHeaders(),
+          )
+          .timeout(const Duration(seconds: 12));
+    }
+
+    var res = await put();
+    if (res.statusCode >= 300 && res.statusCode != 204) {
+      final nest = await _resolveDeviceId(preferActive: true);
+      res = await put(nest);
+    }
+    if (res.statusCode >= 300 && res.statusCode != 204) {
+      throw StateError(_spotifyErr(res));
+    }
+  }
+
   /// Skip sur la lecture active ; fallback enceinte si besoin.
   Future<void> _skip(String action) async {
     await _ensureToken();

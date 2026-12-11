@@ -10,7 +10,7 @@ import '../theme.dart';
 const int kLyricsLeadMs = 950;
 
 /// Plein écran paroles (style Spotify) — contrôles en bas, pas de veille côté dashboard.
-class LyricsFullscreen extends StatelessWidget {
+class LyricsFullscreen extends StatefulWidget {
   const LyricsFullscreen({
     super.key,
     required this.playback,
@@ -22,6 +22,7 @@ class LyricsFullscreen extends StatelessWidget {
     this.busy = false,
     this.onVolumeChanged,
     this.onVolumeCommit,
+    this.onSeek,
   });
 
   final NestPlayback? playback;
@@ -33,13 +34,27 @@ class LyricsFullscreen extends StatelessWidget {
   final bool busy;
   final ValueChanged<double>? onVolumeChanged;
   final ValueChanged<double>? onVolumeCommit;
+  final ValueChanged<int>? onSeek;
+
+  @override
+  State<LyricsFullscreen> createState() => _LyricsFullscreenState();
+}
+
+class _LyricsFullscreenState extends State<LyricsFullscreen> {
+  double? _dragProgress;
+  double? _dragVolume;
 
   @override
   Widget build(BuildContext context) {
-    final p = playback;
+    final p = widget.playback;
     final hasTrack = p?.hasTrack == true;
-    final vol = (p?.volume ?? 0.5).clamp(0.0, 1.0);
+    final vol = (_dragVolume ?? p?.volume ?? 0.5).clamp(0.0, 1.0);
     final art = p?.albumArtUrl;
+    final duration = p?.durationMs ?? 0;
+    final progressMs = p?.progressMs ?? 0;
+    final ratio = _dragProgress ??
+        (duration > 0 ? (progressMs / duration).clamp(0.0, 1.0) : 0.0);
+    final displayMs = duration > 0 ? (ratio * duration).round() : progressMs;
 
     return Material(
       color: const Color(0xF50A0E16),
@@ -51,7 +66,7 @@ class LyricsFullscreen extends StatelessWidget {
               child: Row(
                 children: [
                   IconButton(
-                    onPressed: onClose,
+                    onPressed: widget.onClose,
                     icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 32),
                     color: Colors.white70,
                     tooltip: 'Fermer',
@@ -72,9 +87,15 @@ class LyricsFullscreen extends StatelessWidget {
             ),
             Expanded(
               child: SyncedLyricsView(
-                playback: playback,
+                playback: widget.playback,
                 compact: false,
                 enabled: true,
+                onSeekLine: widget.onSeek == null
+                    ? null
+                    : (ms) {
+                        setState(() => _dragProgress = null);
+                        widget.onSeek!(ms);
+                      },
               ),
             ),
             Padding(
@@ -102,7 +123,7 @@ class LyricsFullscreen extends StatelessWidget {
                   ],
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -152,69 +173,88 @@ class LyricsFullscreen extends StatelessWidget {
                               ],
                             ),
                           ),
-                          Icon(
-                            Icons.mic_rounded,
-                            color: SalonTheme.accent.withValues(alpha: 0.95),
-                            size: 22,
-                          ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      _FsProgress(
-                        ratio: p?.progressRatio ?? 0,
-                        progressMs: p?.progressMs,
-                        durationMs: p?.durationMs,
+                      const SizedBox(height: 6),
+                      _FsSeekBar(
+                        ratio: ratio,
+                        progressMs: displayMs,
+                        durationMs: duration > 0 ? duration : null,
+                        enabled: hasTrack &&
+                            widget.onSeek != null &&
+                            duration > 0 &&
+                            !widget.busy,
+                        onChanged: (v) => setState(() => _dragProgress = v),
+                        onCommit: (v) {
+                          final ms = (v * duration).round();
+                          setState(() => _dragProgress = null);
+                          widget.onSeek?.call(ms);
+                        },
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2),
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           _FsBtn(
                             icon: Icons.skip_previous_rounded,
-                            onTap: hasTrack ? onPrevious : null,
+                            onTap: hasTrack ? widget.onPrevious : null,
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 8),
                           _FsBtn(
                             icon: p?.playing == true
                                 ? Icons.pause_rounded
                                 : Icons.play_arrow_rounded,
-                            onTap: hasTrack ? onPlayPause : null,
+                            onTap: hasTrack ? widget.onPlayPause : null,
                             emphasize: true,
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 8),
                           _FsBtn(
                             icon: Icons.skip_next_rounded,
-                            onTap: hasTrack ? onNext : null,
+                            onTap: hasTrack ? widget.onNext : null,
                           ),
-                          if (onStop != null) ...[
-                            const SizedBox(width: 10),
+                          if (widget.onStop != null) ...[
+                            const SizedBox(width: 8),
                             _FsBtn(
                               icon: Icons.stop_rounded,
-                              onTap: hasTrack ? onStop : null,
+                              onTap: hasTrack ? widget.onStop : null,
                             ),
                           ],
-                          if (onVolumeChanged != null &&
-                              onVolumeCommit != null) ...[
-                            const SizedBox(width: 16),
-                            Icon(Icons.volume_down_rounded,
-                                size: 18,
-                                color: Colors.white.withValues(alpha: 0.45)),
+                          const Spacer(),
+                          if (widget.onVolumeChanged != null &&
+                              widget.onVolumeCommit != null) ...[
+                            Icon(
+                              Icons.volume_up_rounded,
+                              size: 22,
+                              color: Colors.white.withValues(alpha: 0.55),
+                            ),
                             SizedBox(
-                              width: 110,
+                              width: 168,
                               child: SliderTheme(
                                 data: SliderTheme.of(context).copyWith(
-                                  trackHeight: 2.5,
+                                  trackHeight: 5,
                                   thumbShape: const RoundSliderThumbShape(
-                                    enabledThumbRadius: 6,
+                                    enabledThumbRadius: 9,
                                   ),
                                   overlayShape: const RoundSliderOverlayShape(
-                                    overlayRadius: 12,
+                                    overlayRadius: 16,
                                   ),
+                                  activeTrackColor: Colors.white70,
+                                  inactiveTrackColor: Colors.white24,
+                                  thumbColor: Colors.white,
                                 ),
                                 child: Slider(
                                   value: vol,
-                                  onChanged: busy ? null : onVolumeChanged,
-                                  onChangeEnd: busy ? null : onVolumeCommit,
+                                  onChanged: widget.busy
+                                      ? null
+                                      : (v) {
+                                          setState(() => _dragVolume = v);
+                                          widget.onVolumeChanged?.call(v);
+                                        },
+                                  onChangeEnd: widget.busy
+                                      ? null
+                                      : (v) {
+                                          setState(() => _dragVolume = null);
+                                          widget.onVolumeCommit?.call(v);
+                                        },
                                 ),
                               ),
                             ),
@@ -239,11 +279,13 @@ class SyncedLyricsView extends StatefulWidget {
     required this.playback,
     this.compact = true,
     this.enabled = true,
+    this.onSeekLine,
   });
 
   final NestPlayback? playback;
   final bool compact;
   final bool enabled;
+  final ValueChanged<int>? onSeekLine;
 
   @override
   State<SyncedLyricsView> createState() => _SyncedLyricsViewState();
@@ -264,7 +306,7 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
   int _activeIndex = -1;
   bool _scrolling = false;
 
-  double get _lineExtent => widget.compact ? 48.0 : 72.0;
+  double get _lineExtent => widget.compact ? 52.0 : 96.0;
 
   @override
   void initState() {
@@ -305,7 +347,6 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
   void _armTick() {
     _tick?.cancel();
     if (!widget.enabled) return;
-    // 250 ms : assez fluide, beaucoup moins lourd pour le Pi.
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => _onTick());
   }
 
@@ -434,6 +475,21 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
     });
   }
 
+  void _tapLine(int index) {
+    final res = _result;
+    if (res == null || !res.synced || widget.onSeekLine == null) return;
+    if (index < 0 || index >= res.lines.length) return;
+    final ms = res.lines[index].timeMs;
+    setState(() => _activeIndex = index);
+    _scrollActiveToCenter(index, jump: true);
+    // Seek exact (sans lead) pour repartir sur la phrase.
+    widget.onSeekLine!(ms);
+    _anchorProgressMs = ms;
+    _anchorAt = DateTime.now();
+    _localProgressMs = ms;
+    _anchorPlaying = widget.playback?.playing == true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final hasTrack = widget.playback?.hasTrack == true;
@@ -483,11 +539,13 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
       );
     }
 
+    final canSeek = _result?.synced == true && widget.onSeekLine != null;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final pad = (constraints.maxHeight / 2) - (_lineExtent / 2);
-        final baseSize = widget.compact ? 16.0 : 26.0;
-        final activeSize = widget.compact ? 22.0 : 36.0;
+        final baseSize = widget.compact ? 15.0 : 24.0;
+        final activeSize = widget.compact ? 20.0 : 32.0;
         return ListView.builder(
           controller: _scroll,
           physics: const ClampingScrollPhysics(),
@@ -500,25 +558,32 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
             final alpha = active
                 ? 1.0
                 : dist == 1
-                    ? 0.45
+                    ? 0.5
                     : dist == 2
-                        ? 0.22
-                        : 0.12;
-            return Align(
-              alignment: Alignment.center,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Text(
-                  lines[i].text,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: SalonTheme.displayFont,
-                    fontSize: active ? activeSize : baseSize,
-                    fontWeight: active ? FontWeight.w600 : FontWeight.w300,
-                    height: 1.2,
-                    color: Colors.white.withValues(alpha: alpha),
+                        ? 0.28
+                        : 0.14;
+            return Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: canSeek ? () => _tapLine(i) : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: Align(
+                    alignment: Alignment.center,
+                    child: Text(
+                      lines[i].text,
+                      textAlign: TextAlign.center,
+                      softWrap: true,
+                      maxLines: widget.compact ? 2 : 3,
+                      overflow: TextOverflow.fade,
+                      style: TextStyle(
+                        fontFamily: SalonTheme.displayFont,
+                        fontSize: active ? activeSize : baseSize,
+                        fontWeight: active ? FontWeight.w600 : FontWeight.w300,
+                        height: 1.25,
+                        color: Colors.white.withValues(alpha: alpha),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -542,16 +607,22 @@ class _FsArtFallback extends StatelessWidget {
   }
 }
 
-class _FsProgress extends StatelessWidget {
-  const _FsProgress({
+class _FsSeekBar extends StatelessWidget {
+  const _FsSeekBar({
     required this.ratio,
-    this.progressMs,
+    required this.progressMs,
     this.durationMs,
+    required this.enabled,
+    required this.onChanged,
+    required this.onCommit,
   });
 
   final double ratio;
-  final int? progressMs;
+  final int progressMs;
   final int? durationMs;
+  final bool enabled;
+  final ValueChanged<double> onChanged;
+  final ValueChanged<double> onCommit;
 
   String _fmt(int? ms) {
     if (ms == null || ms < 0) return '0:00';
@@ -565,31 +636,42 @@ class _FsProgress extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Text(
-          _fmt(progressMs),
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.45),
-            fontSize: 11,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(99),
-            child: LinearProgressIndicator(
-              value: ratio.clamp(0.0, 1.0),
-              minHeight: 3,
-              backgroundColor: Colors.white12,
-              color: Colors.white70,
+        SizedBox(
+          width: 40,
+          child: Text(
+            _fmt(progressMs),
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.45),
+              fontSize: 12,
             ),
           ),
         ),
-        const SizedBox(width: 8),
-        Text(
-          _fmt(durationMs),
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.45),
-            fontSize: 11,
+        Expanded(
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 4,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+              activeTrackColor: Colors.white70,
+              inactiveTrackColor: Colors.white24,
+              thumbColor: Colors.white,
+            ),
+            child: Slider(
+              value: ratio.clamp(0.0, 1.0),
+              onChanged: enabled ? onChanged : null,
+              onChangeEnd: enabled ? onCommit : null,
+            ),
+          ),
+        ),
+        SizedBox(
+          width: 40,
+          child: Text(
+            _fmt(durationMs),
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.45),
+              fontSize: 12,
+            ),
           ),
         ),
       ],
