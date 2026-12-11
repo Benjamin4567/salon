@@ -198,7 +198,15 @@ class AdminServer {
 
   /// Scripts sur le même Pi (loopback + bridge Docker 172.16–31).
   /// Le LAN 192.168.x reste protégé (session / Basic / MFA).
+  /// Derrière nginx : le peer est 127.0.0.1 — on refuse le bypass si
+  /// `X-Forwarded-For` est présent (client réel hors machine).
   bool _isTrustedLocal(HttpRequest request) {
+    final forwarded = (request.headers.value('x-forwarded-for') ?? '').trim();
+    if (forwarded.isNotEmpty) return false;
+    final realIp = (request.headers.value('x-real-ip') ?? '').trim();
+    if (realIp.isNotEmpty && realIp != '127.0.0.1' && realIp != '::1') {
+      return false;
+    }
     final ip = request.connectionInfo?.remoteAddress;
     if (ip == null) return false;
     if (ip.isLoopback) return true;
@@ -2233,70 +2241,92 @@ class _MfaPending {
 }
 
 String _authShellCss() => '''
-  :root { --sand:#68bc71; --text:#e8eaed; --muted:#8b93a3; --danger:#e07070; --bg:#0f1115; --panel:#171a21; --line:#2a303c; }
+  :root {
+    --sand:#c4a574; --sand-bright:#e2c9a0; --text:#f4efe6; --muted:#a89f90;
+    --danger:#e07070; --bg:#1a1410; --panel:rgba(28,22,18,0.82); --line:rgba(255,255,255,0.12);
+  }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body {
     margin: 0; min-height: 100%;
-    font-family: "IBM Plex Sans", "Segoe UI", sans-serif; color: var(--text);
-    background: var(--bg);
+    font-family: "Cormorant Garamond", "Times New Roman", serif; color: var(--text);
+    background:
+      radial-gradient(ellipse 90% 70% at 15% 10%, rgba(196,165,116,0.22), transparent 55%),
+      radial-gradient(ellipse 70% 50% at 90% 85%, rgba(80,50,30,0.45), transparent 50%),
+      linear-gradient(165deg, #2a2118 0%, #12100e 48%, #1c1612 100%);
     display: grid; place-items: center; padding: 24px;
   }
+  .shell { width: min(420px, 100%); }
   .card {
-    width: min(420px, 100%);
+    width: 100%;
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 12px; padding: 28px 24px 24px;
+    border-radius: 18px; padding: 36px 28px 28px;
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 24px 60px rgba(0,0,0,0.45);
   }
   .mark {
-    width: 36px; height: 36px; margin-bottom: 14px;
-    border: 2px solid var(--sand); border-radius: 8px; position: relative;
-    background: rgba(104,188,113,0.12);
+    width: 42px; height: 42px; margin: 0 auto 18px;
+    border: 2px solid var(--sand); border-radius: 10px; position: relative;
+    background: rgba(196,165,116,0.14);
   }
   .mark:after {
     content:""; position:absolute; left:22%; right:22%; top:58%;
     height:2px; background: var(--sand);
   }
   .brand {
-    font-size: 14px; letter-spacing: 0.08em;
-    text-transform: uppercase; color: var(--text); margin: 0 0 6px; font-weight: 600;
+    font-family: "Cormorant Garamond", serif;
+    font-size: 42px; letter-spacing: 0.18em;
+    text-transform: uppercase; color: var(--text); margin: 0 0 8px;
+    font-weight: 500; text-align: center; line-height: 1;
   }
-  .sub { margin: 0 0 22px; color: var(--muted); font-size: 13px; line-height: 1.4; }
+  .sub {
+    margin: 0 0 26px; color: var(--muted); font-size: 14px; line-height: 1.45;
+    text-align: center; font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+  }
   label {
-    display: block; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase;
+    display: block; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
     color: var(--muted); margin: 0 0 6px;
+    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
   }
   input {
-    width: 100%; border-radius: 8px; border: 1px solid var(--line);
-    background: #12151b; color: var(--text); padding: 12px 12px;
-    font-size: 15px; margin-bottom: 12px; outline: none;
+    width: 100%; border-radius: 10px; border: 1px solid var(--line);
+    background: rgba(12,10,8,0.55); color: var(--text); padding: 13px 14px;
+    font-size: 15px; margin-bottom: 14px; outline: none;
     transition: border-color .15s, box-shadow .15s; color-scheme: dark;
-    font-family: inherit;
+    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
   }
   input:focus {
     border-color: var(--sand);
-    box-shadow: 0 0 0 2px rgba(104,188,113,0.2);
+    box-shadow: 0 0 0 3px rgba(196,165,116,0.22);
   }
   button {
-    width: 100%; margin-top: 8px; border: 0; border-radius: 8px;
-    padding: 12px 16px; font-size: 14px; font-weight: 600;
-    background: var(--sand); color: #0c120e; cursor: pointer;
+    width: 100%; margin-top: 10px; border: 0; border-radius: 10px;
+    padding: 13px 16px; font-size: 14px; font-weight: 600; letter-spacing: 0.04em;
+    background: linear-gradient(180deg, var(--sand-bright), var(--sand));
+    color: #1a1410; cursor: pointer;
+    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
   }
-  button:hover { filter: brightness(1.06); }
+  button:hover { filter: brightness(1.05); }
   button.secondary {
     background: transparent; color: var(--sand);
-    border: 1px solid rgba(104,188,113,0.4); margin-top: 8px;
+    border: 1px solid rgba(196,165,116,0.4); margin-top: 8px;
   }
   .err {
-    color: var(--danger); font-size: 13px; margin: 0 0 12px; padding: 10px 12px;
-    border-radius: 8px; background: rgba(224,112,112,0.1);
-    border: 1px solid rgba(224,112,112,0.3);
+    color: #ffb4b4; font-size: 13px; margin: 0 0 14px; padding: 10px 12px;
+    border-radius: 10px; background: rgba(224,112,112,0.12);
+    border: 1px solid rgba(224,112,112,0.35);
+    font-family: "IBM Plex Sans", "Segoe UI", sans-serif; text-align: center;
   }
-  .hint { color: var(--muted); font-size: 12.5px; line-height: 1.4; margin: 0 0 14px; }
+  .hint {
+    color: var(--muted); font-size: 12.5px; line-height: 1.45; margin: 0 0 14px;
+    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+  }
   .check {
     display: flex; align-items: center; gap: 10px;
     margin: 4px 0 14px; color: var(--text); font-size: 13px;
     text-transform: none; letter-spacing: 0; cursor: pointer; font-weight: 400;
+    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
   }
   .check input {
     width: 16px; height: 16px; margin: 0; padding: 0;
@@ -2316,21 +2346,23 @@ String _loginHtml({bool error = false}) {
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Salon — Connexion</title>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet"/>
 <style>${_authShellCss()}</style>
 </head>
 <body>
-  <form class="card" method="post" action="/login" autocomplete="username">
-    <div class="mark" aria-hidden="true"></div>
-    <h1 class="brand">Salon</h1>
-    <p class="sub">Connexion sécurisée — mot de passe puis code MFA</p>
-    $errBlock
-    <label for="username">Utilisateur</label>
-    <input id="username" name="username" type="text" value="admin" autocomplete="username" required autofocus/>
-    <label for="password">Mot de passe</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" required/>
-    <button type="submit">Continuer</button>
-  </form>
+  <div class="shell">
+    <form class="card" method="post" action="/login" autocomplete="username">
+      <div class="mark" aria-hidden="true"></div>
+      <h1 class="brand">Salon</h1>
+      <p class="sub">Connexion au portail — mot de passe puis code MFA</p>
+      $errBlock
+      <label for="username">Utilisateur</label>
+      <input id="username" name="username" type="text" value="admin" autocomplete="username" required autofocus/>
+      <label for="password">Mot de passe</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required/>
+      <button type="submit">Se connecter</button>
+    </form>
+  </div>
 </body>
 </html>
 ''';
@@ -2346,24 +2378,26 @@ String _mfaHtml({required String mfaToken, bool error = false}) {
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Salon — MFA</title>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet"/>
 <style>${_authShellCss()}</style>
 </head>
 <body>
-  <form class="card" method="post" action="/login/mfa" autocomplete="one-time-code">
-    <div class="mark" aria-hidden="true"></div>
-    <h1 class="brand">Salon</h1>
-    <p class="sub">Entre le code à 6 chiffres de ton application d’authentification</p>
-    $errBlock
-    <input type="hidden" name="t" value="$safe"/>
-    <label for="code">Code MFA</label>
-    <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus/>
-    <label class="check" for="remember">
-      <input id="remember" name="remember" type="checkbox" value="1" checked/>
-      Se souvenir de moi pendant 30 jours
-    </label>
-    <button type="submit">Valider</button>
-  </form>
+  <div class="shell">
+    <form class="card" method="post" action="/login/mfa" autocomplete="one-time-code">
+      <div class="mark" aria-hidden="true"></div>
+      <h1 class="brand">Salon</h1>
+      <p class="sub">Entre le code à 6 chiffres de ton application d’authentification</p>
+      $errBlock
+      <input type="hidden" name="t" value="$safe"/>
+      <label for="code">Code MFA</label>
+      <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus/>
+      <label class="check" for="remember">
+        <input id="remember" name="remember" type="checkbox" value="1" checked/>
+        Se souvenir de moi pendant 30 jours
+      </label>
+      <button type="submit">Valider</button>
+    </form>
+  </div>
 </body>
 </html>
 ''';
@@ -2376,15 +2410,16 @@ String _setupHtml() {
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Salon — Sécurité</title>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet"/>
 <style>${_authShellCss()}
   .step { display:none; }
   .step.on { display:block; }
-  .ok { color:#8fd4a0; font-size:14px; margin:0 0 12px; }
+  .ok { color:#8fd4a0; font-size:14px; margin:0 0 12px; font-family:"IBM Plex Sans",sans-serif; }
   #qrImg { display:block; margin: 12px auto 18px; width: 220px; height: 220px; background:#fff; padding:10px; border-radius:12px; }
 </style>
 </head>
 <body>
+  <div class="shell">
   <div class="card">
     <div class="mark" aria-hidden="true"></div>
     <h1 class="brand">Salon</h1>
@@ -2415,6 +2450,7 @@ String _setupHtml() {
       <p class="ok">Sécurité active. Tu peux ouvrir le portail.</p>
       <button type="button" onclick="location.href='/'">Ouvrir le portail</button>
     </div>
+  </div>
   </div>
 <script>
 async function j(url, body) {

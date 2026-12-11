@@ -63,7 +63,8 @@ $extra = @(
     "pi\ha_roomba_sync.py",
     "pi\zigbee\configuration.yaml",
     "pi\zigbee\docker-compose.yml",
-    "pi\zigbee\mosquitto.conf"
+    "pi\zigbee\mosquitto.conf",
+    "pi\nginx\salon.conf"
 )
 foreach ($rel in $extra) {
     $src = Join-Path $Repo $rel
@@ -72,6 +73,7 @@ foreach ($rel in $extra) {
         if ($rel -like "*zigbee\configuration.yaml") { $leaf = "zigbee-configuration.yaml" }
         if ($rel -like "*zigbee\docker-compose.yml") { $leaf = "zigbee-docker-compose.yml" }
         if ($rel -like "*zigbee\mosquitto.conf") { $leaf = "zigbee-mosquitto.conf" }
+        if ($rel -like "*nginx\salon.conf") { $leaf = "nginx-salon.conf" }
         Copy-Item -Force $src (Join-Path $out $leaf)
     }
 }

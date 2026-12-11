@@ -112,6 +112,12 @@ $applyBody = @(
     'bash /opt/salon/install-heating-report.sh >/tmp/salon-heating-install.log 2>&1 || true'
     'SALON_SUDO_PASS="$SALON_SUDO_PASS" bash /opt/salon/install-ls-browser.sh >/tmp/salon-ls-install.log 2>&1 || true'
     'run bash /opt/salon/install-zigbee.sh >/tmp/salon-zigbee-install.log 2>&1 || true'
+    # Portail : page /login app (plus de Basic Auth PAM navigateur)
+    'if [ -f "$SRC/nginx-salon.conf" ]; then'
+    '  run cp "$SRC/nginx-salon.conf" /etc/nginx/sites-available/salon-ad'
+    '  run ln -sfn /etc/nginx/sites-available/salon-ad /etc/nginx/sites-enabled/salon-ad'
+    '  run nginx -t && run systemctl reload nginx'
+    'fi'
     'run systemctl restart salon'
     'sleep 1'
     'systemctl is-active salon'
@@ -132,30 +138,23 @@ $sudoPassEsc = $sudoPass.Replace("'", "'\\''")
 & $sshExe @sshOpts $remote "SALON_SUDO_PASS='$sudoPassEsc' bash /tmp/salon-bundle/apply.sh"
 if ($LASTEXITCODE -ne 0) { throw "install/restart failed" }
 
-Write-Host "==> Health check http://${hostName}:8080"
-# Doit coller aux identifiants du Pi (souvent via systemd drop-in admin-auth.conf).
-$adminUser = if ($env:SALON_ADMIN_USER) { $env:SALON_ADMIN_USER } else { "salon" }
-$adminPass = if ($env:SALON_ADMIN_PASS) { $env:SALON_ADMIN_PASS } else { "salon" }
-$pair = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("${adminUser}:${adminPass}"))
+Write-Host "==> Health check http://${hostName}:8080/login"
 $ok = $false
 for ($i = 1; $i -le 18; $i++) {
     try {
-        $res = Invoke-WebRequest -Uri "http://${hostName}:8080/api/status" -Headers @{ Authorization = "Basic $pair" } -UseBasicParsing -TimeoutSec 5
-        if ($res.StatusCode -eq 200) {
-            $json = $res.Content | ConvertFrom-Json
-            if ($json.ok -eq $true) {
-                Write-Host ("Health OK (try {0}) bound={1} temp={2}" -f $i, $json.bound, $json.room.temperature)
-                $ok = $true
-                break
-            }
+        $res = Invoke-WebRequest -Uri "http://${hostName}:8080/login" -UseBasicParsing -TimeoutSec 5
+        if ($res.StatusCode -eq 200 -and $res.Content -match 'Salon') {
+            Write-Host ("Health OK (try {0}) page login" -f $i)
+            $ok = $true
+            break
         }
     } catch {
-        # app encore en boot
+        # app / nginx encore en boot
     }
     Start-Sleep -Seconds 3
 }
 if (-not $ok) {
-    Write-Host "Health: timeout (app peut encore demarrer) - verifie http://${hostName}:8080"
+    Write-Host "Health: timeout (app peut encore demarrer) - verifie http://${hostName}:8080/login"
 }
 
 Write-Host "OK - app mise a jour."

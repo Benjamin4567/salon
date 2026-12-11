@@ -8,7 +8,7 @@ Tourne **en Docker** à côté de Salon (pas un flash HA OS).
 | Config | `/var/lib/homeassistant` |
 | Conteneur | `homeassistant` (`--network=host`, port **8123**) |
 | Fichiers repo | `pi/homeassistant/configuration.yaml`, `automations.yaml` |
-| Salon HTTP local | **18080** (app) — **8080** = nginx/AD → 401 |
+| Salon HTTP local | **18080** (app) — **8080** = nginx → page login MFA |
 
 ## Install / maj
 

@@ -4,7 +4,7 @@
 
 Salon est une app **Flutter** qui tourne en kiosque sur le Pi via **flutter-pi** (pas d’Android Embedded). Un petit serveur HTTP intégré (`AdminServer`) expose :
 
-- **:8080** — portail HTML / API derrière nginx + AD (auth)
+- **:8080** — portail HTML / API derrière nginx (page `/login` + MFA)
 - **:18080** — même API en local (Home Assistant, scripts) sans 401
 
 À côté : **Home Assistant** Docker (`:8123`) pour Roomba et automations maison.
