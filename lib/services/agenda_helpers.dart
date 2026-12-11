@@ -10,11 +10,31 @@ class AgendaHelpers {
 
   static CalendarEvent? nextEvent(List<CalendarEvent> events, DateTime now) {
     CalendarEvent? best;
-    for (final e in events) {
-      if (e.start.isBefore(now.subtract(const Duration(minutes: 1)))) continue;
+    for (final e in upcomingEvents(events, now)) {
       if (best == null || e.start.isBefore(best.start)) best = e;
     }
     return best;
+  }
+
+  /// Événements encore pertinents (à venir / en cours).
+  /// Les occurrences passées de la semaine ne polluent pas l’accueil.
+  static List<CalendarEvent> upcomingEvents(
+    List<CalendarEvent> events,
+    DateTime now,
+  ) {
+    final grace = now.subtract(const Duration(minutes: 5));
+    final today = DateTime(now.year, now.month, now.day);
+    final list = events.where((e) {
+      if (e.allDay) {
+        final day = DateTime(e.start.year, e.start.month, e.start.day);
+        return !day.isBefore(today);
+      }
+      // Fenêtre « en cours » ~2 h après le début (comme la page Agenda).
+      final end = e.start.add(const Duration(hours: 2));
+      return !end.isBefore(grace);
+    }).toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
+    return list;
   }
 
   /// "dans 12 min", "dans 2 h", "demain 09:00", etc.

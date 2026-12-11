@@ -98,7 +98,7 @@ class _CalendarLiveBodyState extends State<_CalendarLiveBody> {
 
   @override
   Widget build(BuildContext context) {
-    final events = widget.events;
+    final events = AgendaHelpers.upcomingEvents(widget.events, _now);
     final next = AgendaHelpers.nextEvent(events, _now);
     final soon = next != null && AgendaHelpers.isSoon(next, _now);
     final nextTheme = next == null
@@ -110,7 +110,7 @@ class _CalendarLiveBodyState extends State<_CalendarLiveBody> {
       children: [
         Row(
           children: [
-            const SectionLabel('Aujourd’hui'),
+            const SectionLabel('Prochain'),
             const Spacer(),
             if (widget.staleLabel != null)
               Text(

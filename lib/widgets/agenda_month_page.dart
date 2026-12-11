@@ -98,16 +98,8 @@ class _AgendaPageState extends State<AgendaPage> {
   }
 
   /// Prochains = à venir + en cours ; la semaine garde aussi le passé.
-  List<CalendarEvent> get _upcoming {
-    final now = _now;
-    return _filtered.where((e) {
-      final end = e.allDay
-          ? DateTime(e.start.year, e.start.month, e.start.day, 23, 59)
-          : e.start.add(const Duration(hours: 2));
-      return !end.isBefore(now.subtract(const Duration(minutes: 5)));
-    }).toList()
-      ..sort((a, b) => a.start.compareTo(b.start));
-  }
+  List<CalendarEvent> get _upcoming =>
+      AgendaHelpers.upcomingEvents(_filtered, _now);
 
   static const _palette = <Color>[
     SalonTheme.accent,
