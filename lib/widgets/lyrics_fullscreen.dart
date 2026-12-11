@@ -44,15 +44,121 @@ class LyricsFullscreen extends StatefulWidget {
 class _LyricsFullscreenState extends State<LyricsFullscreen> {
   double? _dragProgress;
   double? _dragVolume;
+  double? _heldVolume;
+  DateTime? _volumeHoldUntil;
+
+  /// Progression lissée (évite les sauts du poll Spotify).
+  int _localProgressMs = 0;
+  int _anchorProgressMs = 0;
+  DateTime? _progressAnchorAt;
+  bool _progressPlaying = false;
+  String? _progressTrackKey;
+  Timer? _progressTick;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncProgressFromPlayback(force: true);
+    _progressTick = Timer.periodic(
+      const Duration(milliseconds: 200),
+      (_) => _onProgressTick(),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant LyricsFullscreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncProgressFromPlayback(force: false);
+    _maybeReleaseVolumeHold();
+  }
+
+  @override
+  void dispose() {
+    _progressTick?.cancel();
+    super.dispose();
+  }
+
+  String _trackKey(NestPlayback? p) =>
+      '${p?.trackId ?? ''}|${p?.title ?? ''}|${p?.artist ?? ''}';
+
+  void _syncProgressFromPlayback({required bool force}) {
+    final p = widget.playback;
+    final key = _trackKey(p);
+    final server = p?.progressMs ?? 0;
+    final playing = p?.playing == true;
+    final trackChanged = key != _progressTrackKey;
+    if (force || trackChanged) {
+      _progressTrackKey = key;
+      _reanchorProgress(server, playing);
+      return;
+    }
+    if (playing != _progressPlaying) {
+      _reanchorProgress(server, playing);
+      return;
+    }
+    // Seek réel seulement — ignore le lag Spotify (sinon la barre recule).
+    final delta = server - _localProgressMs;
+    if (delta > 1800 || delta < -2500) {
+      _reanchorProgress(server, playing);
+    }
+  }
+
+  void _reanchorProgress(int serverMs, bool playing) {
+    _anchorProgressMs = serverMs;
+    _progressAnchorAt = DateTime.now();
+    _progressPlaying = playing;
+    _localProgressMs = serverMs;
+  }
+
+  void _onProgressTick() {
+    if (!mounted || _dragProgress != null) return;
+    final p = widget.playback;
+    final dur = p?.durationMs;
+    if (_progressPlaying && _progressAnchorAt != null) {
+      final elapsed =
+          DateTime.now().difference(_progressAnchorAt!).inMilliseconds;
+      var next = _anchorProgressMs + elapsed;
+      if (dur != null && dur > 0) next = next.clamp(0, dur);
+      if (next < _localProgressMs) next = _localProgressMs;
+      if (next == _localProgressMs) return;
+      setState(() => _localProgressMs = next);
+    }
+  }
+
+  void _maybeReleaseVolumeHold() {
+    final held = _heldVolume;
+    final until = _volumeHoldUntil;
+    if (held == null || until == null) return;
+    final server = widget.playback?.volume;
+    if (server != null && (server - held).abs() < 0.04) {
+      _heldVolume = null;
+      _volumeHoldUntil = null;
+      return;
+    }
+    if (DateTime.now().isAfter(until)) {
+      _heldVolume = null;
+      _volumeHoldUntil = null;
+    }
+  }
+
+  double get _displayVolume {
+    if (_dragVolume != null) return _dragVolume!.clamp(0.0, 1.0);
+    if (_heldVolume != null &&
+        _volumeHoldUntil != null &&
+        DateTime.now().isBefore(_volumeHoldUntil!)) {
+      return _heldVolume!.clamp(0.0, 1.0);
+    }
+    return (widget.playback?.volume ?? 0.5).clamp(0.0, 1.0);
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = widget.playback;
     final hasTrack = p?.hasTrack == true;
-    final vol = (_dragVolume ?? p?.volume ?? 0.5).clamp(0.0, 1.0);
+    final vol = _displayVolume;
     final art = p?.albumArtUrl;
     final duration = p?.durationMs ?? 0;
-    final progressMs = p?.progressMs ?? 0;
+    final progressMs = _localProgressMs;
     final ratio = _dragProgress ??
         (duration > 0 ? (progressMs / duration).clamp(0.0, 1.0) : 0.0);
     final displayMs = duration > 0 ? (ratio * duration).round() : progressMs;
@@ -188,7 +294,10 @@ class _LyricsFullscreenState extends State<LyricsFullscreen> {
                         onChanged: (v) => setState(() => _dragProgress = v),
                         onCommit: (v) {
                           final ms = (v * duration).round();
-                          setState(() => _dragProgress = null);
+                          setState(() {
+                            _dragProgress = null;
+                            _reanchorProgress(ms, p?.playing == true);
+                          });
                           widget.onSeek?.call(ms);
                         },
                       ),
@@ -247,13 +356,21 @@ class _LyricsFullscreenState extends State<LyricsFullscreen> {
                                   onChanged: widget.busy
                                       ? null
                                       : (v) {
-                                          setState(() => _dragVolume = v);
+                                          setState(() {
+                                            _dragVolume = v;
+                                            _heldVolume = null;
+                                          });
                                           widget.onVolumeChanged?.call(v);
                                         },
                                   onChangeEnd: widget.busy
                                       ? null
                                       : (v) {
-                                          setState(() => _dragVolume = null);
+                                          setState(() {
+                                            _dragVolume = null;
+                                            _heldVolume = v;
+                                            _volumeHoldUntil = DateTime.now()
+                                                .add(const Duration(seconds: 4));
+                                          });
                                           widget.onVolumeCommit?.call(v);
                                         },
                                 ),

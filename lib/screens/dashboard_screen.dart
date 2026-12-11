@@ -1707,9 +1707,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     _playback = _playback!.copyWith(volume: ratio);
                   });
                 },
-                onVolumeCommit: (ratio) => unawaited(
-                  _musicAction(() => _music.setVolume(ratio), blockUi: false),
-                ),
+                onVolumeCommit: (ratio) {
+                  if (_playback == null) return;
+                  setState(() {
+                    _playback = _playback!.copyWith(volume: ratio);
+                  });
+                  // Pas de poll immédiat : Spotify renvoie parfois l’ancien volume.
+                  unawaited(
+                    _musicAction(
+                      () => _music.setVolume(ratio),
+                      blockUi: false,
+                      pollAfter: false,
+                    ),
+                  );
+                },
                 onSeek: (positionMs) {
                   _optimisticPlayback(
                     (p) => p.copyWith(progressMs: positionMs),
@@ -1718,6 +1729,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     _musicAction(
                       () => _music.seekTo(positionMs),
                       blockUi: false,
+                      pollAfter: false,
                     ),
                   );
                 },
