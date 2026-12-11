@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 
 import '../models.dart';
 
@@ -9,9 +11,36 @@ class SuperLeagueService {
   static const _endpoint = 'https://en.wikipedia.org/w/api.php';
 
   static const _headers = {
-    'User-Agent': 'SalonKiosk/1.0 (salon mural)',
+    'User-Agent':
+        'SalonKiosk/1.0 (salon mural; +https://github.com/Benjamin4567/salon)',
     'Accept': 'application/json',
   };
+
+  http.Client? _client;
+
+  /// Client HTTP forcé en IPv4 : le Pi résout souvent AAAA Wikipedia
+  /// alors que la route IPv6 est HS → timeouts / Network unreachable.
+  http.Client get _http {
+    final existing = _client;
+    if (existing != null) return existing;
+    final io = HttpClient()
+      ..userAgent = _headers['User-Agent']!
+      ..connectionTimeout = const Duration(seconds: 15);
+    io.connectionFactory = (uri, proxyHost, proxyPort) async {
+      if (proxyHost != null) {
+        return Socket.startConnect(proxyHost, proxyPort ?? 80);
+      }
+      final addrs = await InternetAddress.lookup(
+        uri.host,
+        type: InternetAddressType.IPv4,
+      );
+      if (addrs.isEmpty) {
+        throw SocketException('No IPv4 address for ${uri.host}');
+      }
+      return Socket.startConnect(addrs.first, uri.port);
+    };
+    return _client = IOClient(io);
+  }
 
   /// Saison "2026–27" (tiret demi-cadratin U+2013). Juillet → nouvelle saison.
   static String seasonLabel([DateTime? now, int offset = 0]) {
@@ -49,7 +78,7 @@ class SuperLeagueService {
       'formatversion': '2',
     });
     final response =
-        await http.get(uri, headers: _headers).timeout(const Duration(seconds: 20));
+        await _http.get(uri, headers: _headers).timeout(const Duration(seconds: 20));
     if (response.statusCode != 200) {
       throw StateError('Super League HTTP ${response.statusCode}');
     }
