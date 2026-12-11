@@ -1023,7 +1023,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
           prev.onNest == p.onNest &&
           ((prev.volume ?? -1) - (p.volume ?? -1)).abs() < 0.02;
       if (same) {
-        _playback = p;
+        // En mode paroles : propage le progress pour rattrapage soft
+        // (SyncedLyricsView ignore le lag arrière, rattrape seulement l’avance).
+        final progressDelta =
+            ((prev.progressMs ?? 0) - (p.progressMs ?? 0)).abs();
+        if (_lyricsFullscreen && progressDelta >= 400) {
+          setState(() => _playback = p);
+        } else {
+          _playback = p;
+        }
         return;
       }
       setState(() => _playback = p);

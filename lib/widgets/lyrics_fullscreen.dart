@@ -6,9 +6,9 @@ import '../services/lyrics_service.dart';
 import '../services/nest_music_service.dart';
 import '../theme.dart';
 
-/// Pas d’avance artificielle : le lead faisait passer à la ligne suivante
-/// trop tôt, puis un resync Spotify donnait l’impression de « reculer ».
-const int kLyricsLeadMs = 0;
+/// Légère avance vs progress Spotify (souvent en retard sur Nest / poll).
+/// Sûr tant qu’on ne ré-ancre JAMAIS en arrière sur du simple lag.
+const int kLyricsLeadMs = 350;
 
 /// Plein écran paroles (style Spotify) — contrôles en bas, pas de veille côté dashboard.
 class LyricsFullscreen extends StatefulWidget {
@@ -93,12 +93,19 @@ class _LyricsFullscreenState extends State<LyricsFullscreen> {
       return;
     }
     if (playing != _progressPlaying) {
-      _reanchorProgress(server, playing);
+      if (!playing) {
+        // Pause : fige la barre, n’adopte pas un progress Spotify en retard.
+        _progressPlaying = false;
+        _anchorProgressMs = _localProgressMs;
+        _progressAnchorAt = DateTime.now();
+      } else {
+        _reanchorProgress(server, true);
+      }
       return;
     }
-    // Seek réel seulement — ignore le lag Spotify (sinon la barre recule).
     final delta = server - _localProgressMs;
-    if (delta > 1800 || delta < -2500) {
+    // Avant seulement, ou gros seek arrière (utilisateur).
+    if (delta > 1500 || delta < -4000) {
       _reanchorProgress(server, playing);
     }
   }
@@ -414,13 +421,14 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
   Timer? _tick;
   int _activeIndex = -1;
   bool _scrolling = false;
+  int? _pendingScrollIdx;
 
   double get _lineExtent => widget.compact ? 52.0 : 96.0;
 
   @override
   void initState() {
     super.initState();
-    _reanchor(fetch: true);
+    _reanchor(fetch: true, allowBackward: true);
     _armTick();
   }
 
@@ -449,19 +457,33 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
       _reanchor(fetch: true, allowBackward: true);
       return;
     }
+
     final server = p?.progressMs ?? 0;
-    final playingChanged = (oldP?.playing == true) != (p?.playing == true);
-    final delta = server - _localProgressMs;
-    // Jamais allowBackward ici : le yoyo venait surtout du lag Spotify.
-    if (playingChanged) {
-      _reanchor(fetch: false, allowBackward: false);
-    } else if (delta > 2000) {
-      // Seek avant (ou gros saut) — avance OK, pas de recul de phrase.
-      _reanchor(fetch: false, allowBackward: false);
-    } else if (delta < -3000) {
-      // Vrai seek arrière utilisateur seulement.
-      _reanchor(fetch: false, allowBackward: true);
+    final playing = p?.playing == true;
+    final wasPlaying = oldP?.playing == true;
+
+    if (playing != wasPlaying) {
+      if (!playing) {
+        // Pause : fige l’horloge locale (ne pas adopter le lag Spotify).
+        _anchorPlaying = false;
+        _anchorProgressMs = _localProgressMs;
+        _anchorAt = DateTime.now();
+      } else {
+        // Reprise : Spotify est la référence (seek pendant pause possible).
+        _applyServerProgress(server, playing: true, allowBackward: true);
+      }
+      return;
     }
+
+    final delta = server - _localProgressMs;
+    if (delta > 1200) {
+      // Local en retard → rattrapage (seek avant / drift).
+      _applyServerProgress(server, playing: playing, allowBackward: false);
+    } else if (delta < -4000) {
+      // Gros saut arrière = seek utilisateur (pas du lag poll ~0.5–2 s).
+      _applyServerProgress(server, playing: playing, allowBackward: true);
+    }
+    // Sinon : ignore le yoyo Spotify, l’horloge locale continue.
   }
 
   @override
@@ -474,21 +496,36 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
   void _armTick() {
     _tick?.cancel();
     if (!widget.enabled) return;
-    _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => _onTick());
+    _tick = Timer.periodic(const Duration(milliseconds: 100), (_) => _onTick());
   }
 
   void _reanchor({required bool fetch, bool allowBackward = false}) {
     final p = widget.playback;
-    final progress = p?.progressMs ?? 0;
-    _anchorProgressMs = progress;
+    _applyServerProgress(
+      p?.progressMs ?? 0,
+      playing: p?.playing == true,
+      allowBackward: allowBackward,
+    );
+    if (fetch) unawaited(_fetchIfNeeded());
+  }
+
+  /// Pose une nouvelle ancre. Si [allowBackward] est false et que le serveur
+  /// est en retard, on ne recule ni l’horloge ni la ligne active (évite freeze).
+  void _applyServerProgress(
+    int serverMs, {
+    required bool playing,
+    required bool allowBackward,
+  }) {
+    final adopted = (!allowBackward && serverMs < _localProgressMs)
+        ? _localProgressMs
+        : serverMs;
+    _anchorProgressMs = adopted;
     _anchorAt = DateTime.now();
-    _anchorPlaying = p?.playing == true;
-    _localProgressMs = progress;
-    if (fetch) {
-      unawaited(_fetchIfNeeded());
-    } else if (mounted) {
+    _anchorPlaying = playing;
+    _localProgressMs = adopted;
+    if (mounted) {
       _updateActive(
-        _effectiveProgress(progress),
+        _effectiveProgress(adopted),
         allowBackward: allowBackward,
       );
     }
@@ -501,9 +538,6 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
     final p = widget.playback;
     if (p == null) return;
     if (!p.playing || !_anchorPlaying) {
-      // Pause : fige l’horloge — ne pas suivre un progress Spotify en retard
-      // (sinon la phrase active recule).
-      _updateActive(_effectiveProgress(_localProgressMs), allowBackward: false);
       return;
     }
     final anchor = _anchorAt;
@@ -514,6 +548,7 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
     if (dur != null && dur > 0) next = next.clamp(0, dur);
     // Horloge monotone : ne jamais reculer pendant la lecture.
     if (next < _localProgressMs) next = _localProgressMs;
+    if (next == _localProgressMs) return;
     _localProgressMs = next;
     _updateActive(_effectiveProgress(next));
   }
@@ -595,12 +630,15 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
   }
 
   void _scrollActiveToCenter(int idx, {required bool jump}) {
+    _pendingScrollIdx = idx;
     if (_scrolling && !jump) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
-      final target = (idx * _lineExtent)
+      final targetIdx = _pendingScrollIdx ?? idx;
+      final target = (targetIdx * _lineExtent)
           .clamp(0.0, _scroll.position.maxScrollExtent);
       if (jump) {
+        _scrolling = false;
         _scroll.jumpTo(target);
         return;
       }
@@ -608,10 +646,16 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
       _scroll
           .animateTo(
             target,
-            duration: const Duration(milliseconds: 280),
+            duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
           )
-          .whenComplete(() => _scrolling = false);
+          .whenComplete(() {
+            _scrolling = false;
+            final pending = _pendingScrollIdx;
+            if (pending != null && pending != targetIdx && mounted) {
+              _scrollActiveToCenter(pending, jump: false);
+            }
+          });
     });
   }
 
