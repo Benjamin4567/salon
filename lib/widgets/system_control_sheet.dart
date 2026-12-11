@@ -13,6 +13,7 @@ class SystemControlSheet extends StatelessWidget {
     required this.onPowerOff,
     required this.onReboot,
     required this.onRestartApp,
+    this.onScreenOff,
     this.onRefresh,
     this.doNotDisturb = false,
     this.onToggleDoNotDisturb,
@@ -29,6 +30,8 @@ class SystemControlSheet extends StatelessWidget {
   final VoidCallback onPowerOff;
   final VoidCallback onReboot;
   final VoidCallback onRestartApp;
+  /// Éteint seulement l’écran (réveil au tactile).
+  final VoidCallback? onScreenOff;
   final VoidCallback? onRefresh;
   final bool doNotDisturb;
   final VoidCallback? onToggleDoNotDisturb;
@@ -272,6 +275,13 @@ class SystemControlSheet extends StatelessWidget {
                       runSpacing: 12,
                       alignment: WrapAlignment.center,
                       children: [
+                        if (onScreenOff != null)
+                          _SysAction(
+                            icon: Icons.tv_off_rounded,
+                            label: 'Écran off',
+                            color: SalonTheme.sand,
+                            onTap: onScreenOff!,
+                          ),
                         _SysAction(
                           icon: Icons.power_settings_new,
                           label: 'Éteindre',

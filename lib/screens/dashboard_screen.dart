@@ -145,6 +145,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _blackout = false;
   bool _blackoutPeek = false; // réveil tactile temporaire pendant blackout
   Timer? _blackoutPeekTimer;
+  /// Extinction manuelle (bouton menu) — réveil tactile → programme habituel.
+  bool _manualScreenOff = false;
+
+  bool get _displayOff =>
+      _manualScreenOff || (_blackout && !_blackoutPeek);
   bool _usingDemoCalendar = true;
   String? _busyDeviceId;
   String? _deviceError;
@@ -891,7 +896,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       doNotDisturb: _doNotDisturb,
       brightness: _screenBrightness,
       backlightAvailable: _backlight.available,
-      blackout: _blackout && !_blackoutPeek,
+      blackout: _displayOff,
       presencePlace: _config.presencePlace,
       presenceUpdatedAt: _config.presenceUpdatedAt,
       presenceMode: _config.presenceMode,
@@ -1289,9 +1294,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  /// Toujours 100 % sauf extinction totale (blackout).
+  /// Toujours 100 % sauf extinction totale (blackout / écran off manuel).
   Future<void> _applyFullBrightness() async {
-    if (_blackout && !_blackoutPeek) {
+    if (_displayOff) {
       await _backlight.setOff();
       return;
     }
@@ -1377,7 +1382,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _idle = Timer(Duration(seconds: _config.idleSeconds), () {
       if (!mounted) return;
       if (_lyricsFullscreen) return;
-      if (_blackout && !_blackoutPeek) return;
+      if (_displayOff) return;
       _goToRest();
       if (_blackout) {
         setState(() => _blackoutPeek = false);
@@ -1392,6 +1397,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (!mounted) return;
     setState(() {
       _lyricsFullscreen = true;
+      _manualScreenOff = false;
       // Si extinction déjà active : rallume pour les paroles.
       if (_blackout) {
         _blackoutPeek = true;
@@ -1439,14 +1445,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _wake() {
-    final fromSleep = _resting || (_blackout && !_blackoutPeek);
+    final fromSleep = _resting || _displayOff;
+    final wasManualOff = _manualScreenOff;
+    if (_manualScreenOff) {
+      _manualScreenOff = false;
+    }
     if (_blackout && !_blackoutPeek) {
+      // Plage d’extinction planifiée : peek temporaire.
       _peekFromBlackout();
+    } else if (wasManualOff) {
+      // Écran off manuel : retour programme, écran allumé pour de bon.
+      unawaited(_applyFullBrightness());
     }
     if (fromSleep) {
       _dismissOverlays();
       setState(() {
         _resting = false;
+        _lyricsFullscreen = false;
         _dashPage = DashPage.home; // toujours l’accueil au réveil
         _systemMenuOpen = false;
         _topPull = 0;
@@ -1457,6 +1472,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
       unawaited(_syncDevices(includeClimate: false));
     }
     _armIdle();
+  }
+
+  /// Bouton menu : éteint l’écran ; un touch rallume + accueil.
+  void _screenOffManual() {
+    _idle?.cancel();
+    _blackoutPeekTimer?.cancel();
+    if (!mounted) return;
+    setState(() {
+      _manualScreenOff = true;
+      _resting = true;
+      _lyricsFullscreen = false;
+      _systemMenuOpen = false;
+      _topPull = 0;
+      _pullingFromTop = false;
+      _dashPage = DashPage.home;
+    });
+    unawaited(_backlight.setOff());
+    _publishRuntime();
   }
 
   Future<void> _refreshBriefCache() async {
@@ -1608,10 +1641,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
         // pouvoir rallumer si l’extinction a coupé le backlight.
         if (_lyricsFullscreen) {
           _idle?.cancel();
-          if (_blackout && !_blackoutPeek) {
+          if (_displayOff) {
             // Pas de _wake() (peek timer + accueil) : juste rallumer.
             _blackoutPeekTimer?.cancel();
             setState(() {
+              _manualScreenOff = false;
               _blackoutPeek = true;
               _resting = false;
             });
@@ -1619,13 +1653,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           }
           return;
         }
-        final inRestUi =
-            _resting && !(_blackout && !_blackoutPeek);
+        final inRestUi = _resting && !_displayOff;
         // En veille : ne pas réveiller au premier contact (bulle musique).
-        // Sortie = tap fond (classic).
-        if (!inRestUi) {
-          _wake();
-        } else if (_blackout && !_blackoutPeek) {
+        // Écran off (manuel ou blackout) : tout tap réveille.
+        if (!inRestUi || _displayOff) {
           _wake();
         }
         if (!_systemMenuOpen && event.position.dy <= 56) {
@@ -1653,11 +1684,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: _resting
                 ? RestScreen(
                     key: ValueKey(
-                      _blackout && !_blackoutPeek ? 'black' : 'rest',
+                      _displayOff ? 'black' : 'rest',
                     ),
                     now: _now,
                     dimmed: false,
-                    blackout: _blackout && !_blackoutPeek,
+                    blackout: _displayOff,
                     weather: _weatherData,
                     roomTemp: _home.roomTemperature,
                     roomHumidity: _home.roomHumidity,
@@ -1846,6 +1877,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               healthTime: _health?.timeLabel,
               lastNotification: _lastNotify,
               onClose: _closeSystemMenu,
+              onScreenOff: _screenOffManual,
               onPowerOff: () => unawaited(_powerOff()),
               onReboot: () => unawaited(_reboot()),
               onRestartApp: () => unawaited(_restartApp()),
