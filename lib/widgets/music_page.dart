@@ -69,10 +69,13 @@ class _MusicPageState extends State<MusicPage> {
   String? _libraryError;
   bool _loadedOnce = false;
   _MusicSideMode _sideMode = _MusicSideMode.playlists;
+  OverlayEntry? _lyricsOverlay;
+  final _LyricsFsHost _fsHost = _LyricsFsHost();
 
   @override
   void initState() {
     super.initState();
+    _syncFsHost();
     if (widget.configured) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _loadPlaylists());
     }
@@ -81,9 +84,45 @@ class _MusicPageState extends State<MusicPage> {
   @override
   void didUpdateWidget(covariant MusicPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _syncFsHost();
+    _lyricsOverlay?.markNeedsBuild();
     if (widget.configured && !_loadedOnce && !oldWidget.configured) {
       _loadPlaylists();
     }
+  }
+
+  @override
+  void dispose() {
+    _closeLyricsFullscreen();
+    super.dispose();
+  }
+
+  void _syncFsHost() {
+    _fsHost.playback = widget.playback;
+    _fsHost.busy = widget.busy;
+    _fsHost.nestName = widget.nestName;
+    _fsHost.onPlayPause = widget.onPlayPause;
+    _fsHost.onPrevious = widget.onPrevious;
+    _fsHost.onNext = widget.onNext;
+    _fsHost.onStop = widget.onStop;
+    _fsHost.onVolumeChanged = widget.onVolumeChanged;
+    _fsHost.onVolumeCommit = widget.onVolumeCommit;
+    _fsHost.onClose = _closeLyricsFullscreen;
+  }
+
+  void _openLyricsFullscreen() {
+    if (_lyricsOverlay != null) return;
+    _syncFsHost();
+    final overlay = Overlay.of(context, rootOverlay: true);
+    _lyricsOverlay = OverlayEntry(
+      builder: (ctx) => _LyricsFullscreenOverlay(host: _fsHost),
+    );
+    overlay.insert(_lyricsOverlay!);
+  }
+
+  void _closeLyricsFullscreen() {
+    _lyricsOverlay?.remove();
+    _lyricsOverlay = null;
   }
 
   Future<void> _loadPlaylists() async {
@@ -374,7 +413,10 @@ class _MusicPageState extends State<MusicPage> {
                       const SizedBox(height: 8),
                       Expanded(
                         child: _sideMode == _MusicSideMode.lyrics
-                            ? _LyricsPanel(playback: widget.playback)
+                            ? _LyricsPanel(
+                                playback: widget.playback,
+                                onFullscreen: _openLyricsFullscreen,
+                              )
                             : _LibraryPanel(
                                 configured: widget.configured,
                                 busy: widget.busy,
@@ -1480,16 +1522,89 @@ class _SideModeTabs extends StatelessWidget {
   }
 }
 
-class _LyricsPanel extends StatefulWidget {
-  const _LyricsPanel({required this.playback});
+/// Spotify progress est souvent un peu en retard → avance légère des paroles.
+const int _kLyricsLeadMs = 450;
 
-  final NestPlayback? playback;
-
-  @override
-  State<_LyricsPanel> createState() => _LyricsPanelState();
+class _LyricsFsHost {
+  NestPlayback? playback;
+  bool busy = false;
+  String nestName = 'Nest';
+  VoidCallback? onPlayPause;
+  VoidCallback? onPrevious;
+  VoidCallback? onNext;
+  VoidCallback? onStop;
+  ValueChanged<double>? onVolumeChanged;
+  ValueChanged<double>? onVolumeCommit;
+  VoidCallback? onClose;
 }
 
-class _LyricsPanelState extends State<_LyricsPanel> {
+class _LyricsPanel extends StatelessWidget {
+  const _LyricsPanel({
+    required this.playback,
+    required this.onFullscreen,
+  });
+
+  final NestPlayback? playback;
+  final VoidCallback onFullscreen;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.22),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Paroles',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: onFullscreen,
+                icon: const Icon(Icons.fullscreen_rounded, size: 20),
+                color: Colors.white70,
+                tooltip: 'Plein écran',
+              ),
+            ],
+          ),
+          Expanded(
+            child: _SyncedLyricsView(
+              playback: playback,
+              compact: true,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SyncedLyricsView extends StatefulWidget {
+  const _SyncedLyricsView({
+    required this.playback,
+    this.compact = false,
+  });
+
+  final NestPlayback? playback;
+  final bool compact;
+
+  @override
+  State<_SyncedLyricsView> createState() => _SyncedLyricsViewState();
+}
+
+class _SyncedLyricsViewState extends State<_SyncedLyricsView> {
   final _lyrics = LyricsService();
   final _scroll = ScrollController();
   LyricsResult? _result;
@@ -1499,23 +1614,40 @@ class _LyricsPanelState extends State<_LyricsPanel> {
   int _localProgressMs = 0;
   DateTime? _anchorAt;
   int _anchorProgressMs = 0;
+  bool _anchorPlaying = false;
   Timer? _tick;
   int _activeIndex = -1;
+  static const double _lineExtentCompact = 44;
+  static const double _lineExtentFull = 64;
+
+  double get _lineExtent =>
+      widget.compact ? _lineExtentCompact : _lineExtentFull;
 
   @override
   void initState() {
     super.initState();
-    _syncFromPlayback(reset: true);
-    _tick = Timer.periodic(const Duration(milliseconds: 200), (_) => _onTick());
+    _reanchor(fetch: true);
+    _tick = Timer.periodic(const Duration(milliseconds: 100), (_) => _onTick());
   }
 
   @override
-  void didUpdateWidget(covariant _LyricsPanel oldWidget) {
+  void didUpdateWidget(covariant _SyncedLyricsView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _syncFromPlayback(
-      reset: oldWidget.playback?.trackId != widget.playback?.trackId ||
-          oldWidget.playback?.title != widget.playback?.title,
-    );
+    final oldP = oldWidget.playback;
+    final p = widget.playback;
+    final trackChanged = oldP?.trackId != p?.trackId ||
+        oldP?.title != p?.title ||
+        oldP?.artist != p?.artist;
+    if (trackChanged) {
+      _reanchor(fetch: true);
+      return;
+    }
+    final server = p?.progressMs ?? 0;
+    final playingChanged = (oldP?.playing == true) != (p?.playing == true);
+    // Seek / resync Spotify seulement si écart important.
+    if (playingChanged || (server - _localProgressMs).abs() > 1200) {
+      _reanchor(fetch: false);
+    }
   }
 
   @override
@@ -1525,31 +1657,39 @@ class _LyricsPanelState extends State<_LyricsPanel> {
     super.dispose();
   }
 
-  void _syncFromPlayback({required bool reset}) {
+  void _reanchor({required bool fetch}) {
     final p = widget.playback;
     final progress = p?.progressMs ?? 0;
     _anchorProgressMs = progress;
     _anchorAt = DateTime.now();
+    _anchorPlaying = p?.playing == true;
     _localProgressMs = progress;
-    if (reset) {
+    if (fetch) {
       _fetchIfNeeded();
+    } else {
+      _updateActive(_effectiveProgress(progress));
     }
   }
 
+  int _effectiveProgress(int progressMs) =>
+      (progressMs + _kLyricsLeadMs).clamp(0, 1 << 30);
+
   void _onTick() {
     final p = widget.playback;
-    if (p == null || !p.playing) {
-      _updateActive(_localProgressMs);
+    if (p == null) return;
+    if (!p.playing || !_anchorPlaying) {
+      _localProgressMs = p.progressMs ?? _localProgressMs;
+      _updateActive(_effectiveProgress(_localProgressMs));
       return;
     }
     final anchor = _anchorAt;
     if (anchor == null) return;
     final elapsed = DateTime.now().difference(anchor).inMilliseconds;
-    final next = _anchorProgressMs + elapsed;
+    var next = _anchorProgressMs + elapsed;
     final dur = p.durationMs;
-    _localProgressMs =
-        dur != null && dur > 0 ? next.clamp(0, dur) : next;
-    _updateActive(_localProgressMs);
+    if (dur != null && dur > 0) next = next.clamp(0, dur);
+    _localProgressMs = next;
+    _updateActive(_effectiveProgress(next));
   }
 
   Future<void> _fetchIfNeeded() async {
@@ -1589,7 +1729,7 @@ class _LyricsPanelState extends State<_LyricsPanel> {
         _error = 'Paroles introuvables pour ce titre';
       }
     });
-    _updateActive(_localProgressMs);
+    _updateActive(_effectiveProgress(_localProgressMs));
   }
 
   void _updateActive(int progressMs) {
@@ -1609,12 +1749,22 @@ class _LyricsPanelState extends State<_LyricsPanel> {
     }
     if (idx == _activeIndex) return;
     setState(() => _activeIndex = idx);
+    _scrollActiveToCenter(idx);
+  }
+
+  void _scrollActiveToCenter(int idx) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
-      final target = (idx * 42.0) - 80;
+      final viewH = _scroll.position.viewportDimension;
+      final pad = (viewH / 2) - (_lineExtent / 2);
+      final target = (idx * _lineExtent);
+      // padding vertical = pad → offset 0 place line 0 au centre ;
+      // target = idx * extent centre la ligne idx.
+      // Avec padding vertical = demi-viewport, offset = idx * extent centre la ligne.
+      final _ = pad;
       _scroll.animateTo(
         target.clamp(0.0, _scroll.position.maxScrollExtent),
-        duration: const Duration(milliseconds: 280),
+        duration: const Duration(milliseconds: 320),
         curve: Curves.easeOutCubic,
       );
     });
@@ -1623,54 +1773,15 @@ class _LyricsPanelState extends State<_LyricsPanel> {
   @override
   Widget build(BuildContext context) {
     final hasTrack = widget.playback?.hasTrack == true;
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.22),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-      ),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Paroles',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                  ),
-                ),
-              ),
-              IconButton(
-                onPressed: _loading
-                    ? null
-                    : () {
-                        _fetchKey = null;
-                        _fetchIfNeeded();
-                      },
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                color: Colors.white54,
-                tooltip: 'Recharger',
-              ),
-            ],
-          ),
-          Expanded(child: _body(hasTrack)),
-        ],
-      ),
-    );
-  }
-
-  Widget _body(bool hasTrack) {
     if (!hasTrack) {
       return Center(
         child: Text(
           'Lance une piste pour voir les paroles',
           textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.white.withValues(alpha: 0.45)),
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.45),
+            fontSize: widget.compact ? 14 : 18,
+          ),
         ),
       );
     }
@@ -1687,10 +1798,24 @@ class _LyricsPanelState extends State<_LyricsPanel> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Text(
-            _error!,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+              ),
+              const SizedBox(height: 10),
+              TextButton.icon(
+                onPressed: () {
+                  _fetchKey = null;
+                  _fetchIfNeeded();
+                },
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Réessayer'),
+              ),
+            ],
           ),
         ),
       );
@@ -1704,34 +1829,225 @@ class _LyricsPanelState extends State<_LyricsPanel> {
         ),
       );
     }
-    return ListView.builder(
-      controller: _scroll,
-      itemCount: lines.length,
-      padding: const EdgeInsets.symmetric(vertical: 24),
-      itemBuilder: (context, i) {
-        final active = i == _activeIndex;
-        final near = (i - _activeIndex).abs() <= 1;
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-          child: AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 180),
-            style: TextStyle(
-              fontFamily: SalonTheme.displayFont,
-              fontSize: active ? 20 : 15,
-              fontWeight: active ? FontWeight.w500 : FontWeight.w300,
-              height: 1.35,
-              color: active
-                  ? Colors.white
-                  : Colors.white.withValues(alpha: near ? 0.55 : 0.28),
-            ),
-            child: Text(
-              lines[i].text,
-              textAlign: TextAlign.center,
-            ),
-          ),
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final pad = (constraints.maxHeight / 2) - (_lineExtent / 2);
+        return ListView.builder(
+          controller: _scroll,
+          itemCount: lines.length,
+          itemExtent: _lineExtent,
+          padding: EdgeInsets.symmetric(vertical: pad.clamp(0, 4000)),
+          itemBuilder: (context, i) {
+            final active = i == _activeIndex;
+            final near = (i - _activeIndex).abs() <= 1;
+            final baseSize = widget.compact ? 15.0 : 22.0;
+            final activeSize = widget.compact ? 22.0 : 34.0;
+            return Align(
+              alignment: Alignment.center,
+              child: AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 180),
+                style: TextStyle(
+                  fontFamily: SalonTheme.displayFont,
+                  fontSize: active ? activeSize : baseSize,
+                  fontWeight: active ? FontWeight.w500 : FontWeight.w300,
+                  height: 1.25,
+                  color: active
+                      ? Colors.white
+                      : Colors.white.withValues(alpha: near ? 0.5 : 0.22),
+                ),
+                child: Text(
+                  lines[i].text,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            );
+          },
         );
       },
     );
   }
 }
+
+class _LyricsFullscreenOverlay extends StatelessWidget {
+  const _LyricsFullscreenOverlay({required this.host});
+
+  final _LyricsFsHost host;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = host.playback;
+    final hasTrack = p?.hasTrack == true;
+    final vol = (p?.volume ?? 0.5).clamp(0.0, 1.0);
+    final volPct = (vol * 100).round();
+    final art = p?.albumArtUrl;
+
+    return Material(
+      color: const Color(0xE6080C14),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Paroles',
+                      style: TextStyle(
+                        fontFamily: SalonTheme.displayFont,
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w300,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: host.onClose,
+                    icon: const Icon(Icons.close_fullscreen_rounded),
+                    color: Colors.white70,
+                    tooltip: 'Quitter le plein écran',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: _SyncedLyricsView(
+                  playback: p,
+                  compact: false,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(20),
+                  border:
+                      Border.all(color: Colors.white.withValues(alpha: 0.1)),
+                ),
+                child: Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: SizedBox(
+                        width: 64,
+                        height: 64,
+                        child: art != null && art.isNotEmpty
+                            ? Image.network(art, fit: BoxFit.cover)
+                            : Container(
+                                color: Colors.white10,
+                                child: const Icon(
+                                  Icons.album_rounded,
+                                  color: Colors.white38,
+                                ),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            hasTrack ? (p!.title ?? 'Sans titre') : 'Rien en cours',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            hasTrack
+                                ? (p!.artist ?? '')
+                                : host.nestName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.5),
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          _ProgressBar(
+                            ratio: p?.progressRatio ?? 0,
+                            progressMs: p?.progressMs,
+                            durationMs: p?.durationMs,
+                            active: hasTrack,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _BigCtrl(
+                      icon: Icons.skip_previous_rounded,
+                      onTap: hasTrack ? host.onPrevious : null,
+                    ),
+                    _BigCtrl(
+                      icon: p?.playing == true
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      onTap: hasTrack ? host.onPlayPause : null,
+                      emphasize: true,
+                      size: 56,
+                    ),
+                    _BigCtrl(
+                      icon: Icons.skip_next_rounded,
+                      onTap: hasTrack ? host.onNext : null,
+                    ),
+                    _BigCtrl(
+                      icon: Icons.stop_rounded,
+                      onTap: hasTrack ? host.onStop : null,
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 120,
+                      child: Row(
+                        children: [
+                          const Icon(Icons.volume_down_rounded,
+                              size: 16, color: Colors.white54),
+                          Expanded(
+                            child: SliderTheme(
+                              data: SliderTheme.of(context).copyWith(
+                                trackHeight: 3,
+                                thumbShape: const RoundSliderThumbShape(
+                                  enabledThumbRadius: 6,
+                                ),
+                              ),
+                              child: Slider(
+                                value: vol,
+                                onChanged: host.busy
+                                    ? null
+                                    : (v) => host.onVolumeChanged?.call(v),
+                                onChangeEnd: host.busy
+                                    ? null
+                                    : (v) => host.onVolumeCommit?.call(v),
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '$volPct%',
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 
