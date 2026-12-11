@@ -208,8 +208,22 @@ class AdminServer {
 
   bool _hasValidSession(HttpRequest request) => _sessionOf(request) != null;
 
-  /// Basic auth (scripts) : compte local uniquement, rôle admin.
-  bool _hasBasicAuth(HttpRequest request) {
+  /// Portail 100 % AD (groupe « salon ») — plus de setup local / MFA.
+  bool get _adOnly => LdapAuthService.enabled;
+
+  bool _authorized(HttpRequest request) =>
+      _hasValidSession(request) || _isTrustedLocal(request);
+
+  /// Admin = Domain Admins (ou loopback HA/scripts locaux).
+  bool _canWrite(HttpRequest request) {
+    if (_isTrustedLocal(request)) return true;
+    final session = _sessionOf(request);
+    return session?.isAdmin == true;
+  }
+
+  /// Basic Auth → vérif AD (groupe salon), mint session courte.
+  Future<bool> _tryBasicAdAuth(HttpRequest request) async {
+    if (_sessionOf(request) != null || _isTrustedLocal(request)) return true;
     final header = request.headers.value(HttpHeaders.authorizationHeader);
     if (header == null || !header.startsWith('Basic ')) return false;
     try {
@@ -218,21 +232,21 @@ class AdminServer {
       if (sep < 0) return false;
       final user = decoded.substring(0, sep);
       final pass = decoded.substring(sep + 1);
-      return security.verifyPassword(user, pass);
+      final ad = await ldap.authenticate(user, pass);
+      if (!ad.ok) return false;
+      final token = _mintSession(
+        user: ad.username,
+        role: ad.role,
+        source: 'ad',
+        displayName: ad.displayName,
+        ttl: _sessionTtl,
+      );
+      // Cookie pour les requêtes suivantes du client.
+      _setSessionCookie(request, token);
+      return true;
     } catch (_) {
       return false;
     }
-  }
-
-  bool _authorized(HttpRequest request) =>
-      _hasValidSession(request) || _hasBasicAuth(request);
-
-  /// Admin = session AD Domain Admins, compte local, Basic local, ou loopback.
-  bool _canWrite(HttpRequest request) {
-    if (_isTrustedLocal(request)) return true;
-    if (_hasBasicAuth(request)) return true;
-    final session = _sessionOf(request);
-    return session?.isAdmin == true;
   }
 
   void _forbiddenWrite(HttpRequest request) {
@@ -272,7 +286,7 @@ class AdminServer {
   }
 
   String? _connectedRole(HttpRequest request) {
-    if (_isTrustedLocal(request) || _hasBasicAuth(request)) return 'admin';
+    if (_isTrustedLocal(request)) return 'admin';
     return _sessionOf(request)?.role;
   }
 
@@ -378,6 +392,7 @@ class AdminServer {
     return token;
   }
 
+  // ignore: unused_element — conservé si on réactive un flux MFA local
   String _mintMfaPending(String user) {
     final bytes = List<int>.generate(18, (_) => _rng.nextInt(256));
     final token = base64Url.encode(bytes);
@@ -428,7 +443,7 @@ class AdminServer {
 
   void _unauthorized(HttpRequest request) {
     if (request.method == 'GET' && _wantsHtml(request)) {
-      final dest = security.state.setupComplete ? '/login' : '/setup';
+      final dest = (!_adOnly && !security.state.setupComplete) ? '/setup' : '/login';
       request.response
         ..statusCode = HttpStatus.found
         ..headers.set(HttpHeaders.locationHeader, dest)
@@ -469,47 +484,7 @@ class AdminServer {
       pass = params['password'] ?? params['pass'] ?? '';
     }
 
-    // 1) Compte local unique → MFA
-    if (security.verifyPassword(user, pass)) {
-      _clearLoginFails(request);
-
-      if (!security.state.setupComplete || !security.state.hasTotp) {
-        final token = _mintSession(
-          user: security.state.adminUser,
-          role: 'admin',
-          source: 'local',
-          displayName: security.state.adminUser,
-        );
-        _setSessionCookie(request, token);
-        if (wantsJson) {
-          _json(request, {'ok': true, 'needsSetup': true, 'role': 'admin'});
-          return;
-        }
-        request.response
-          ..statusCode = HttpStatus.found
-          ..headers.set(HttpHeaders.locationHeader, '/setup')
-          ..close();
-        return;
-      }
-
-      final pending = _mintMfaPending(user);
-      if (wantsJson) {
-        _json(request, {
-          'ok': true,
-          'needsMfa': true,
-          'mfaToken': pending,
-          'source': 'local',
-        });
-        return;
-      }
-      request.response
-        ..statusCode = HttpStatus.found
-        ..headers.set(HttpHeaders.locationHeader, '/login/mfa?t=$pending')
-        ..close();
-      return;
-    }
-
-    // 2) Active Directory (Pi joint au domaine)
+    // Auth Active Directory uniquement (groupe « salon »).
     final ad = await ldap.authenticate(user, pass);
     if (ad.ok) {
       _clearLoginFails(request);
@@ -672,7 +647,7 @@ class AdminServer {
       final path = request.uri.path;
 
       if (request.method == 'GET' && path == '/login') {
-        if (!security.state.setupComplete) {
+        if (!_adOnly && !security.state.setupComplete) {
           request.response
             ..statusCode = HttpStatus.found
             ..headers.set(HttpHeaders.locationHeader, '/setup')
@@ -728,14 +703,20 @@ class AdminServer {
         return;
       }
 
-      // Spotify callback ; docker local ; setup MFA initial.
-      // Pas de bypass pour le LAN (192.168.x) → MFA / Basic requis.
+      // Spotify callback ; docker local ; setup MFA initial (legacy).
+      // LAN : session AD (groupe salon) obligatoire.
       final skipAuth = path == '/api/spotify/callback' ||
           _isTrustedLocal(request) ||
-          (!security.state.setupComplete && _isSecurityPath(path));
+          (!_adOnly &&
+              !security.state.setupComplete &&
+              _isSecurityPath(path));
       if (!skipAuth && !_authorized(request)) {
-        _unauthorized(request);
-        return;
+        if (await _tryBasicAdAuth(request)) {
+          // Basic AD OK → session créée
+        } else {
+          _unauthorized(request);
+          return;
+        }
       }
 
       // Viewers AD : consultation seule (GET). Loopback / local admin : écriture OK.
@@ -755,8 +736,9 @@ class AdminServer {
         return;
       }
 
-      // Setup incomplet : seule la zone sécurité (+ health) est accessible.
-      if (!security.state.setupComplete &&
+      // Setup local incomplet (mode sans AD uniquement).
+      if (!_adOnly &&
+          !security.state.setupComplete &&
           !_isSecurityPath(path) &&
           path != '/' &&
           path != '/index.html' &&
@@ -779,7 +761,7 @@ class AdminServer {
       }
 
       if (request.method == 'GET' && (path == '/' || path == '/index.html')) {
-        if (!security.state.setupComplete) {
+        if (!_adOnly && !security.state.setupComplete) {
           request.response
             ..statusCode = HttpStatus.found
             ..headers.set(HttpHeaders.locationHeader, '/setup')
@@ -2268,11 +2250,10 @@ Depuis <strong>salon.local</strong>, ton PC n’écoute pas ce port → erreur �
         'connectedUser': _connectedPortalUser(request),
         'role': _connectedRole(request) ?? 'viewer',
         'source': session?.source ??
-            (_hasBasicAuth(request) || _isTrustedLocal(request)
-                ? 'local'
-                : null),
+            (_isTrustedLocal(request) ? 'local' : null),
         'canWrite': _canWrite(request),
         'ldapEnabled': LdapAuthService.enabled,
+        'accessGroup': 'salon',
         'adminUser': s.adminUser,
         'hasPassword': s.hasPassword,
         'hasTotp': s.hasTotp,
@@ -2587,9 +2568,9 @@ String _loginHtml({bool error = false}) {
     body: '''
 <div class="login-shell">
   <form class="card login-card" method="post" action="/login" autocomplete="username">
-    <div class="chip">Portail</div>
+    <div class="chip">Active Directory</div>
     <h2>Connexion</h2>
-    <p class="muted">Compte Active Directory (ex. benjamin), ou compte local admin + MFA.</p>
+    <p class="muted">Compte du domaine sora.local (groupe « salon »). Ex. benjamin.</p>
     $errBlock
     <label for="username">Identifiant</label>
     <input id="username" name="username" type="text" value="" autocomplete="username" placeholder="benjamin" required autofocus/>

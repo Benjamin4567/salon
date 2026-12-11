@@ -21,7 +21,7 @@ LDAP_URL = _env("LDAP_URL", "ldaps://192.168.0.34:636")
 LDAP_DOMAIN = _env("LDAP_DOMAIN", "sora.local")
 LDAP_BASE_DN = _env("LDAP_BASE_DN", "DC=sora,DC=local")
 LDAP_ADMIN_GROUP = _env("LDAP_ADMIN_GROUP", "Domain Admins")
-LDAP_ACCESS_GROUP = _env("LDAP_ACCESS_GROUP", "")  # vide = tout compte AD valide
+LDAP_ACCESS_GROUP = _env("LDAP_ACCESS_GROUP", "salon")  # obligatoire pour se connecter
 LDAP_USER_FILTER = _env(
     "LDAP_USER_FILTER",
     "(&(objectCategory=person)(objectClass=user)(sAMAccountName={username}))",

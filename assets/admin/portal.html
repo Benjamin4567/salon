@@ -2599,10 +2599,8 @@ async function loadSecurityStatus() {
     document.body.classList.toggle('readonly', !canWrite);
     if (el) {
       el.textContent = canWrite
-        ? (s.ldapEnabled
-            ? 'Auth : Active Directory (admin) ou compte local + MFA'
-            : 'Auth : compte local + MFA')
-        : 'Auth : Active Directory — lecture seule';
+        ? 'Auth : Active Directory (groupe salon) — admin'
+        : 'Auth : Active Directory (groupe salon) — lecture seule';
     }
   } catch (e) {
     if (el) el.textContent = 'Impossible de lire le statut : ' + (e.message || e);

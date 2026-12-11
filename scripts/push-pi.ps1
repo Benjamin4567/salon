@@ -107,9 +107,11 @@ $applyBody = @(
     'run chmod +x /opt/salon/wake_spotify_cast.py /opt/salon/heating_report.py /opt/salon/install-heating-report.sh /opt/salon/install-spotify-cast.sh /opt/salon/boot-update.sh /opt/salon/install-ls-browser.sh /opt/salon/ls-kiosk-start.sh /opt/salon/salon-bridge.py /opt/salon/install-zigbee.sh /opt/salon/zigbee-wait-dongle.sh /opt/salon/zigbee-start.sh /opt/salon/zigbee-start-docker.sh /opt/salon/zigbee-update-port.py /opt/salon/zigbee_ctl.py /opt/salon/ha_roomba_sync.py /opt/salon/ldap_auth.py 2>/dev/null || true'
     # LDAP AD (créé une fois ; défauts = domaine sora.local / DS216)
     'if [ ! -f /etc/salon/ldap.env ]; then'
-    '  printf "%s\n" "LDAP_ENABLED=true" "LDAP_URL=ldaps://192.168.0.34:636" "LDAP_DOMAIN=sora.local" "LDAP_BASE_DN=DC=sora,DC=local" "LDAP_ADMIN_GROUP=Domain Admins" "LDAP_ACCESS_GROUP=" "LDAPTLS_REQCERT=never" | run tee /etc/salon/ldap.env >/dev/null'
+    '  printf "%s\n" "LDAP_ENABLED=true" "LDAP_URL=ldaps://192.168.0.34:636" "LDAP_DOMAIN=sora.local" "LDAP_BASE_DN=DC=sora,DC=local" "LDAP_ADMIN_GROUP=Domain Admins" "LDAP_ACCESS_GROUP=salon" "LDAPTLS_REQCERT=never" | run tee /etc/salon/ldap.env >/dev/null'
     '  run chmod 600 /etc/salon/ldap.env'
     'fi'
+    'run sed -i "s/^LDAP_ACCESS_GROUP=.*/LDAP_ACCESS_GROUP=salon/" /etc/salon/ldap.env 2>/dev/null || true'
+    'grep -q "^LDAP_ACCESS_GROUP=" /etc/salon/ldap.env || printf "%s\n" "LDAP_ACCESS_GROUP=salon" | run tee -a /etc/salon/ldap.env >/dev/null'
     'run mkdir -p /etc/systemd/system/salon.service.d'
     'printf "%s\n" "[Service]" "EnvironmentFile=-/etc/salon/ldap.env" | run tee /etc/systemd/system/salon.service.d/ldap.conf >/dev/null'
     'run systemctl daemon-reload'

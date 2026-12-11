@@ -122,6 +122,7 @@ class LdapAuthService {
     env.putIfAbsent('LDAP_DOMAIN', () => 'sora.local');
     env.putIfAbsent('LDAP_BASE_DN', () => 'DC=sora,DC=local');
     env.putIfAbsent('LDAP_ADMIN_GROUP', () => 'Domain Admins');
+    env.putIfAbsent('LDAP_ACCESS_GROUP', () => 'salon');
     env.putIfAbsent('LDAPTLS_REQCERT', () => 'never');
     return env;
   }
