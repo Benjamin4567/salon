@@ -216,9 +216,11 @@ class AdminServer {
 
   /// Admin = Domain Admins (ou loopback HA/scripts locaux).
   bool _canWrite(HttpRequest request) {
-    if (_isTrustedLocal(request)) return true;
     final session = _sessionOf(request);
-    return session?.isAdmin == true;
+    // Session viewer : jamais d’écriture, même depuis le Pi.
+    if (session != null) return session.isAdmin;
+    // Sans session : seul le loopback local (HA / scripts) peut écrire.
+    return _isTrustedLocal(request);
   }
 
   /// Basic Auth → vérif AD (groupe salon), mint session courte.
@@ -719,7 +721,7 @@ class AdminServer {
         }
       }
 
-      // Viewers AD : consultation seule (GET). Loopback / local admin : écriture OK.
+      // Viewers AD : consultation seule (GET). Loopback HA : écriture OK.
       final isMutating = request.method == 'POST' ||
           request.method == 'PUT' ||
           request.method == 'DELETE' ||
@@ -727,11 +729,11 @@ class AdminServer {
       final writeExempt = path == '/logout' ||
           path.startsWith('/login') ||
           path == '/api/spotify/callback' ||
-          (!security.state.setupComplete && _isSecurityPath(path));
-      if (isMutating &&
-          !writeExempt &&
-          !skipAuth &&
-          !_canWrite(request)) {
+          (!_adOnly &&
+              !security.state.setupComplete &&
+              _isSecurityPath(path));
+      // Toujours appliquer le garde-fou (même si skipAuth) — seul _canWrite décide.
+      if (isMutating && !writeExempt && !_canWrite(request)) {
         _forbiddenWrite(request);
         return;
       }

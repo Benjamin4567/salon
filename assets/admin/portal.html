@@ -601,19 +601,30 @@
   }
   body.readonly .readonly-banner { display: block; }
   body.readonly .savebar #save { display: none !important; }
-  body.readonly button.btn-primary,
-  body.readonly button.btn-danger,
-  body.readonly .btn-primary,
-  body.readonly .btn-danger,
-  body.readonly label.btn-primary {
-    opacity: 0.45;
-    pointer-events: none;
+  /* Écriture bloquée ; .ro-ok = actions lecture (refresh, nav fichiers…) */
+  body.readonly button:not(.ro-ok):not(.nav-btn),
+  body.readonly .btn-primary:not(.ro-ok),
+  body.readonly .btn-ghost:not(.ro-ok),
+  body.readonly .btn-danger:not(.ro-ok),
+  body.readonly label.btn-primary,
+  body.readonly label.btn-ghost,
+  body.readonly a.btn-primary:not(.ro-ok),
+  body.readonly a.btn-ghost:not(.ro-ok),
+  body.readonly input[type="file"],
+  body.readonly .wp-card .wp-del,
+  body.readonly .fs-drop {
+    opacity: 0.45 !important;
+    pointer-events: none !important;
+    cursor: not-allowed !important;
   }
-  body.readonly input:not([type="checkbox"]):not([readonly]),
+  body.readonly input:not([type="checkbox"]),
   body.readonly select,
   body.readonly textarea {
-    pointer-events: none;
+    pointer-events: none !important;
     background: #f3f4f6;
+  }
+  body.readonly input[type="checkbox"] {
+    pointer-events: none !important;
   }
   @media (prefers-color-scheme: dark) {
     .readonly-banner {
@@ -742,7 +753,7 @@
             <button type="button" class="btn-ghost" id="phaseHalfTime">Mi-temps</button>
             <button type="button" class="btn-ghost" id="phaseSecondHalf">Reprise</button>
             <button type="button" class="btn-ghost" id="phaseFullTime">Fin du match</button>
-            <button type="button" class="btn-ghost" id="liveRefresh">Rafraîchir</button>
+            <button type="button" class="btn-ghost ro-ok" id="liveRefresh">Rafraîchir</button>
           </div>
         </div>
       </section>
@@ -835,7 +846,7 @@
           <input id="wifiCountry" value="FR"/>
           <div class="actions">
             <button type="button" class="btn-primary" id="wifiConnect">Connecter</button>
-            <button type="button" class="btn-ghost" id="wifiScan">Scanner</button>
+            <button type="button" class="btn-ghost ro-ok" id="wifiScan">Scanner</button>
           </div>
           <div id="wifiList"></div>
         </div>
@@ -890,8 +901,8 @@
           <div class="actions">
             <button type="button" class="btn-primary" id="spotifyConnect">Connecter Spotify</button>
             <button type="button" class="btn-ghost" id="spotifyDisconnect">Changer de compte</button>
-            <button type="button" class="btn-ghost" id="spotifyDiagnose">Diagnostiquer</button>
-            <button type="button" class="btn-ghost" id="spotifyLoadPlaylists">Charger playlists mural</button>
+            <button type="button" class="btn-ghost ro-ok" id="spotifyDiagnose">Diagnostiquer</button>
+            <button type="button" class="btn-ghost ro-ok" id="spotifyLoadPlaylists">Charger playlists mural</button>
           </div>
           <label class="check" style="margin-top:12px;display:flex;gap:8px;align-items:center">
             <input type="checkbox" id="spotifyShowLiked" checked/>
@@ -921,7 +932,7 @@
           <input id="tuyaEndpoint" placeholder="https://openapi-weaz.tuyaeu.com"/>
           <div class="actions">
             <button type="button" class="btn-primary" id="tuyaLocalKeys">Charger Smart Life + clés LAN</button>
-            <button type="button" class="btn-ghost" id="tuyaTest">Diagnostiquer</button>
+            <button type="button" class="btn-ghost ro-ok" id="tuyaTest">Diagnostiquer</button>
             <button type="button" class="btn-ghost" id="tuyaOn">Allumer</button>
             <button type="button" class="btn-ghost" id="tuyaOff">Éteindre</button>
           </div>
@@ -951,7 +962,7 @@
               <input type="file" id="wpUpload" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden/>
               Ajouter une photo
             </label>
-            <button type="button" class="btn-ghost" id="wpRefresh">Rafraîchir</button>
+            <button type="button" class="btn-ghost ro-ok" id="wpRefresh">Rafraîchir</button>
           </div>
           <p class="hint" id="wpStatus"></p>
           <div class="wp-grid" id="wpGrid"></div>
@@ -1173,7 +1184,7 @@ Content-Type: application/json
           <input id="updateZip" type="file" accept=".zip,application/zip"/>
           <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap">
             <button type="button" class="btn-primary" id="btnUpdateApply">Appliquer la mise à jour</button>
-            <button type="button" class="btn-ghost" id="btnUpdateRefresh">Rafraîchir version</button>
+            <button type="button" class="btn-ghost ro-ok" id="btnUpdateRefresh">Rafraîchir version</button>
           </div>
           <p id="updateStatus" style="margin-top:12px"></p>
         </div>
@@ -1199,9 +1210,9 @@ Content-Type: application/json
                 <div class="disk-track"><div class="disk-fill" id="fsDiskFill"></div></div>
               </div>
               <div class="fs-toolbar">
-                <button type="button" class="btn-ghost" id="fsUp">↑ Parent</button>
-                <button type="button" class="btn-ghost" id="fsHome">Accueil</button>
-                <button type="button" class="btn-ghost" id="fsRefresh">Rafraîchir</button>
+                <button type="button" class="btn-ghost ro-ok" id="fsUp">↑ Parent</button>
+                <button type="button" class="btn-ghost ro-ok" id="fsHome">Accueil</button>
+                <button type="button" class="btn-ghost ro-ok" id="fsRefresh">Rafraîchir</button>
                 <button type="button" class="btn-ghost" id="fsMkdir">Nouveau dossier</button>
                 <button type="button" class="btn-ghost" id="fsUploadBtn">Uploader</button>
                 <button type="button" class="btn-ghost" id="fsRename" disabled>Renommer</button>
@@ -1210,7 +1221,7 @@ Content-Type: application/json
                 <button type="button" class="btn-danger" id="fsDelete" disabled>Supprimer</button>
                 <button type="button" class="btn-ghost" id="fsDownloadSel" disabled>Télécharger</button>
                 <input class="fs-path" id="fsPathInput" spellcheck="false" placeholder="/home/salon"/>
-                <button type="button" class="btn-primary" id="fsGo">Ouvrir</button>
+                <button type="button" class="btn-primary ro-ok" id="fsGo">Ouvrir</button>
                 <input id="fsFileInput" type="file" multiple hidden/>
               </div>
               <div class="fs-crumbs" id="fsCrumbs"></div>
@@ -1237,7 +1248,7 @@ Content-Type: application/json
                   <strong id="fsPreviewName"></strong>
                   <div class="actions" style="margin:0">
                     <a class="btn-ghost" id="fsDownload" href="#" target="_blank" rel="noopener">Télécharger</a>
-                    <button type="button" class="btn-ghost" id="fsClosePreview">Fermer</button>
+                    <button type="button" class="btn-ghost ro-ok" id="fsClosePreview">Fermer</button>
                   </div>
                 </div>
                 <pre id="fsPreviewBody"></pre>
@@ -1252,7 +1263,7 @@ Content-Type: application/json
             <input id="fsModalInput" type="text" spellcheck="false"/>
             <div class="actions">
               <button type="button" class="btn-primary" id="fsModalOk">OK</button>
-              <button type="button" class="btn-ghost" id="fsModalCancel">Annuler</button>
+              <button type="button" class="btn-ghost ro-ok" id="fsModalCancel">Annuler</button>
             </div>
           </div>
         </div>
@@ -1268,6 +1279,20 @@ Content-Type: application/json
 <div class="toast-host" id="toastHost"></div>
 
 <script>
+window.__canWrite = false;
+document.body.classList.add('readonly');
+
+function setCanWrite(ok) {
+  window.__canWrite = !!ok;
+  document.body.classList.toggle('readonly', !window.__canWrite);
+}
+
+function assertCanWrite(silent) {
+  if (window.__canWrite) return true;
+  if (!silent) toast('Lecture seule — modifications réservées aux admins', 'err');
+  return false;
+}
+
 
 const $ = (id) => document.getElementById(id);
 let devices = [];
@@ -1365,12 +1390,15 @@ function renderCalendars() {
   calendars.forEach((c, i) => root.appendChild(calendarCard(c, i)));
   root.querySelectorAll('[data-crm]').forEach(btn => {
     btn.onclick = () => {
+      if (!assertCanWrite()) return;
       calendars.splice(Number(btn.dataset.crm), 1);
       renderCalendars();
+      scheduleAutoSave();
     };
   });
   root.querySelectorAll('[data-ck]').forEach(inp => {
     inp.oninput = () => {
+      if (!window.__canWrite) return;
       calendars[Number(inp.dataset.ci)][inp.dataset.ck] = inp.value;
     };
   });
@@ -1958,6 +1986,7 @@ $('spotifyLoadPlaylists').onclick = async () => {
 };
 
 $('addCalendar').onclick = () => {
+  if (!assertCanWrite()) return;
   calendars.push({ id: 'agenda', name: 'Agenda', label: 'perso', url: '' });
   renderCalendars();
   scheduleAutoSave();
@@ -2134,6 +2163,7 @@ $('tuyaLocalKeys').onclick = async () => {
 
 if ($('addAnnouncement')) {
   $('addAnnouncement').onclick = () => {
+    if (!assertCanWrite()) return;
     announcements.push({
       id: 'a' + Date.now().toString(36),
       title: 'Nouvelle annonce',
@@ -2146,6 +2176,7 @@ if ($('addAnnouncement')) {
 }
 if ($('addMonitoredService')) {
   $('addMonitoredService').onclick = () => {
+    if (!assertCanWrite()) return;
     monitoredServices.push({
       id: 'svc-' + Date.now().toString(36),
       name: 'Nouveau service',
@@ -2255,16 +2286,14 @@ if ($('ntfyToken')) {
 }
 
 $('addDevice').onclick = () => {
+  if (!assertCanWrite()) return;
   devices.push({ id: 'lampe', name: 'Lampe', kind: 'light', provider: 'tuya', tuyaDeviceId: '' });
   renderDevices();
   scheduleAutoSave();
 };
 
 async function saveConfig(silent) {
-  if (document.body.classList.contains('readonly')) {
-    if (!silent) toast('Lecture seule — pas d’enregistrement', 'err');
-    return;
-  }
+  if (!assertCanWrite(silent)) return;
   const status = $('status');
   if (!silent) {
     status.className = '';
@@ -2274,8 +2303,13 @@ async function saveConfig(silent) {
     const res = await fetch('/api/config', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
       body: JSON.stringify(collect()),
     });
+    if (res.status === 403) {
+      setCanWrite(false);
+      throw new Error('Lecture seule — pas d’enregistrement');
+    }
     const data = await res.json();
     if (!res.ok || data.ok === false) throw new Error(data.error || 'Erreur');
     status.className = 'ok';
@@ -2291,7 +2325,7 @@ $('save').onclick = () => saveConfig(false);
 let _autoSaveTimer = null;
 let _autoSaveReady = false;
 function scheduleAutoSave() {
-  if (!_autoSaveReady) return;
+  if (!_autoSaveReady || !window.__canWrite) return;
   clearTimeout(_autoSaveTimer);
   _autoSaveTimer = setTimeout(() => saveConfig(true), 700);
 }
@@ -2595,14 +2629,15 @@ async function loadSecurityStatus() {
     }
     const hdr = $('headerUserLabel');
     if (hdr) hdr.textContent = connected;
-    const canWrite = s.canWrite !== false && s.role !== 'viewer';
-    document.body.classList.toggle('readonly', !canWrite);
+    const canWrite = s.canWrite === true && s.role === 'admin';
+    setCanWrite(canWrite);
     if (el) {
       el.textContent = canWrite
-        ? 'Auth : Active Directory (groupe salon) — admin'
-        : 'Auth : Active Directory (groupe salon) — lecture seule';
+        ? 'Auth : Active Directory — admin'
+        : 'Auth : Active Directory — lecture seule';
     }
   } catch (e) {
+    setCanWrite(false);
     if (el) el.textContent = 'Impossible de lire le statut : ' + (e.message || e);
     if (who) who.textContent = '—';
   }
