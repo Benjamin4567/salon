@@ -314,8 +314,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       Duration(minutes: _config.climateRefreshMinutes.clamp(1, 60)),
       (_) => unawaited(_syncClimate()),
     );
+    // En paroles plein écran : poll 1 s pour basculer tout de suite sur la piste suivante.
+    final musicSecs =
+        _lyricsFullscreen ? 1 : _config.musicPollSeconds.clamp(2, 60);
     _musicPoll = Timer.periodic(
-      Duration(seconds: _config.musicPollSeconds.clamp(2, 60)),
+      Duration(seconds: musicSecs),
       (_) {
         unawaited(_pollMusic());
       },
@@ -1359,11 +1362,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _idle?.cancel();
     if (!mounted) return;
     setState(() => _lyricsFullscreen = true);
+    _restartPeriodicTimers();
+    unawaited(_pollMusic());
   }
 
   void _closeLyricsFullscreen() {
     if (!mounted) return;
     setState(() => _lyricsFullscreen = false);
+    _restartPeriodicTimers();
     if (!_resting) _armIdle();
   }
 

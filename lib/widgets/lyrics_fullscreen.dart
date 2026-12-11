@@ -6,8 +6,9 @@ import '../services/lyrics_service.dart';
 import '../services/nest_music_service.dart';
 import '../theme.dart';
 
-/// Avance les paroles : le progress Spotify est souvent en retard.
-const int kLyricsLeadMs = 950;
+/// Légère avance (Spotify progress un peu en retard). Petit pour éviter
+/// d’afficher la ligne suivante puis de revenir en arrière.
+const int kLyricsLeadMs = 350;
 
 /// Plein écran paroles (style Spotify) — contrôles en bas, pas de veille côté dashboard.
 class LyricsFullscreen extends StatefulWidget {
@@ -327,13 +328,30 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
         oldP?.title != p?.title ||
         oldP?.artist != p?.artist;
     if (trackChanged) {
-      _reanchor(fetch: true);
+      // Nouvelle piste tout de suite : vide l’ancien texte sans attendre.
+      _fetchKey = null;
+      if (mounted) {
+        setState(() {
+          _result = null;
+          _message = null;
+          _loading = true;
+          _activeIndex = -1;
+        });
+      }
+      _reanchor(fetch: true, allowBackward: true);
       return;
     }
     final server = p?.progressMs ?? 0;
     final playingChanged = (oldP?.playing == true) != (p?.playing == true);
-    if (playingChanged || (server - _localProgressMs).abs() > 1500) {
-      _reanchor(fetch: false);
+    final delta = server - _localProgressMs;
+    // Spotify lag en arrière est normal — ne pas resync (sinon phrase qui recule).
+    // Resync seulement sur vrai seek avant/arrière.
+    if (playingChanged) {
+      _reanchor(fetch: false, allowBackward: true);
+    } else if (delta > 1800) {
+      _reanchor(fetch: false, allowBackward: false);
+    } else if (delta < -2500) {
+      _reanchor(fetch: false, allowBackward: true);
     }
   }
 
@@ -350,7 +368,7 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => _onTick());
   }
 
-  void _reanchor({required bool fetch}) {
+  void _reanchor({required bool fetch, bool allowBackward = false}) {
     final p = widget.playback;
     final progress = p?.progressMs ?? 0;
     _anchorProgressMs = progress;
@@ -360,7 +378,10 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
     if (fetch) {
       unawaited(_fetchIfNeeded());
     } else if (mounted) {
-      _updateActive(_effectiveProgress(progress));
+      _updateActive(
+        _effectiveProgress(progress),
+        allowBackward: allowBackward,
+      );
     }
   }
 
@@ -371,8 +392,10 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
     final p = widget.playback;
     if (p == null) return;
     if (!p.playing || !_anchorPlaying) {
-      _localProgressMs = p.progressMs ?? _localProgressMs;
-      _updateActive(_effectiveProgress(_localProgressMs));
+      // Pause : suit Spotify sans avancer l’horloge locale.
+      final server = p.progressMs ?? _localProgressMs;
+      _localProgressMs = server;
+      _updateActive(_effectiveProgress(server), allowBackward: true);
       return;
     }
     final anchor = _anchorAt;
@@ -381,6 +404,8 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
     var next = _anchorProgressMs + elapsed;
     final dur = p.durationMs;
     if (dur != null && dur > 0) next = next.clamp(0, dur);
+    // Horloge monotone : ne jamais reculer pendant la lecture.
+    if (next < _localProgressMs) next = _localProgressMs;
     _localProgressMs = next;
     _updateActive(_effectiveProgress(next));
   }
@@ -429,10 +454,13 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
         _message = 'Paroles introuvables pour ce titre';
       }
     });
-    _updateActive(_effectiveProgress(_localProgressMs));
+    _updateActive(
+      _effectiveProgress(_localProgressMs),
+      allowBackward: true,
+    );
   }
 
-  void _updateActive(int progressMs) {
+  void _updateActive(int progressMs, {bool allowBackward = false}) {
     final res = _result;
     if (res == null || res.isEmpty) return;
     if (!res.synced) {
@@ -446,6 +474,10 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
       } else {
         break;
       }
+    }
+    // Pendant la lecture : la ligne active ne recule jamais (évite le yoyo).
+    if (!allowBackward && _activeIndex >= 0 && idx < _activeIndex) {
+      return;
     }
     if (idx == _activeIndex) return;
     if (!mounted) return;
