@@ -121,11 +121,23 @@ class AdminServer {
     final canWrite = _canWrite(request);
     final role = _connectedRole(request) ?? 'viewer';
     final bodyClass = canWrite ? '' : 'readonly';
+    final label = (_connectedPortalUser(request) ?? '').trim();
+    final safeLabel = label.isEmpty
+        ? '…'
+        : label
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;');
     var html = raw.replaceFirst(
       RegExp(r'<body\b[^>]*>'),
       bodyClass.isEmpty
           ? '<body data-role="$role">'
           : '<body class="$bodyClass" data-role="$role">',
+    );
+    html = html.replaceFirst(
+      RegExp(r'<div id="headerUserLabel">[^<]*</div>'),
+      '<div id="headerUserLabel">$safeLabel</div>',
     );
     html = html.replaceFirst(
       'window.__canWrite = false;',
