@@ -2570,7 +2570,7 @@ String _loginHtml({bool error = false}) {
   <form class="card login-card" method="post" action="/login" autocomplete="username">
     <div class="chip">Active Directory</div>
     <h2>Connexion</h2>
-    <p class="muted">Compte du domaine sora.local (groupe « salon »). Ex. benjamin.</p>
+    <p class="muted">Connexion Active Directory</p>
     $errBlock
     <label for="username">Identifiant</label>
     <input id="username" name="username" type="text" value="" autocomplete="username" placeholder="benjamin" required autofocus/>
