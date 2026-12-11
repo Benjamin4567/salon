@@ -115,6 +115,32 @@ class AdminServer {
         await rootBundle.loadString('assets/admin/portal.html');
   }
 
+  /// Personnalise le HTML selon le rôle (évite le flash admin → lecture seule).
+  Future<String> _portalHtmlFor(HttpRequest request) async {
+    final raw = await _portalHtml();
+    final canWrite = _canWrite(request);
+    final role = _connectedRole(request) ?? 'viewer';
+    final bodyClass = canWrite ? '' : 'readonly';
+    var html = raw.replaceFirst(
+      RegExp(r'<body\b[^>]*>'),
+      bodyClass.isEmpty
+          ? '<body data-role="$role">'
+          : '<body class="$bodyClass" data-role="$role">',
+    );
+    html = html.replaceFirst(
+      'window.__canWrite = false;',
+      'window.__canWrite = ${canWrite ? 'true' : 'false'};',
+    );
+    // Rôle déjà connu côté serveur → pas d’état « en attente ».
+    html = html.replaceFirst(
+      "document.body.classList.add('readonly');",
+      canWrite
+          ? "document.body.classList.remove('readonly','auth-pending');"
+          : "document.body.classList.add('readonly');document.body.classList.remove('auth-pending');",
+    );
+    return html;
+  }
+
   final Map<String, PortalSession> _sessions = {};
   final Map<String, _MfaPending> _mfaPending = {};
   final Map<String, List<DateTime>> _loginFails = {};
@@ -288,8 +314,10 @@ class AdminServer {
   }
 
   String? _connectedRole(HttpRequest request) {
+    final session = _sessionOf(request);
+    if (session != null) return session.role;
     if (_isTrustedLocal(request)) return 'admin';
-    return _sessionOf(request)?.role;
+    return null;
   }
 
   /// Scripts sur le même Pi (loopback + bridge Docker 172.16–31).
@@ -770,7 +798,7 @@ class AdminServer {
             ..close();
           return;
         }
-        _html(request, await _portalHtml());
+        _html(request, await _portalHtmlFor(request));
         return;
       }
 

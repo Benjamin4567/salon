@@ -599,7 +599,10 @@
     font-weight: 600;
     font-size: 14px;
   }
-  body.readonly .readonly-banner { display: block; }
+  /* Pas de bandeau « lecture seule » tant que le rôle n’est pas connu
+     (évite le flash admin ↔ viewer à la connexion). */
+  body.auth-pending .readonly-banner { display: none !important; }
+  body.readonly:not(.auth-pending) .readonly-banner { display: block; }
   body.readonly .savebar #save { display: none !important; }
   /* Écriture bloquée ; .ro-ok = actions lecture (refresh, nav fichiers…) */
   body.readonly button:not(.ro-ok):not(.nav-btn),
@@ -672,7 +675,7 @@
 
 </style>
 </head>
-<body>
+<body class="readonly auth-pending">
 <header class="app-header">
   <div>
     <div class="brand-title">Salon</div>
@@ -1285,6 +1288,7 @@ document.body.classList.add('readonly');
 function setCanWrite(ok) {
   window.__canWrite = !!ok;
   document.body.classList.toggle('readonly', !window.__canWrite);
+  document.body.classList.remove('auth-pending');
 }
 
 function assertCanWrite(silent) {
