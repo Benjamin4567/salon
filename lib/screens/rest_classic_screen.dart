@@ -253,10 +253,10 @@ class _RestClassicScreenState extends State<RestClassicScreen>
                                 style: TextStyle(
                                   fontFamily: SalonTheme.uiFont,
                                   fontFamilyFallback: SalonTheme.fontFallbacks,
-                                  color: Colors.white.withValues(alpha: 0.78),
-                                  fontSize: 28,
+                                  color: Colors.white.withValues(alpha: 0.72),
+                                  fontSize: 16,
                                   fontWeight: FontWeight.w500,
-                                  letterSpacing: 3.6,
+                                  letterSpacing: 3.2,
                                 ),
                               );
                             },
@@ -464,19 +464,19 @@ class _TopRow extends StatelessWidget {
                 fontFamily: SalonTheme.displayFont,
                 fontFamilyFallback: SalonTheme.fontFallbacks,
                 color: Colors.white,
-                fontSize: 28,
+                fontSize: 18,
                 fontWeight: FontWeight.w400,
-                letterSpacing: 4,
+                letterSpacing: 3.5,
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 2),
             Text(
               '$place · Suisse',
               style: TextStyle(
                 fontFamily: SalonTheme.uiFont,
-                color: Colors.white.withValues(alpha: 0.55),
-                fontSize: 16,
-                letterSpacing: 0.8,
+                color: Colors.white.withValues(alpha: 0.5),
+                fontSize: 12,
+                letterSpacing: 0.6,
               ),
             ),
           ],
@@ -661,19 +661,19 @@ class _BottomDock extends StatelessWidget {
     // à s’appliquer → flash transparent. Verre opaque suffit.
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      padding: const EdgeInsets.fromLTRB(24, 22, 24, 22),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(26),
         color: SalonTheme.glass,
-        border: Border.all(color: SalonTheme.glassBorder),
+        border: Border.all(color: SalonTheme.glassBorder, width: 1.2),
         boxShadow: SalonTheme.softLift,
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.white.withValues(alpha: 0.10),
-            Colors.white.withValues(alpha: 0.03),
-            Colors.black.withValues(alpha: 0.22),
+            Colors.white.withValues(alpha: 0.12),
+            Colors.white.withValues(alpha: 0.04),
+            Colors.black.withValues(alpha: 0.26),
           ],
         ),
       ),
@@ -689,7 +689,7 @@ class _BottomDock extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     for (var i = 0; i < left.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 12),
+                      if (i > 0) const SizedBox(height: 16),
                       left[i],
                     ],
                   ],
@@ -697,10 +697,10 @@ class _BottomDock extends StatelessWidget {
               ),
             if (left.isNotEmpty && matches.isNotEmpty)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 18),
                 child: Container(
-                  width: 1,
-                  color: Colors.white.withValues(alpha: 0.12),
+                  width: 1.5,
+                  color: Colors.white.withValues(alpha: 0.14),
                 ),
               ),
             if (matches.isNotEmpty)
@@ -711,7 +711,7 @@ class _BottomDock extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     for (var i = 0; i < matches.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 12),
+                      if (i > 0) const SizedBox(height: 16),
                       matches[i],
                     ],
                   ],
@@ -745,12 +745,12 @@ class _DockInfoLine extends StatelessWidget {
       children: [
         Icon(
           icon,
-          size: 18,
+          size: 28,
           color: emphasize
               ? SalonTheme.accent
-              : SalonTheme.sand.withValues(alpha: 0.85),
+              : SalonTheme.sand.withValues(alpha: 0.9),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 14),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -763,12 +763,12 @@ class _DockInfoLine extends StatelessWidget {
                   fontFamily: SalonTheme.uiFont,
                   fontFamilyFallback: SalonTheme.fontFallbacks,
                   color: Colors.white,
-                  fontSize: 14,
+                  fontSize: 22,
                   fontWeight: FontWeight.w600,
                   height: 1.15,
                 ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 4),
               Text(
                 subtitle,
                 maxLines: 1,
@@ -777,9 +777,9 @@ class _DockInfoLine extends StatelessWidget {
                   fontFamily: SalonTheme.uiFont,
                   color: emphasize
                       ? SalonTheme.accent
-                      : Colors.white.withValues(alpha: 0.48),
-                  fontSize: 12,
-                  height: 1.1,
+                      : Colors.white.withValues(alpha: 0.55),
+                  fontSize: 16,
+                  height: 1.15,
                 ),
               ),
             ],
@@ -888,20 +888,20 @@ class _DockMatchLine extends StatelessWidget {
       children: [
         _DockLogo(teamName: homeName, remoteUrl: homeUrl, fallback: homeFallback),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Text(
             'vs',
             style: TextStyle(
               fontFamily: SalonTheme.uiFont,
-              fontSize: 10,
+              fontSize: 14,
               fontWeight: FontWeight.w600,
               letterSpacing: 0.4,
-              color: Colors.white.withValues(alpha: 0.35),
+              color: Colors.white.withValues(alpha: 0.4),
             ),
           ),
         ),
         _DockLogo(teamName: awayName, remoteUrl: awayUrl, fallback: awayFallback),
-        const SizedBox(width: 10),
+        const SizedBox(width: 14),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -914,12 +914,12 @@ class _DockMatchLine extends StatelessWidget {
                   fontFamily: SalonTheme.uiFont,
                   fontFamilyFallback: SalonTheme.fontFallbacks,
                   color: Colors.white,
-                  fontSize: 14,
+                  fontSize: 22,
                   fontWeight: FontWeight.w600,
                   height: 1.15,
                 ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 4),
               Text(
                 meta,
                 maxLines: 1,
@@ -928,34 +928,34 @@ class _DockMatchLine extends StatelessWidget {
                   fontFamily: SalonTheme.uiFont,
                   color: live
                       ? SalonTheme.on
-                      : Colors.white.withValues(alpha: 0.48),
-                  fontSize: 12,
+                      : Colors.white.withValues(alpha: 0.55),
+                  fontSize: 16,
                   fontWeight: live ? FontWeight.w600 : FontWeight.w400,
-                  height: 1.1,
+                  height: 1.15,
                 ),
               ),
             ],
           ),
         ),
         if (_showLiveScore) ...[
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           Text(
             when,
             style: TextStyle(
               fontFamily: SalonTheme.displayFont,
               fontFamilyFallback: SalonTheme.fontFallbacks,
-              fontSize: 22,
+              fontSize: 30,
               fontWeight: FontWeight.w500,
               letterSpacing: 0.5,
               color: live ? SalonTheme.on : Colors.white,
             ),
           ),
         ],
-        const SizedBox(width: 8),
+        const SizedBox(width: 10),
         Icon(
           sportIcon,
-          size: 16,
-          color: SalonTheme.sand.withValues(alpha: 0.55),
+          size: 24,
+          color: SalonTheme.sand.withValues(alpha: 0.6),
         ),
       ],
     );
@@ -1013,14 +1013,14 @@ class _DockLogoState extends State<_DockLogo> {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 22,
-      height: 22,
+      width: 36,
+      height: 36,
       child: _image != null
           ? Image(image: _image!, fit: BoxFit.contain)
           : Container(
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(5),
+                borderRadius: BorderRadius.circular(8),
                 color: Colors.white.withValues(alpha: 0.08),
               ),
               child: Text(
@@ -1028,7 +1028,7 @@ class _DockLogoState extends State<_DockLogo> {
                     ? widget.fallback.trim().substring(0, 1).toUpperCase()
                     : '?',
                 style: const TextStyle(
-                  fontSize: 10,
+                  fontSize: 14,
                   fontWeight: FontWeight.w700,
                   color: Colors.white70,
                 ),
