@@ -114,36 +114,36 @@ class _RestMusicBubbleState extends State<RestMusicBubble> {
     return Material(
       color: Colors.transparent,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 700, minHeight: 88),
+        constraints: const BoxConstraints(maxWidth: 920, minHeight: 112),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
+            borderRadius: BorderRadius.circular(32),
             color: SalonTheme.glass,
-            border: Border.all(color: SalonTheme.glassBorder),
+            border: Border.all(color: SalonTheme.glassBorder, width: 1.2),
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                Colors.white.withValues(alpha: 0.12),
-                Colors.white.withValues(alpha: 0.04),
-                Colors.black.withValues(alpha: 0.28),
+                Colors.white.withValues(alpha: 0.14),
+                Colors.white.withValues(alpha: 0.05),
+                Colors.black.withValues(alpha: 0.32),
               ],
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.35),
-                blurRadius: 22,
-                offset: const Offset(0, 8),
+                color: Colors.black.withValues(alpha: 0.4),
+                blurRadius: 28,
+                offset: const Offset(0, 10),
               ),
             ],
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+            padding: const EdgeInsets.fromLTRB(16, 14, 18, 14),
             child: Row(
               children: [
                 Expanded(
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(22),
                     onTap: widget.onOpen,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
@@ -153,10 +153,10 @@ class _RestMusicBubbleState extends State<RestMusicBubble> {
                       child: Row(
                         children: [
                           ClipRRect(
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(18),
                             child: SizedBox(
-                              width: 64,
-                              height: 64,
+                              width: 84,
+                              height: 84,
                               child: art != null && art.isNotEmpty
                                   ? Image.network(
                                       art,
@@ -167,7 +167,7 @@ class _RestMusicBubbleState extends State<RestMusicBubble> {
                                   : const _ArtFallback(),
                             ),
                           ),
-                          const SizedBox(width: 14),
+                          const SizedBox(width: 16),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -182,13 +182,13 @@ class _RestMusicBubbleState extends State<RestMusicBubble> {
                                     fontFamilyFallback:
                                         SalonTheme.fontFallbacks,
                                     color: Colors.white,
-                                    fontSize: 18,
+                                    fontSize: 26,
                                     fontWeight: FontWeight.w600,
-                                    height: 1.15,
+                                    height: 1.12,
                                   ),
                                 ),
                                 if (artist.isNotEmpty) ...[
-                                  const SizedBox(height: 4),
+                                  const SizedBox(height: 6),
                                   Text(
                                     artist,
                                     maxLines: 1,
@@ -198,8 +198,8 @@ class _RestMusicBubbleState extends State<RestMusicBubble> {
                                       fontFamilyFallback:
                                           SalonTheme.fontFallbacks,
                                       color: Colors.white
-                                          .withValues(alpha: 0.58),
-                                      fontSize: 14,
+                                          .withValues(alpha: 0.62),
+                                      fontSize: 18,
                                     ),
                                   ),
                                 ],
@@ -212,15 +212,15 @@ class _RestMusicBubbleState extends State<RestMusicBubble> {
                   ),
                 ),
                 if (showParoles) ...[
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   _ParolesChip(onTap: widget.onLyricsFullscreen!),
                 ],
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 _BubbleBtn(
                   icon: Icons.skip_previous_rounded,
                   onTap: widget.onPrevious,
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 6),
                 _BubbleBtn(
                   icon: playing
                       ? Icons.pause_rounded
@@ -228,13 +228,13 @@ class _RestMusicBubbleState extends State<RestMusicBubble> {
                   onTap: widget.onPlayPause,
                   emphasize: true,
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 6),
                 _BubbleBtn(
                   icon: Icons.skip_next_rounded,
                   onTap: widget.onNext,
                 ),
                 if (widget.onStop != null) ...[
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 6),
                   _BubbleBtn(
                     icon: Icons.stop_rounded,
                     onTap: widget.onStop!,
@@ -263,14 +263,14 @@ class _ParolesChip extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           child: Text(
             'Paroles',
             style: TextStyle(
               fontFamily: SalonTheme.uiFont,
               color: Colors.white.withValues(alpha: 0.92),
               fontWeight: FontWeight.w600,
-              fontSize: 15,
+              fontSize: 18,
               letterSpacing: 0.2,
             ),
           ),
@@ -290,7 +290,7 @@ class _ArtFallback extends StatelessWidget {
       child: Icon(
         Icons.graphic_eq_rounded,
         color: SalonTheme.sand.withValues(alpha: 0.9),
-        size: 28,
+        size: 36,
       ),
     );
   }
@@ -309,11 +309,11 @@ class _BubbleBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final size = emphasize ? 56.0 : 48.0;
+    final size = emphasize ? 72.0 : 60.0;
     return Material(
       color: emphasize
-          ? SalonTheme.sand.withValues(alpha: 0.2)
-          : Colors.white.withValues(alpha: 0.06),
+          ? SalonTheme.sand.withValues(alpha: 0.22)
+          : Colors.white.withValues(alpha: 0.08),
       shape: const CircleBorder(),
       child: InkWell(
         customBorder: const CircleBorder(),
@@ -323,7 +323,7 @@ class _BubbleBtn extends StatelessWidget {
           height: size,
           child: Icon(
             icon,
-            size: emphasize ? 32 : 26,
+            size: emphasize ? 40 : 32,
             color: emphasize ? SalonTheme.sand : Colors.white,
           ),
         ),

@@ -122,14 +122,119 @@ class HockeyService {
   }
 
   Future<List<NlStandingRow>> fetchStandings() async {
-    final uri = Uri.parse('$base/teams')
-        .replace(queryParameters: {'season': '${seasonEndYear()}'});
-    final response =
-        await http.get(uri, headers: _headers).timeout(const Duration(seconds: 15));
-    if (response.statusCode != 200) {
-      throw StateError('NL standings HTTP ${response.statusCode}');
+    final season = '${seasonEndYear()}';
+    // 1) Endpoint officiel (peut renvoyer [] selon la saison / phase).
+    try {
+      final uri = Uri.parse('$base/teams').replace(queryParameters: {
+        'season': season,
+        'phase': '4940', // Regular Season (metadata NL)
+      });
+      final response = await http
+          .get(uri, headers: _headers)
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode == 200) {
+        final rows = parseStandings(utf8.decode(response.bodyBytes));
+        if (rows.length >= 6) return rows;
+      }
+    } catch (_) {
+      // Fallback ci-dessous.
     }
-    return parseStandings(utf8.decode(response.bodyBytes));
+    // 2) Fallback : recalcul depuis les matchs terminés (API /teams vide).
+    final gamesUri = Uri.parse('$base/games').replace(
+      queryParameters: {'season': season},
+    );
+    final gamesRes = await http
+        .get(gamesUri, headers: {
+          ..._headers,
+          'Referer': 'https://www.nationalleague.ch/',
+        })
+        .timeout(const Duration(seconds: 25));
+    if (gamesRes.statusCode != 200) {
+      throw StateError('NL standings HTTP ${gamesRes.statusCode}');
+    }
+    final rows = standingsFromGamesJson(utf8.decode(gamesRes.bodyBytes));
+    if (rows.isEmpty) {
+      throw StateError('NL standings: table vide');
+    }
+    return rows;
+  }
+
+  /// Classement NL depuis /api/games (3 pts victoire, 2/1 si OT/SO).
+  List<NlStandingRow> standingsFromGamesJson(String body) {
+    final decoded = jsonDecode(body);
+    if (decoded is! List) throw StateError('NL games: JSON invalide');
+    final stats = <String, _NlTeamAcc>{};
+    for (final raw in decoded) {
+      if (raw is! Map) continue;
+      final m = Map<String, dynamic>.from(raw);
+      if (m['isExhibition'] == true) continue;
+      final base = (m['baseStatus']?.toString() ?? '').toLowerCase();
+      final status = (m['status']?.toString() ?? '').toLowerCase();
+      final finished = base == 'finished' ||
+          status == 'finished' ||
+          status == 'end' ||
+          status == 'final';
+      if (!finished) continue;
+      final hr = _int(m['homeTeamResult']);
+      final ar = _int(m['awayTeamResult']);
+      if (hr == null || ar == null) continue;
+      final homeId = m['homeTeamId']?.toString() ?? '';
+      final awayId = m['awayTeamId']?.toString() ?? '';
+      final homeName = (m['homeTeamName']?.toString() ?? '').trim();
+      final awayName = (m['awayTeamName']?.toString() ?? '').trim();
+      if (homeName.isEmpty || awayName.isEmpty) continue;
+      final home = stats.putIfAbsent(
+        homeId.isEmpty ? 'h:$homeName' : homeId,
+        () => _NlTeamAcc(
+          teamId: homeId,
+          name: homeName,
+          shortName: (m['homeTeamShortName']?.toString() ?? '').trim(),
+        ),
+      );
+      final away = stats.putIfAbsent(
+        awayId.isEmpty ? 'a:$awayName' : awayId,
+        () => _NlTeamAcc(
+          teamId: awayId,
+          name: awayName,
+          shortName: (m['awayTeamShortName']?.toString() ?? '').trim(),
+        ),
+      );
+      home.gp++;
+      away.gp++;
+      home.gf += hr;
+      home.ga += ar;
+      away.gf += ar;
+      away.ga += hr;
+      final ot = m['isOvertime'] == true || m['isShootout'] == true;
+      if (hr > ar) {
+        home.pts += ot ? 2 : 3;
+        if (ot) away.pts += 1;
+      } else if (ar > hr) {
+        away.pts += ot ? 2 : 3;
+        if (ot) home.pts += 1;
+      }
+    }
+    final sorted = stats.values.toList()
+      ..sort((a, b) {
+        final byPts = b.pts.compareTo(a.pts);
+        if (byPts != 0) return byPts;
+        final byGd = (b.gf - b.ga).compareTo(a.gf - a.ga);
+        if (byGd != 0) return byGd;
+        return b.gf.compareTo(a.gf);
+      });
+    return [
+      for (var i = 0; i < sorted.length; i++)
+        NlStandingRow(
+          rank: i + 1,
+          teamId: sorted[i].teamId,
+          name: sorted[i].name,
+          shortName: sorted[i].shortName,
+          gamesPlayed: sorted[i].gp,
+          points: sorted[i].pts,
+          goalDiff: sorted[i].gf - sorted[i].ga,
+          isLive: false,
+        ),
+    ];
   }
 
   /// Parse brut NL (tous les matchs de la saison).
@@ -381,4 +486,20 @@ class HockeyService {
     if (v is num) return v.toInt();
     return int.tryParse('$v');
   }
+}
+
+class _NlTeamAcc {
+  _NlTeamAcc({
+    required this.teamId,
+    required this.name,
+    required this.shortName,
+  });
+
+  final String teamId;
+  final String name;
+  final String shortName;
+  int gp = 0;
+  int pts = 0;
+  int gf = 0;
+  int ga = 0;
 }

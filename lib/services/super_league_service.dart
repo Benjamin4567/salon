@@ -77,12 +77,21 @@ class SuperLeagueService {
       'format': 'json',
       'formatversion': '2',
     });
-    final response =
-        await _http.get(uri, headers: _headers).timeout(const Duration(seconds: 20));
-    if (response.statusCode != 200) {
-      throw StateError('Super League HTTP ${response.statusCode}');
+    String body;
+    try {
+      final response =
+          await _http.get(uri, headers: _headers).timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) {
+        throw StateError('Super League HTTP ${response.statusCode}');
+      }
+      body = utf8.decode(response.bodyBytes);
+    } catch (error) {
+      // Sur le Pi, Dart tombe souvent sur AAAA HS → fallback curl -4.
+      if (!Platform.isLinux) rethrow;
+      body = await _curlIpv4(uri);
+      if (body.isEmpty) throw error;
     }
-    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    final decoded = jsonDecode(body);
     final html = decoded is Map && decoded['parse'] is Map
         ? (decoded['parse'] as Map)['text']?.toString()
         : null;
@@ -90,6 +99,31 @@ class SuperLeagueService {
       throw StateError('Super League $season: page introuvable');
     }
     return parseStandings(html);
+  }
+
+  Future<String> _curlIpv4(Uri uri) async {
+    final result = await Process.run(
+      'curl',
+      [
+        '-4',
+        '-sS',
+        '-L',
+        '--max-time',
+        '25',
+        '-A',
+        _headers['User-Agent']!,
+        '-H',
+        'Accept: application/json',
+        uri.toString(),
+      ],
+    ).timeout(const Duration(seconds: 30));
+    if (result.exitCode != 0) {
+      throw StateError('Super League curl: ${result.stderr}');
+    }
+    final out = result.stdout;
+    if (out is String) return out;
+    if (out is List<int>) return utf8.decode(out);
+    return '$out';
   }
 
   /// Extrait le classement depuis le HTML de la page.
