@@ -664,16 +664,17 @@ class _BottomDock extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(24, 22, 24, 22),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(26),
-        color: SalonTheme.glass,
+        // Plus opaque que le glass standard — lisible sur le fond photo.
+        color: const Color(0xF2121A28),
         border: Border.all(color: SalonTheme.glassBorder, width: 1.2),
         boxShadow: SalonTheme.softLift,
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.white.withValues(alpha: 0.12),
-            Colors.white.withValues(alpha: 0.04),
-            Colors.black.withValues(alpha: 0.26),
+            Colors.white.withValues(alpha: 0.08),
+            const Color(0xF2182231),
+            Colors.black.withValues(alpha: 0.35),
           ],
         ),
       ),
