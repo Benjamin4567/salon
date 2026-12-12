@@ -657,68 +657,80 @@ class _BottomDock extends StatelessWidget {
 
     if (left.isEmpty && matches.isEmpty) return const SizedBox.shrink();
 
-    // Pas de BackdropFilter ici : au passage en veille le blur met ~1 frame
-    // à s’appliquer → flash transparent. Verre opaque suffit.
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(24, 22, 24, 22),
+    // Même verre flouté que GlassCard (agenda / blocs accueil).
+    final radius = BorderRadius.circular(26);
+    return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        // Plus opaque que le glass standard — lisible sur le fond photo.
-        color: const Color(0xF2121A28),
-        border: Border.all(color: SalonTheme.glassBorder, width: 1.2),
+        borderRadius: radius,
         boxShadow: SalonTheme.softLift,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: 0.08),
-            const Color(0xF2182231),
-            Colors.black.withValues(alpha: 0.35),
-          ],
-        ),
       ),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (left.isNotEmpty)
-              Expanded(
-                flex: 5,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
+      child: ClipRRect(
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              color: SalonTheme.glass,
+              border: Border.all(color: SalonTheme.glassBorder),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Colors.white.withValues(alpha: 0.10),
+                  Colors.white.withValues(alpha: 0.03),
+                  Colors.black.withValues(alpha: 0.22),
+                ],
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 22, 24, 22),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (var i = 0; i < left.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 16),
-                      left[i],
-                    ],
+                    if (left.isNotEmpty)
+                      Expanded(
+                        flex: 5,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            for (var i = 0; i < left.length; i++) ...[
+                              if (i > 0) const SizedBox(height: 16),
+                              left[i],
+                            ],
+                          ],
+                        ),
+                      ),
+                    if (left.isNotEmpty && matches.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        child: Container(
+                          width: 1.5,
+                          color: Colors.white.withValues(alpha: 0.14),
+                        ),
+                      ),
+                    if (matches.isNotEmpty)
+                      Expanded(
+                        flex: 6,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            for (var i = 0; i < matches.length; i++) ...[
+                              if (i > 0) const SizedBox(height: 16),
+                              matches[i],
+                            ],
+                          ],
+                        ),
+                      ),
                   ],
                 ),
               ),
-            if (left.isNotEmpty && matches.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: Container(
-                  width: 1.5,
-                  color: Colors.white.withValues(alpha: 0.14),
-                ),
-              ),
-            if (matches.isNotEmpty)
-              Expanded(
-                flex: 6,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (var i = 0; i < matches.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 16),
-                      matches[i],
-                    ],
-                  ],
-                ),
-              ),
-          ],
+            ),
+          ),
         ),
       ),
     );

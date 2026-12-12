@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 
 import '../services/lyrics_service.dart';
@@ -111,33 +113,37 @@ class _RestMusicBubbleState extends State<RestMusicBubble> {
         _lyricsAvailable &&
         !_probing;
 
+    final radius = BorderRadius.circular(32);
     return Material(
       color: Colors.transparent,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 920, minHeight: 112),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(32),
-            color: SalonTheme.glass,
-            border: Border.all(color: SalonTheme.glassBorder, width: 1.2),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Colors.white.withValues(alpha: 0.14),
-                Colors.white.withValues(alpha: 0.05),
-                Colors.black.withValues(alpha: 0.32),
-              ],
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.4),
-                blurRadius: 28,
-                offset: const Offset(0, 10),
-              ),
-            ],
+            borderRadius: radius,
+            boxShadow: SalonTheme.softLift,
           ),
-          child: Padding(
+          child: ClipRRect(
+            borderRadius: radius,
+            clipBehavior: Clip.antiAlias,
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  color: SalonTheme.glass,
+                  border: Border.all(color: SalonTheme.glassBorder),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Colors.white.withValues(alpha: 0.10),
+                      Colors.white.withValues(alpha: 0.03),
+                      Colors.black.withValues(alpha: 0.22),
+                    ],
+                  ),
+                ),
+                child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 18, 14),
             child: Row(
               children: [
@@ -241,6 +247,9 @@ class _RestMusicBubbleState extends State<RestMusicBubble> {
                   ),
                 ],
               ],
+            ),
+                ),
+              ),
             ),
           ),
         ),
