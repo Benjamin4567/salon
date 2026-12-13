@@ -24,6 +24,18 @@ class TeamLogoCache {
   /// Cache des URL Wikipedia résolues (`''` = pas trouvé).
   static final Map<String, String> _wikiUrlBySlug = {};
 
+  /// Clé cache / disque — équipes nationales (ESPN) isolées des clubs.
+  static String cacheKey(String teamName, [String? remoteUrl]) {
+    final url = (remoteUrl ?? '').trim().toLowerCase();
+    final country = RegExp(
+      r'teamlogos/countries/500/([a-z0-9_-]+)',
+    ).firstMatch(url);
+    if (country != null) {
+      return 'nati-${country.group(1)!}';
+    }
+    return slug(teamName);
+  }
+
   static String slug(String name) {
     var s = name.trim().toLowerCase();
     const map = {
@@ -58,7 +70,7 @@ class TeamLogoCache {
     required String teamName,
     String? remoteUrl,
   }) {
-    final key = slug(teamName);
+    final key = cacheKey(teamName, remoteUrl);
     if (key.isEmpty) return Future.value(null);
     final cached = _memory[key];
     if (cached != null) return Future.value(cached);
