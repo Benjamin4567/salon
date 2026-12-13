@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:http/http.dart' as http;
 
@@ -16,7 +17,7 @@ class TravelService {
   final String homeLabel;
   final int marginMinutes;
 
-  static const _ua = 'SalonKiosk/1.0 (family mural; bercher)';
+  static const _ua = 'SalonKiosk/1.0 (family mural; bercher-ch)';
 
   Future<TravelPlan?> planTo({
     required String location,
@@ -38,25 +39,21 @@ class TravelService {
       toLat: dest.lat,
       toLon: dest.lon,
     );
-    if (route == null) {
-      return TravelPlan(
-        destination: dest,
-        homeLabel: homeLabel,
-        homeLat: homeLat,
-        homeLon: homeLon,
-        duration: null,
-        distanceMeters: null,
-        leaveAt: null,
-        marginMinutes: marginMinutes,
-        allDay: allDay,
-      );
-    }
 
     DateTime? leaveAt;
+    Duration? duration = route?.duration;
+    double? meters = route?.meters;
+
+    // Même village / à pied : pas de route utile → départ = marge seule.
+    final nearHome = _haversineMeters(homeLat, homeLon, dest.lat, dest.lon) < 350;
+    if (nearHome && (duration == null || duration.inSeconds < 90)) {
+      duration = Duration.zero;
+      meters ??= _haversineMeters(homeLat, homeLon, dest.lat, dest.lon);
+    }
+
     if (!allDay) {
-      leaveAt = arriveBy.subtract(
-        route.duration + Duration(minutes: marginMinutes),
-      );
+      final travel = duration ?? Duration.zero;
+      leaveAt = arriveBy.subtract(travel + Duration(minutes: marginMinutes));
     }
 
     return TravelPlan(
@@ -64,11 +61,12 @@ class TravelService {
       homeLabel: homeLabel,
       homeLat: homeLat,
       homeLon: homeLon,
-      duration: route.duration,
-      distanceMeters: route.meters,
+      duration: duration,
+      distanceMeters: meters,
       leaveAt: leaveAt,
       marginMinutes: marginMinutes,
       allDay: allDay,
+      nearHome: nearHome,
     );
   }
 
@@ -89,13 +87,136 @@ class TravelService {
     return geocode(q);
   }
 
+  /// Essaie plusieurs formulations (adresses Google / Outlook).
   Future<GeoPoint?> geocode(String query) async {
+    for (final candidate in _queryCandidates(query)) {
+      final hit = await _nominatimSearch(candidate);
+      if (hit != null) return hit;
+      // Nominatim : 1 req/s recommandé.
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+    }
+    final structured = _structuredParts(query);
+    if (structured != null) {
+      final hit = await _nominatimStructured(structured);
+      if (hit != null) return hit;
+    }
+    return null;
+  }
+
+  List<String> _queryCandidates(String raw) {
+    final normalized = _normalizeAddress(raw);
+    final out = <String>[];
+    void add(String s) {
+      final t = s.trim();
+      if (t.length < 3) return;
+      if (!out.contains(t)) out.add(t);
+    }
+
+    add(raw);
+    add(normalized);
+
+    // Après la première virgule : souvent "rue, CP ville, pays"
+    final parts = normalized
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (parts.length >= 2) {
+      // saute le nom du lieu (ex. Collège …) → rue + ville
+      add(parts.skip(1).join(', '));
+      add(parts.last);
+      if (parts.length >= 3) {
+        add('${parts[parts.length - 2]}, ${parts.last}');
+        add(parts.sublist(parts.length - 2).join(', '));
+      }
+      // rue seule + Suisse
+      add('${parts[parts.length >= 2 ? parts.length - 2 : 0]}, Suisse');
+    }
+
+    // Extraire "14 Place du Collège, 1038 Bercher"
+    final streetCity = RegExp(
+      r'(\d+\s+[^,]+),\s*(\d{4})\s+([A-Za-zÀ-ÿ\- ]+)',
+      caseSensitive: false,
+    ).firstMatch(normalized);
+    if (streetCity != null) {
+      add(
+        '${streetCity.group(1)}, ${streetCity.group(2)} ${streetCity.group(3)}',
+      );
+      add('${streetCity.group(2)} ${streetCity.group(3)}, Suisse');
+      add('${streetCity.group(1)}, ${streetCity.group(3)}, Suisse');
+    }
+
+    final cp = RegExp(r'\b(\d{4})\s+([A-Za-zÀ-ÿ\- ]+)\b').firstMatch(normalized);
+    if (cp != null) {
+      add('${cp.group(1)} ${cp.group(2)}, Suisse');
+      add('${cp.group(2)}, Suisse');
+    }
+
+    return out.take(8).toList();
+  }
+
+  static String _normalizeAddress(String raw) {
+    var s = raw
+        .replaceAll('–', '-')
+        .replaceAll('—', '-')
+        .replaceAll('’', "'")
+        .replaceAll('´', "'");
+    const replacements = {
+      r'\bPl\.': 'Place',
+      r'\bAv\.': 'Avenue',
+      r'\bBd\.': 'Boulevard',
+      r'\bRte\.': 'Route',
+      r'\bCh\.': 'Chemin',
+      r'\bSt\.': 'Saint',
+      r'\bSte\.': 'Sainte',
+    };
+    for (final e in replacements.entries) {
+      s = s.replaceAll(RegExp(e.key, caseSensitive: false), e.value);
+    }
+    return s.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+
+  ({String street, String city, String postalcode, String country})?
+      _structuredParts(String raw) {
+    final n = _normalizeAddress(raw);
+    final m = RegExp(
+      r'(\d+\s+[^,]+),\s*(\d{4})\s+([A-Za-zÀ-ÿ\- ]+)',
+      caseSensitive: false,
+    ).firstMatch(n);
+    if (m == null) return null;
+    return (
+      street: m.group(1)!.trim(),
+      postalcode: m.group(2)!.trim(),
+      city: m.group(3)!.trim(),
+      country: 'Switzerland',
+    );
+  }
+
+  Future<GeoPoint?> _nominatimSearch(String query) async {
     final uri = Uri.https('nominatim.openstreetmap.org', '/search', {
       'q': query,
       'format': 'json',
       'limit': '1',
-      'countrycodes': 'ch,fr,de,it,at,li',
+      'addressdetails': '0',
     });
+    return _parseNominatim(uri);
+  }
+
+  Future<GeoPoint?> _nominatimStructured(
+    ({String street, String city, String postalcode, String country}) p,
+  ) async {
+    final uri = Uri.https('nominatim.openstreetmap.org', '/search', {
+      'street': p.street,
+      'city': p.city,
+      'postalcode': p.postalcode,
+      'country': p.country,
+      'format': 'json',
+      'limit': '1',
+    });
+    return _parseNominatim(uri);
+  }
+
+  Future<GeoPoint?> _parseNominatim(Uri uri) async {
     try {
       final res = await http
           .get(uri, headers: {'User-Agent': _ua, 'Accept': 'application/json'})
@@ -108,8 +229,12 @@ class TravelService {
       final lat = double.tryParse('${first['lat']}');
       final lon = double.tryParse('${first['lon']}');
       if (lat == null || lon == null) return null;
-      final display = '${first['display_name'] ?? query}'.trim();
-      return GeoPoint(lat: lat, lon: lon, label: display);
+      final display = '${first['display_name'] ?? ''}'.trim();
+      return GeoPoint(
+        lat: lat,
+        lon: lon,
+        label: display.isEmpty ? uri.queryParameters['q'] ?? 'Lieu' : display,
+      );
     } catch (_) {
       return null;
     }
@@ -121,8 +246,7 @@ class TravelService {
     required double toLat,
     required double toLon,
   }) async {
-    final path =
-        '/route/v1/driving/$fromLon,$fromLat;$toLon,$toLat';
+    final path = '/route/v1/driving/$fromLon,$fromLat;$toLon,$toLat';
     final uri = Uri.https('router.project-osrm.org', path, {
       'overview': 'false',
       'steps': 'false',
@@ -150,22 +274,46 @@ class TravelService {
     }
   }
 
-  /// Carte statique OSM (départ + arrivée).
+  static double _haversineMeters(
+    double lat1,
+    double lon1,
+    double lat2,
+    double lon2,
+  ) {
+    const r = 6371000.0;
+    final p1 = lat1 * math.pi / 180;
+    final p2 = lat2 * math.pi / 180;
+    final dLat = (lat2 - lat1) * math.pi / 180;
+    final dLon = (lon2 - lon1) * math.pi / 180;
+    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+        math.cos(p1) * math.cos(p2) * math.sin(dLon / 2) * math.sin(dLon / 2);
+    return 2 * r * math.asin(math.sqrt(a));
+  }
+
+  /// Carte statique OSM (départ + arrivée), zoom adapté à la distance.
   static String staticMapUrl({
     required double homeLat,
     required double homeLon,
     required double destLat,
     required double destLon,
-    int width = 800,
-    int height = 360,
+    int width = 900,
+    int height = 320,
   }) {
+    final meters = _haversineMeters(homeLat, homeLon, destLat, destLon);
+    final zoom = meters < 400
+        ? 16
+        : meters < 2000
+            ? 14
+            : meters < 15000
+                ? 12
+                : 10;
     final midLat = (homeLat + destLat) / 2;
     final midLon = (homeLon + destLon) / 2;
     final markers =
         '$homeLat,$homeLon,lightblue1|$destLat,$destLon,red-pushpin';
     return Uri.https('staticmap.openstreetmap.de', '/staticmap.php', {
       'center': '$midLat,$midLon',
-      'zoom': '11',
+      'zoom': '$zoom',
       'size': '${width}x$height',
       'maptype': 'mapnik',
       'markers': markers,
@@ -196,6 +344,7 @@ class TravelPlan {
     required this.leaveAt,
     required this.marginMinutes,
     required this.allDay,
+    this.nearHome = false,
   });
 
   final GeoPoint destination;
@@ -207,6 +356,7 @@ class TravelPlan {
   final DateTime? leaveAt;
   final int marginMinutes;
   final bool allDay;
+  final bool nearHome;
 
   String get mapUrl => TravelService.staticMapUrl(
         homeLat: homeLat,
@@ -218,6 +368,7 @@ class TravelPlan {
   String get durationLabel {
     final d = duration;
     if (d == null) return '—';
+    if (d.inSeconds < 60) return nearHome ? 'Sur place' : '< 1 min';
     final m = d.inMinutes;
     if (m < 60) return '$m min';
     final h = m ~/ 60;
