@@ -61,7 +61,7 @@ class NalaPage extends StatefulWidget {
     _NalaTask(
       id: 'croq8',
       hour: '8h',
-      label: '60g de croquettes',
+      label: '40g de croquettes',
       detail: '½ gobelet orange · à disposition',
       icon: Icons.rice_bowl_rounded,
       tint: Color(0xFFFFB86B),
@@ -365,7 +365,7 @@ class _QuantityReminder extends StatelessWidget {
           _QtyChip(
             icon: Icons.rice_bowl_rounded,
             color: Color(0xFFFFB86B),
-            text: '60g croquettes · journée',
+            text: '40g croquettes · journée',
           ),
           SizedBox(width: 18),
           _QtyChip(
