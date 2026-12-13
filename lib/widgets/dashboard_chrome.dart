@@ -28,11 +28,11 @@ class DashSideRail extends StatelessWidget {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
         child: Container(
-          width: 56,
-          padding: const EdgeInsets.symmetric(vertical: 14),
+          width: 72,
+          padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
             color: const Color(0xBB10151E),
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(26),
             border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
           ),
           child: Column(
@@ -104,24 +104,24 @@ class _RailIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 3),
       child: Material(
         color: selected
             ? const Color(0xFF6EA8FF).withValues(alpha: 0.22)
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           child: SizedBox(
-            width: 40,
-            height: 40,
+            width: 52,
+            height: 52,
             child: Icon(
               icon,
-              size: 20,
+              size: 26,
               color: selected
                   ? const Color(0xFFB3D0FF)
-                  : Colors.white.withValues(alpha: 0.7),
+                  : Colors.white.withValues(alpha: 0.75),
             ),
           ),
         ),

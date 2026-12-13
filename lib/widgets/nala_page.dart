@@ -14,6 +14,7 @@ class _NalaTask {
     required this.detail,
     required this.icon,
     required this.tint,
+    this.activeDays,
   });
 
   final String id;
@@ -22,21 +23,19 @@ class _NalaTask {
   final String detail;
   final IconData icon;
   final Color tint;
+
+  /// Jours actifs (0=lun … 6=dim). `null` = tous les jours.
+  final Set<int>? activeDays;
+
+  bool isActive(int dayMon0) =>
+      activeDays == null || activeDays!.contains(dayMon0);
+
+  int get slotsPerWeek => activeDays?.length ?? 7;
 }
 
 /// Planning d'alimentation de Nala — cases cochables (semaine en cours).
 class NalaPage extends StatefulWidget {
   const NalaPage({super.key});
-
-  static const _days = [
-    'Lundi',
-    'Mardi',
-    'Mercredi',
-    'Jeudi',
-    'Vendredi',
-    'Samedi',
-    'Dimanche',
-  ];
 
   static const _daysShort = [
     'Lun',
@@ -48,14 +47,16 @@ class NalaPage extends StatefulWidget {
     'Dim',
   ];
 
+  /// Eau : mar / jeu / sam (1, 3, 5). Pâtée : 75g à 8h et 18h.
   static const _tasks = [
     _NalaTask(
       id: 'eau8',
       hour: '8h',
       label: 'Changer l\'eau',
-      detail: '1× / jour',
+      detail: 'Tous les 2 jours · mar · jeu · sam',
       icon: Icons.water_drop_rounded,
       tint: Color(0xFF7EB6FF),
+      activeDays: {1, 3, 5},
     ),
     _NalaTask(
       id: 'croq8',
@@ -68,28 +69,23 @@ class NalaPage extends StatefulWidget {
     _NalaTask(
       id: 'pate8',
       hour: '8h',
-      label: '50g de pâtée',
+      label: '75g de pâtée',
       detail: 'Matin',
       icon: Icons.restaurant_rounded,
       tint: Color(0xFFFF8FAB),
     ),
     _NalaTask(
-      id: 'pate12',
-      hour: '12h',
-      label: '50g de pâtée',
-      detail: 'Midi',
-      icon: Icons.restaurant_rounded,
-      tint: Color(0xFFFFB86B),
-    ),
-    _NalaTask(
       id: 'pate18',
       hour: '18h',
-      label: '50g de pâtée',
+      label: '75g de pâtée',
       detail: 'Soir',
       icon: Icons.restaurant_rounded,
       tint: Color(0xFF8FCF9A),
     ),
   ];
+
+  static int get totalSlots =>
+      _tasks.fold<int>(0, (sum, t) => sum + t.slotsPerWeek);
 
   @override
   State<NalaPage> createState() => _NalaPageState();
@@ -99,24 +95,70 @@ class _NalaPageState extends State<NalaPage> {
   Set<String> _checks = {};
   bool _loading = true;
   late DateTime _now;
+  String _week = NalaFeedStore.weekKey();
+  Timer? _tick;
 
   @override
   void initState() {
     super.initState();
     _now = DateTime.now();
     unawaited(_load());
+    // Minuit / changement de semaine → tableau vide tout seul.
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!mounted) return;
+      final n = DateTime.now();
+      final week = NalaFeedStore.weekKey(n);
+      if (week != _week) {
+        _week = week;
+        setState(() {
+          _now = n;
+          _checks = {};
+        });
+        return;
+      }
+      if (n.day != _now.day || n.month != _now.month) {
+        setState(() => _now = n);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
     final checks = await NalaFeedStore.loadChecks(_now);
     if (!mounted) return;
+    // Ignore d’anciennes cases (pâtée 12h, eau tous les jours…).
+    final valid = <String>{};
+    for (final task in NalaPage._tasks) {
+      for (var d = 0; d < 7; d++) {
+        if (!task.isActive(d)) continue;
+        final key = NalaFeedStore.checkKey(task.id, d);
+        if (checks.contains(key)) valid.add(key);
+      }
+    }
     setState(() {
-      _checks = checks;
+      _checks = valid;
       _loading = false;
+      _week = NalaFeedStore.weekKey(_now);
     });
+    if (valid.length != checks.length) {
+      unawaited(NalaFeedStore.saveChecks(valid, _now));
+    }
   }
 
   Future<void> _toggle(String taskId, int day) async {
+    _NalaTask? task;
+    for (final t in NalaPage._tasks) {
+      if (t.id == taskId) {
+        task = t;
+        break;
+      }
+    }
+    if (task == null || !task.isActive(day)) return;
     final key = NalaFeedStore.checkKey(taskId, day);
     setState(() {
       if (_checks.contains(key)) {
@@ -128,15 +170,9 @@ class _NalaPageState extends State<NalaPage> {
     await NalaFeedStore.saveChecks(_checks, _now);
   }
 
-  Future<void> _resetWeek() async {
-    setState(() => _checks = {});
-    await NalaFeedStore.saveChecks(_checks, _now);
-  }
-
   Color _rowBg(String hour) {
     return switch (hour) {
       '8h' => const Color(0xFF7EB6FF).withValues(alpha: 0.16),
-      '12h' => const Color(0xFFFFB86B).withValues(alpha: 0.16),
       '18h' => const Color(0xFF8FCF9A).withValues(alpha: 0.16),
       _ => Colors.white.withValues(alpha: 0.05),
     };
@@ -147,7 +183,7 @@ class _NalaPageState extends State<NalaPage> {
     final todayMon0 = _now.weekday - 1;
     final age = NalaFeedStore.ageLabel(_now);
     final birth = NalaFeedStore.birthLabelFr();
-    final total = NalaPage._tasks.length * 7;
+    final total = NalaPage.totalSlots;
     final done = _checks.length.clamp(0, total);
     final progress = total == 0 ? 0.0 : done / total;
 
@@ -163,7 +199,6 @@ class _NalaPageState extends State<NalaPage> {
             done: done,
             total: total,
             progress: progress,
-            onReset: _loading ? null : () => unawaited(_resetWeek()),
           ),
           const SizedBox(height: 12),
           const _QuantityReminder(),
@@ -197,7 +232,6 @@ class _Header extends StatelessWidget {
     required this.done,
     required this.total,
     required this.progress,
-    this.onReset,
   });
 
   final String birth;
@@ -205,7 +239,6 @@ class _Header extends StatelessWidget {
   final int done;
   final int total;
   final double progress;
-  final VoidCallback? onReset;
 
   @override
   Widget build(BuildContext context) {
@@ -213,31 +246,34 @@ class _Header extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Container(
+          width: 92,
+          height: 92,
+          alignment: Alignment.center,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
+            shape: BoxShape.circle,
             border: Border.all(
               color: const Color(0xFFFF8FAB).withValues(alpha: 0.55),
-              width: 2,
+              width: 2.5,
             ),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFFFF8FAB).withValues(alpha: 0.25),
+                color: const Color(0xFFFF8FAB).withValues(alpha: 0.28),
                 blurRadius: 16,
               ),
             ],
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: Image.asset(
-              'assets/nala/portrait.jpg',
-              width: 88,
-              height: 88,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
-                width: 88,
-                height: 88,
-                color: const Color(0xFFFF8FAB).withValues(alpha: 0.25),
-                child: const Icon(Icons.pets_rounded, color: Colors.white70),
+          child: ClipOval(
+            child: SizedBox(
+              width: 84,
+              height: 84,
+              child: Image.asset(
+                'assets/nala/portrait.jpg',
+                fit: BoxFit.cover,
+                alignment: Alignment.center,
+                errorBuilder: (_, __, ___) => ColoredBox(
+                  color: const Color(0xFFFF8FAB).withValues(alpha: 0.25),
+                  child: const Icon(Icons.pets_rounded, color: Colors.white70),
+                ),
               ),
             ),
           ),
@@ -296,18 +332,6 @@ class _Header extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(width: 12),
-        if (onReset != null)
-          FilledButton.tonalIcon(
-            onPressed: onReset,
-            icon: const Icon(Icons.refresh_rounded, size: 18),
-            label: const Text('Nouvelle semaine'),
-            style: FilledButton.styleFrom(
-              foregroundColor: Colors.white.withValues(alpha: 0.85),
-              backgroundColor: Colors.white.withValues(alpha: 0.08),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            ),
-          ),
       ],
     );
   }
@@ -335,7 +359,7 @@ class _QuantityReminder extends StatelessWidget {
           _QtyChip(
             icon: Icons.water_drop_rounded,
             color: Color(0xFF7EB6FF),
-            text: 'Eau · 1× / jour · 8h',
+            text: 'Eau · mar · jeu · sam · 8h',
           ),
           SizedBox(width: 18),
           _QtyChip(
@@ -347,7 +371,7 @@ class _QuantityReminder extends StatelessWidget {
           _QtyChip(
             icon: Icons.restaurant_rounded,
             color: Color(0xFFFF8FAB),
-            text: '50g pâtée · 8h · 12h · 18h',
+            text: '75g pâtée · 8h · 18h',
           ),
         ],
       ),
@@ -581,17 +605,45 @@ class _TaskRow extends StatelessWidget {
           for (var d = 0; d < 7; d++)
             Expanded(
               child: Center(
-                child: _CheckBox(
-                  checked: checks.contains(
-                    NalaFeedStore.checkKey(task.id, d),
-                  ),
-                  emphasize: d == todayMon0,
-                  color: task.tint,
-                  onTap: () => onToggle(task.id, d),
-                ),
+                child: task.isActive(d)
+                    ? _CheckBox(
+                        checked: checks.contains(
+                          NalaFeedStore.checkKey(task.id, d),
+                        ),
+                        emphasize: d == todayMon0,
+                        color: task.tint,
+                        onTap: () => onToggle(task.id, d),
+                      )
+                    : _InactiveCell(emphasize: d == todayMon0),
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _InactiveCell extends StatelessWidget {
+  const _InactiveCell({required this.emphasize});
+
+  final bool emphasize;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 46,
+      height: 46,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: emphasize ? 0.04 : 0.02),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Text(
+        '·',
+        style: TextStyle(
+          fontSize: 22,
+          color: Colors.white.withValues(alpha: 0.18),
+        ),
       ),
     );
   }
@@ -679,6 +731,7 @@ class _Footer extends StatelessWidget {
               width: 96,
               height: 60,
               fit: BoxFit.cover,
+              alignment: Alignment.center,
               errorBuilder: (_, __, ___) =>
                   const SizedBox(width: 96, height: 60),
             ),

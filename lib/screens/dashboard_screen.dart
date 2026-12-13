@@ -2402,7 +2402,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   onSelect: _openPage,
                   onRest: _enterRest,
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     children: [
