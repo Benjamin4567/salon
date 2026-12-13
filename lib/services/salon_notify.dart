@@ -9,6 +9,8 @@ class SalonNotification {
     this.iconKey,
     this.priority = 3,
     this.displaySeconds = 10,
+    this.actionId,
+    this.actionLabel,
     DateTime? at,
   }) : at = at ?? DateTime.now();
 
@@ -18,7 +20,14 @@ class SalonNotification {
   final String? iconKey;
   final int priority;
   final int displaySeconds;
+  /// Ex. `nala_morning` / `nala_evening` — bouton d’action sur la carte.
+  final String? actionId;
+  final String? actionLabel;
   final DateTime at;
+
+  bool get hasAction =>
+      (actionId ?? '').trim().isNotEmpty &&
+      (actionLabel ?? '').trim().isNotEmpty;
 
   factory SalonNotification.create({
     required String title,
@@ -27,8 +36,11 @@ class SalonNotification {
     int priority = 3,
     int displaySeconds = 10,
     String? id,
+    String? actionId,
+    String? actionLabel,
   }) {
     final now = DateTime.now();
+    final secs = displaySeconds.clamp(4, 600);
     return SalonNotification(
       id: (id == null || id.trim().isEmpty)
           ? '${now.microsecondsSinceEpoch}'
@@ -37,7 +49,9 @@ class SalonNotification {
       body: body.trim(),
       iconKey: iconKey?.trim(),
       priority: priority.clamp(1, 5),
-      displaySeconds: displaySeconds.clamp(4, 60),
+      displaySeconds: secs,
+      actionId: actionId?.trim(),
+      actionLabel: actionLabel?.trim(),
       at: now,
     );
   }
@@ -138,6 +152,9 @@ class SalonNotification {
     }
     if (_has(blob, const ['livraison', 'colis', 'package', 'amazon', 'dhl'])) {
       return Icons.local_shipping_rounded;
+    }
+    if (_has(blob, const ['nala', 'chat', 'pâtée', 'patee', 'croquette', 'eau'])) {
+      return Icons.pets_rounded;
     }
     if (_has(blob, const ['musique', 'spotify', 'music'])) {
       return Icons.music_note_rounded;

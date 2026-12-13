@@ -770,6 +770,15 @@
             <button type="button" class="btn-ghost" id="swissTestHockey">Suisse hockey live</button>
             <button type="button" class="btn-ghost" id="swissTestClear">Arrêter test Nati</button>
           </div>
+          <h2 style="margin-top:18px">Test Nala (repas)</h2>
+          <p class="lead" style="margin-top:4px">
+            Affiche la notif veille avec bouton <strong>Fait</strong> (coche les cases du planning).
+          </p>
+          <p id="nalaTestStatus" class="hint"></p>
+          <div class="actions" style="margin-top:10px;flex-wrap:wrap">
+            <button type="button" class="btn" id="nalaTestMorning">Notif Nala 8h</button>
+            <button type="button" class="btn-ghost" id="nalaTestEvening">Notif Nala 18h</button>
+          </div>
         </div>
       </section>
 
@@ -3073,6 +3082,24 @@ async function testSwissLive(sport) {
 $('swissTestNati').onclick = () => testSwissLive('football');
 $('swissTestHockey').onclick = () => testSwissLive('hockey');
 $('swissTestClear').onclick = () => testSwissLive('clear');
+async function testNalaFeed(slot) {
+  const el = $('nalaTestStatus');
+  el.textContent = 'Envoi…';
+  try {
+    const res = await fetch('/api/nala/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slot }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || data.message || ('HTTP ' + res.status));
+    el.textContent = 'Notif Nala lancée (' + (data.slot || slot) + ') — regarde la veille, bouton Fait.';
+  } catch (e) {
+    el.textContent = 'Erreur : ' + (e.message || e);
+  }
+}
+$('nalaTestMorning').onclick = () => testNalaFeed('morning');
+$('nalaTestEvening').onclick = () => testNalaFeed('evening');
 const hash = (location.hash || '#live').slice(1);
 if (TITLES[hash]) showPanel(hash);
 else showPanel('live');

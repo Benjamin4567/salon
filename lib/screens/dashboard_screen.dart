@@ -14,6 +14,7 @@ import '../services/home_service.dart';
 import '../services/house_inventory.dart';
 import '../services/ls_match_service.dart';
 import '../services/service_monitor.dart';
+import '../services/nala_feed_store.dart';
 import '../services/nest_music_service.dart';
 import '../services/ntfy_announce_service.dart';
 import '../services/ntfy_inbox_service.dart';
@@ -236,6 +237,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _now = DateTime.now();
       // Blackout seulement — plus de dim nuit (évite le clinotement backlight).
       unawaited(_applyBlackout());
+      unawaited(_tickNalaReminders());
       _publishRuntime();
     });
     _armIdle();
@@ -503,6 +505,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         });
         _goToRest();
       },
+      triggerNalaFeed: (slot) async {
+        if (!mounted) {
+          throw StateError('Tableau en cours de rechargement');
+        }
+        await _showNalaFeedReminder(slot, force: true);
+      },
       triggerMatchEvent: (kind) async {
         if (!mounted) {
           throw StateError('Tableau en cours de rechargement');
@@ -658,6 +666,82 @@ class _DashboardScreenState extends State<DashboardScreen> {
     setState(() => _lastNotify = notification);
     _notifyQueue.add(notification);
     _pumpNotifyQueue();
+  }
+
+  int _nalaReminderMinute = -1;
+
+  Future<void> _tickNalaReminders() async {
+    final n = DateTime.now();
+    final minuteKey = n.hour * 60 + n.minute;
+    if (minuteKey == _nalaReminderMinute) return;
+    // Une fois par minute calendaire.
+    if (n.second > 5) return;
+    _nalaReminderMinute = minuteKey;
+    if (n.hour == 8 && n.minute == 0) {
+      await _showNalaFeedReminder('morning');
+    } else if (n.hour == 18 && n.minute == 0) {
+      await _showNalaFeedReminder('evening');
+    }
+  }
+
+  Future<void> _showNalaFeedReminder(
+    String slot, {
+    bool force = false,
+  }) async {
+    if (!mounted) return;
+    final s = slot.trim().toLowerCase();
+    final morning = s == 'morning' || s == 'matin' || s == '8h';
+    final evening = s == 'evening' || s == 'soir' || s == '18h';
+    if (!morning && !evening) return;
+
+    final key = morning ? 'morning' : 'evening';
+    if (!force && await NalaFeedStore.wasReminderFired(key)) return;
+
+    final water = NalaFeedStore.isWaterDay();
+    final SalonNotification notif;
+    if (morning) {
+      final body = water
+          ? 'Eau · croquettes · 75g de pâtée\nTouche Fait pour cocher les 3 cases.'
+          : 'Croquettes · 75g de pâtée\nTouche Fait pour cocher les cases du matin.';
+      notif = SalonNotification.create(
+        id: 'nala-morning-${NalaFeedStore.dayKey()}',
+        title: 'Repas de Nala — 8h',
+        body: body,
+        iconKey: 'nala',
+        priority: 4,
+        displaySeconds: 300,
+        actionId: 'nala_morning',
+        actionLabel: 'Fait',
+      );
+    } else {
+      notif = SalonNotification.create(
+        id: 'nala-evening-${NalaFeedStore.dayKey()}',
+        title: 'Repas de Nala — 18h',
+        body: '75g de pâtée\nTouche Fait pour cocher la case du soir.',
+        iconKey: 'nala',
+        priority: 4,
+        displaySeconds: 300,
+        actionId: 'nala_evening',
+        actionLabel: 'Fait',
+      );
+    }
+
+    if (!force) {
+      await NalaFeedStore.markReminderFired(key);
+    }
+    if (!_resting) {
+      _goToRest();
+    }
+    _enqueueNotify(notif);
+  }
+
+  Future<void> _onNotifyAction(String actionId) async {
+    final id = actionId.trim().toLowerCase();
+    if (id == 'nala_morning') {
+      await NalaFeedStore.markMorningDone();
+    } else if (id == 'nala_evening') {
+      await NalaFeedStore.markEveningDone();
+    }
   }
 
   void _pumpNotifyQueue() {
@@ -2012,6 +2096,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 key: ValueKey('notify-$_notifyAnimKey'),
                 notification: _activeNotify!,
                 onDone: _clearNotify,
+                onAction: _onNotifyAction,
               ),
             ),
         ],

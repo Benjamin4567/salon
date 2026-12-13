@@ -614,36 +614,10 @@ class _TaskRow extends StatelessWidget {
                         color: task.tint,
                         onTap: () => onToggle(task.id, d),
                       )
-                    : _InactiveCell(emphasize: d == todayMon0),
+                    : const SizedBox(width: 46, height: 46),
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _InactiveCell extends StatelessWidget {
-  const _InactiveCell({required this.emphasize});
-
-  final bool emphasize;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 46,
-      height: 46,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: emphasize ? 0.04 : 0.02),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Text(
-        '·',
-        style: TextStyle(
-          fontSize: 22,
-          color: Colors.white.withValues(alpha: 0.18),
-        ),
       ),
     );
   }

@@ -1,15 +1,17 @@
 import 'dart:convert';
 import 'dart:io';
 
-/// Cases cochées du planning Nala — une semaine ISO à la fois.
+/// Cases cochées du planning Nala — une semaine à la fois.
 class NalaFeedStore {
   static const path = '/var/lib/salon/nala_feed.json';
   static const birthDate = '2026-06-03';
 
+  /// Jours eau (0=lun … 6=dim) : mar, jeu, sam.
+  static const waterDays = {1, 3, 5};
+
   static File _file() {
     try {
-      final f = File(path);
-      return f;
+      return File(path);
     } catch (_) {
       return File('nala_feed.json');
     }
@@ -26,7 +28,20 @@ class NalaFeedStore {
     return '$y-$m-$d';
   }
 
-  static Future<Set<String>> loadChecks([DateTime? now]) async {
+  static String dayKey([DateTime? now]) {
+    final n = now ?? DateTime.now();
+    final y = n.year.toString().padLeft(4, '0');
+    final m = n.month.toString().padLeft(2, '0');
+    final d = n.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  static bool isWaterDay([DateTime? now]) {
+    final n = now ?? DateTime.now();
+    return waterDays.contains(n.weekday - 1);
+  }
+
+  static Future<Map<String, dynamic>> _readRaw() async {
     try {
       final file = _file();
       if (!await file.exists()) return {};
@@ -34,38 +49,81 @@ class NalaFeedStore {
       if (raw.trim().isEmpty) return {};
       final map = jsonDecode(raw);
       if (map is! Map) return {};
-      final week = map['week']?.toString() ?? '';
-      if (week != weekKey(now)) return {};
-      final checks = map['checks'];
-      if (checks is! List) return {};
-      return {
-        for (final c in checks)
-          if (c != null && '$c'.trim().isNotEmpty) '$c'.trim(),
-      };
+      return Map<String, dynamic>.from(map);
     } catch (_) {
       return {};
     }
   }
 
-  static Future<void> saveChecks(Set<String> checks, [DateTime? now]) async {
+  static Future<void> _writeRaw(Map<String, dynamic> map) async {
     try {
       final file = _file();
       await file.parent.create(recursive: true);
-      final payload = {
-        'week': weekKey(now),
-        'checks': checks.toList()..sort(),
-        'updatedAt': DateTime.now().toUtc().toIso8601String(),
-      };
       await file.writeAsString(
-        '${const JsonEncoder.withIndent('  ').convert(payload)}\n',
+        '${const JsonEncoder.withIndent('  ').convert(map)}\n',
       );
-    } catch (_) {
-      // Lecteur / permissions : ignore.
-    }
+    } catch (_) {}
+  }
+
+  static Future<Set<String>> loadChecks([DateTime? now]) async {
+    final map = await _readRaw();
+    final week = map['week']?.toString() ?? '';
+    if (week != weekKey(now)) return {};
+    final checks = map['checks'];
+    if (checks is! List) return {};
+    return {
+      for (final c in checks)
+        if (c != null && '$c'.trim().isNotEmpty) '$c'.trim(),
+    };
+  }
+
+  static Future<void> saveChecks(Set<String> checks, [DateTime? now]) async {
+    final map = await _readRaw();
+    map['week'] = weekKey(now);
+    map['checks'] = (checks.toList()..sort());
+    map['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+    await _writeRaw(map);
   }
 
   static String checkKey(String taskId, int weekdayMon0) =>
       '$taskId|$weekdayMon0';
+
+  /// Coche le repas du matin (eau si jour, croquettes, pâtée 8h).
+  static Future<Set<String>> markMorningDone([DateTime? now]) async {
+    final n = now ?? DateTime.now();
+    final day = n.weekday - 1;
+    final checks = await loadChecks(n);
+    checks.add(checkKey('croq8', day));
+    checks.add(checkKey('pate8', day));
+    if (isWaterDay(n)) checks.add(checkKey('eau8', day));
+    await saveChecks(checks, n);
+    await markReminderFired('morning', n);
+    return checks;
+  }
+
+  /// Coche la pâtée du soir (18h).
+  static Future<Set<String>> markEveningDone([DateTime? now]) async {
+    final n = now ?? DateTime.now();
+    final day = n.weekday - 1;
+    final checks = await loadChecks(n);
+    checks.add(checkKey('pate18', day));
+    await saveChecks(checks, n);
+    await markReminderFired('evening', n);
+    return checks;
+  }
+
+  static Future<bool> wasReminderFired(String slot, [DateTime? now]) async {
+    final map = await _readRaw();
+    final key = 'fired_$slot';
+    return map[key]?.toString() == dayKey(now);
+  }
+
+  static Future<void> markReminderFired(String slot, [DateTime? now]) async {
+    final map = await _readRaw();
+    map['fired_$slot'] = dayKey(now);
+    map['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+    await _writeRaw(map);
+  }
 
   /// Âge depuis [birthDate] (ex. « 6 mois et 10 jours »).
   static String ageLabel([DateTime? now]) {

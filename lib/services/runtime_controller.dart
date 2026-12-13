@@ -83,6 +83,7 @@ class RuntimeController extends ChangeNotifier {
   Future<void> Function(String team)? _triggerGoal;
   Future<void> Function(String kind)? _triggerMatchEvent;
   Future<void> Function(String sport)? _triggerSwissLive;
+  Future<void> Function(String slot)? _triggerNalaFeed;
   Future<void> Function({
     required String title,
     String body,
@@ -112,6 +113,7 @@ class RuntimeController extends ChangeNotifier {
     Future<void> Function(String team)? triggerGoal,
     Future<void> Function(String kind)? triggerMatchEvent,
     Future<void> Function(String sport)? triggerSwissLive,
+    Future<void> Function(String slot)? triggerNalaFeed,
     Future<void> Function({
       required String title,
       String body,
@@ -138,6 +140,7 @@ class RuntimeController extends ChangeNotifier {
     _triggerGoal = triggerGoal;
     _triggerMatchEvent = triggerMatchEvent;
     _triggerSwissLive = triggerSwissLive;
+    _triggerNalaFeed = triggerNalaFeed;
     _triggerNotify = triggerNotify;
     _updateRoombaStatus = updateRoombaStatus;
   }
@@ -163,6 +166,7 @@ class RuntimeController extends ChangeNotifier {
     _triggerGoal = null;
     _triggerMatchEvent = null;
     _triggerSwissLive = null;
+    _triggerNalaFeed = null;
     _triggerNotify = null;
     _updateRoombaStatus = null;
   }
@@ -390,6 +394,13 @@ class RuntimeController extends ChangeNotifier {
     final handler = _triggerSwissLive;
     if (handler == null) throw StateError('Tableau pas encore pret');
     await handler(sport);
+  }
+
+  /// Notif repas Nala. [slot] = `morning` | `evening`.
+  Future<void> triggerNalaFeed(String slot) async {
+    final handler = _triggerNalaFeed;
+    if (handler == null) throw StateError('Tableau pas encore pret');
+    await handler(slot);
   }
 
   /// Bandeau notification (veille / mural). HA / scripts → `POST /api/notify`.

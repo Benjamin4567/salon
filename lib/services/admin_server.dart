@@ -1230,6 +1230,32 @@ class AdminServer {
         _json(request, {'ok': true, 'kind': normalized});
         return;
       }
+      if (request.method == 'POST' && path == '/api/nala/test') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = body.isEmpty
+            ? <String, dynamic>{}
+            : jsonDecode(body) as Map<String, dynamic>;
+        final slot = (map['slot'] as String? ?? 'morning').trim().toLowerCase();
+        const allowed = {
+          'morning',
+          'matin',
+          '8h',
+          'evening',
+          'soir',
+          '18h',
+        };
+        if (!allowed.contains(slot)) {
+          throw StateError('slot invalide (morning | evening)');
+        }
+        final normalized = switch (slot) {
+          'matin' || '8h' => 'morning',
+          'soir' || '18h' => 'evening',
+          _ => slot,
+        };
+        await runtime.triggerNalaFeed(normalized);
+        _json(request, {'ok': true, 'slot': normalized});
+        return;
+      }
       if (request.method == 'POST' && path == '/api/swiss/test') {
         final body = await utf8.decoder.bind(request).join();
         final map = body.isEmpty
