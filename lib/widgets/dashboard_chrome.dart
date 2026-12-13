@@ -63,6 +63,11 @@ class DashSideRail extends StatelessWidget {
                 onTap: () => onSelect(DashPage.sports),
               ),
               _RailIcon(
+                icon: Icons.pets_rounded,
+                selected: page == DashPage.nala,
+                onTap: () => onSelect(DashPage.nala),
+              ),
+              _RailIcon(
                 icon: Icons.campaign_rounded,
                 selected: page == DashPage.announce,
                 onTap: () => onSelect(DashPage.announce),

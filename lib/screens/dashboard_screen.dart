@@ -40,6 +40,7 @@ import '../widgets/match_event_overlay.dart';
 import '../widgets/lyrics_fullscreen.dart';
 import '../widgets/music_bar.dart';
 import '../widgets/music_page.dart';
+import '../widgets/nala_page.dart';
 import '../widgets/notify_overlay.dart';
 import '../widgets/photo_backdrop.dart';
 import '../widgets/roomba_strip.dart';
@@ -2311,6 +2312,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           nlStandings: _nlStandings,
           nlError: _nlError,
         ),
+      DashPage.nala => const NalaPage(),
       DashPage.announce => AnnouncePage(
           announcements: _config.announcements,
           configured: _config.ntfyConfigured,

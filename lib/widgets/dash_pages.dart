@@ -15,6 +15,7 @@ enum DashPage {
   weather,
   music,
   sports,
+  nala,
   announce,
   services,
 }
@@ -26,6 +27,7 @@ extension DashPageX on DashPage {
         DashPage.weather => 'Météo',
         DashPage.music => 'Musique',
         DashPage.sports => 'Sports',
+        DashPage.nala => 'Nala',
         DashPage.announce => 'Annonces',
         DashPage.services => 'Services',
       };
