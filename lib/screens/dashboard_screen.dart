@@ -1130,6 +1130,57 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _publishRuntime();
   }
 
+  /// Pastilles match (LS / Fribourg) pour la grille semaine agenda.
+  List<AgendaSportMarker> _agendaSportMarkers() {
+    final now = DateTime.now();
+    final out = <AgendaSportMarker>[];
+    LsMatch? nextLs;
+    for (final m in _lsMatches) {
+      if (m.isFinished) continue;
+      if (m.date.isBefore(now.subtract(const Duration(hours: 3))) && !m.isLive) {
+        continue;
+      }
+      nextLs = m;
+      break;
+    }
+    if (nextLs != null) {
+      out.add(
+        AgendaSportMarker(
+          date: nextLs.date,
+          label: '${nextLs.homeLabel} · ${nextLs.awayLabel}',
+          time: nextLs.kickoff,
+          hockey: false,
+        ),
+      );
+    }
+    HockeyMatch? nextHk;
+    for (final m in _hockeyMatches) {
+      if (m.isFinished) continue;
+      if (m.date.isBefore(now.subtract(const Duration(hours: 3))) && !m.isLive) {
+        continue;
+      }
+      nextHk = m;
+      break;
+    }
+    if (nextHk != null) {
+      final home = nextHk.homeShort.isNotEmpty
+          ? nextHk.homeShort
+          : nextHk.homeName;
+      final away = nextHk.awayShort.isNotEmpty
+          ? nextHk.awayShort
+          : nextHk.awayName;
+      out.add(
+        AgendaSportMarker(
+          date: nextHk.date,
+          label: '$home · $away',
+          time: nextHk.kickoff,
+          hockey: true,
+        ),
+      );
+    }
+    return out;
+  }
+
   /// Navigation depuis un bloc accueil (ou rail).
   void _openPage(DashPage page) {
     if (!mounted) return;
@@ -2210,6 +2261,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           usingDemo: _usingDemoCalendar,
           errors: _calendarErrors,
           onRefresh: () => unawaited(_reload()),
+          sportMarkers: _agendaSportMarkers(),
         ),
       DashPage.weather => WeatherPage(
           config: _config,

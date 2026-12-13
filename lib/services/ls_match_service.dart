@@ -386,9 +386,10 @@ class LsMatchService {
     final today = DateTime(now.year, now.month, now.day);
     final day = DateTime(d.year, d.month, d.day);
     final diff = day.difference(today).inDays;
-    if (diff == 0) return "Auj.";
+    if (diff == 0) return 'Auj.';
     if (diff == 1) return 'Dem.';
-    return DateFormat('d MMM', 'fr_FR').format(d);
+    // Jour + date : « mar. 19 déc. »
+    return DateFormat('EEE d MMM', 'fr_FR').format(d);
   }
 
   static String shortCompetition(String raw) {

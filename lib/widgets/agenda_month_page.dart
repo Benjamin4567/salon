@@ -10,6 +10,21 @@ import 'chrome.dart';
 
 enum _AgendaMode { week, upcoming }
 
+/// Pastille match (LS / Fribourg) sur un jour — pas un événement agenda.
+class AgendaSportMarker {
+  const AgendaSportMarker({
+    required this.date,
+    required this.label,
+    required this.time,
+    required this.hockey,
+  });
+
+  final DateTime date;
+  final String label;
+  final String time;
+  final bool hockey;
+}
+
 /// Agenda : semaine courante (défaut) ou liste des prochains.
 class AgendaPage extends StatefulWidget {
   const AgendaPage({
@@ -19,6 +34,7 @@ class AgendaPage extends StatefulWidget {
     this.usingDemo = false,
     this.errors = const [],
     this.onRefresh,
+    this.sportMarkers = const [],
   });
 
   final List<CalendarEvent> events;
@@ -26,6 +42,7 @@ class AgendaPage extends StatefulWidget {
   final bool usingDemo;
   final List<String> errors;
   final VoidCallback? onRefresh;
+  final List<AgendaSportMarker> sportMarkers;
 
   @override
   State<AgendaPage> createState() => _AgendaPageState();
@@ -95,6 +112,14 @@ class _AgendaPageState extends State<AgendaPage> {
         if (a.allDay != b.allDay) return a.allDay ? -1 : 1;
         return a.start.compareTo(b.start);
       });
+  }
+
+  List<AgendaSportMarker> _markersOn(DateTime day) {
+    final d = DateTime(day.year, day.month, day.day);
+    return widget.sportMarkers.where((m) {
+      final s = DateTime(m.date.year, m.date.month, m.date.day);
+      return s == d;
+    }).toList();
   }
 
   /// Prochains = à venir + en cours ; la semaine garde aussi le passé.
@@ -253,6 +278,7 @@ class _AgendaPageState extends State<AgendaPage> {
                     today: today,
                     now: _now,
                     eventsOn: _eventsOn,
+                    markersOn: _markersOn,
                     colorOf: _calendarColor,
                     onEventTap: _showEvent,
                   )
@@ -319,6 +345,7 @@ class _WeekView extends StatelessWidget {
     required this.today,
     required this.now,
     required this.eventsOn,
+    required this.markersOn,
     required this.colorOf,
     required this.onEventTap,
   });
@@ -327,6 +354,7 @@ class _WeekView extends StatelessWidget {
   final DateTime today;
   final DateTime now;
   final List<CalendarEvent> Function(DateTime) eventsOn;
+  final List<AgendaSportMarker> Function(DateTime) markersOn;
   final Color Function(String) colorOf;
   final ValueChanged<CalendarEvent> onEventTap;
 
@@ -345,6 +373,7 @@ class _WeekView extends StatelessWidget {
               isToday: days[i] == today,
               now: now,
               events: eventsOn(days[i]),
+              markers: markersOn(days[i]),
               colorOf: colorOf,
               onEventTap: onEventTap,
             ),
@@ -362,6 +391,7 @@ class _WeekDayColumn extends StatelessWidget {
     required this.isToday,
     required this.now,
     required this.events,
+    required this.markers,
     required this.colorOf,
     required this.onEventTap,
   });
@@ -371,11 +401,13 @@ class _WeekDayColumn extends StatelessWidget {
   final bool isToday;
   final DateTime now;
   final List<CalendarEvent> events;
+  final List<AgendaSportMarker> markers;
   final Color Function(String) colorOf;
   final ValueChanged<CalendarEvent> onEventTap;
 
   @override
   Widget build(BuildContext context) {
+    final empty = events.isEmpty && markers.isEmpty;
     return Container(
       padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
       decoration: BoxDecoration(
@@ -426,7 +458,7 @@ class _WeekDayColumn extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Expanded(
-            child: events.isEmpty
+            child: empty
                 ? Center(
                     child: Text(
                       '—',
@@ -436,29 +468,98 @@ class _WeekDayColumn extends StatelessWidget {
                       ),
                     ),
                   )
-                : ListView.separated(
+                : ListView(
                     padding: EdgeInsets.zero,
-                    itemCount: events.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 5),
-                    itemBuilder: (context, i) {
-                      final e = events[i];
-                      final past = !e.allDay &&
-                          e.start.isBefore(now.subtract(
-                            const Duration(minutes: 1),
-                          ));
-                      final pastAllDay = e.allDay &&
-                          DateTime(e.start.year, e.start.month, e.start.day)
-                              .isBefore(
-                            DateTime(now.year, now.month, now.day),
-                          );
-                      return _EventTile(
-                        event: e,
-                        color: colorOf(AgendaHelpers.calendarName(e)),
-                        past: past || pastAllDay,
-                        onTap: () => onEventTap(e),
-                      );
-                    },
+                    children: [
+                      for (final m in markers) ...[
+                        _SportMarkerTile(marker: m),
+                        const SizedBox(height: 5),
+                      ],
+                      for (var i = 0; i < events.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 5),
+                        Builder(
+                          builder: (context) {
+                            final e = events[i];
+                            final past = !e.allDay &&
+                                e.start.isBefore(now.subtract(
+                                  const Duration(minutes: 1),
+                                ));
+                            final pastAllDay = e.allDay &&
+                                DateTime(
+                                  e.start.year,
+                                  e.start.month,
+                                  e.start.day,
+                                ).isBefore(
+                                  DateTime(now.year, now.month, now.day),
+                                );
+                            return _EventTile(
+                              event: e,
+                              color: colorOf(AgendaHelpers.calendarName(e)),
+                              past: past || pastAllDay,
+                              onTap: () => onEventTap(e),
+                            );
+                          },
+                        ),
+                      ],
+                    ],
                   ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SportMarkerTile extends StatelessWidget {
+  const _SportMarkerTile({required this.marker});
+
+  final AgendaSportMarker marker;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = marker.hockey
+        ? const Color(0xFF7AD6D0)
+        : const Color(0xFF7EB6FF);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.22),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.55)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            marker.hockey ? Icons.sports_hockey : Icons.sports_soccer_rounded,
+            size: 12,
+            color: color,
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  marker.time,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.9),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  marker.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.92),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    height: 1.15,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
