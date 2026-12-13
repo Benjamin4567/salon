@@ -66,7 +66,7 @@ class AppConfig {
     this.dataRefreshMinutes = 2,
     this.deviceSyncMinutes = 2,
     this.climateRefreshMinutes = 10,
-    this.musicPollSeconds = 4,
+    this.musicPollSeconds = 5,
     this.blackoutPeekSeconds = 12,
     this.alertEmail = '',
     this.smtpHost = '',
@@ -488,7 +488,7 @@ class AppConfig {
       climateRefreshMinutes:
           (json['climateRefreshMinutes'] as int? ?? 10).clamp(1, 60),
       musicPollSeconds:
-          (json['musicPollSeconds'] as int? ?? 4).clamp(2, 60),
+          (json['musicPollSeconds'] as int? ?? 5).clamp(3, 60),
       blackoutPeekSeconds:
           (json['blackoutPeekSeconds'] as int? ?? 12).clamp(3, 120),
       alertEmail: json['alertEmail'] as String? ?? '',
@@ -1472,6 +1472,29 @@ class LsMatch {
     return kickoff;
   }
 
+  /// Chrono live (ex. `67'`, `MT`) pour le bandeau veille.
+  String get liveClockLabel {
+    if (!isLive) return '';
+    final now = DateTime.now();
+    switch (phase) {
+      case LsMatchPhase.halfTime:
+        return 'MT';
+      case LsMatchPhase.firstHalf:
+        final start = firstHalfStartTime ?? date;
+        final min = now.difference(start).inMinutes.clamp(0, 45);
+        return "$min'";
+      case LsMatchPhase.secondHalf:
+        final start = secondHalfStartTime;
+        if (start == null) return "2e";
+        final min = (45 + now.difference(start).inMinutes).clamp(45, 95);
+        return "$min'";
+      case LsMatchPhase.finished:
+        return '';
+      case LsMatchPhase.pre:
+        return 'EN DIRECT';
+    }
+  }
+
   /// Phase dérivée des horodatages Aico (+ statut en secours).
   LsMatchPhase get phase {
     if (isFinished || secondHalfEndTime != null) {
@@ -1726,6 +1749,48 @@ class HockeyMatch {
     if (!hasScore) return '–';
     final suffix = isShootout ? ' tab' : (isOvertime ? ' pr.' : '');
     return '$homeScore – $awayScore$suffix';
+  }
+
+  /// Période live : `P1` / `P2` / `P3` / `Pause` / `PR`.
+  String get livePeriodLabel {
+    if (!isLive) return '';
+    final s = status.toLowerCase();
+    final m = RegExp(r'(?:period|période|p)\s*([1-3])').firstMatch(s);
+    if (m != null) return 'P${m.group(1)}';
+    if (s.contains('intermission') ||
+        s.contains('pause') ||
+        s.contains('break')) {
+      return 'Pause';
+    }
+    if (isOvertime || s.contains('overtime') || s.contains('prolong')) {
+      return 'PR';
+    }
+    if (isShootout || s.contains('shootout') || s.contains('fusillade')) {
+      return 'TAB';
+    }
+    final elapsed = DateTime.now().difference(date).inMinutes;
+    if (elapsed < 0) return 'P1';
+    if (elapsed < 22) return 'P1';
+    if (elapsed < 28) return 'Pause';
+    if (elapsed < 50) return 'P2';
+    if (elapsed < 56) return 'Pause';
+    if (elapsed < 80) return 'P3';
+    return 'P3';
+  }
+
+  /// Chrono approximatif dans la période (mm:ss depuis le début de période).
+  String get liveClockLabel {
+    if (!isLive) return '';
+    final elapsed = DateTime.now().difference(date);
+    if (elapsed.isNegative) return '00:00';
+    var sec = elapsed.inSeconds;
+    // Retire pauses approximatives entre périodes (~6 min).
+    if (sec > 22 * 60) sec -= 6 * 60;
+    if (sec > 44 * 60) sec -= 6 * 60;
+    final inPeriod = sec % (20 * 60);
+    final mm = (inPeriod ~/ 60).clamp(0, 19);
+    final ss = inPeriod % 60;
+    return '${mm.toString().padLeft(2, '0')}:${ss.toString().padLeft(2, '0')}';
   }
 }
 

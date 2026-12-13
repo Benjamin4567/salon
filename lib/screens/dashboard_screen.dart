@@ -23,6 +23,7 @@ import '../services/runtime_controller.dart';
 import '../services/salon_notify.dart';
 import '../services/system_health.dart';
 import '../services/super_league_service.dart';
+import '../services/swiss_national_service.dart';
 import '../services/system_service.dart';
 import '../services/weather_service.dart';
 import '../theme.dart';
@@ -72,6 +73,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final _lsService = LsMatchService();
   final _hockeyService = HockeyService();
   final _sslService = SuperLeagueService();
+  final _swissNational = SwissNationalService();
   late NestMusicService _music;
   late NtfyAnnounceService _ntfy;
   late NtfyInboxService _ntfyInbox;
@@ -102,6 +104,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String? _nlError;
   List<NlStandingRow> _sslStandings = const [];
   String? _sslError;
+  SwissNationalLiveMatch? _swissLive;
   DateTime? _sportsFetchedAt;
   bool _sportsLoading = false;
 
@@ -321,9 +324,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       Duration(minutes: _config.climateRefreshMinutes.clamp(1, 60)),
       (_) => unawaited(_syncClimate()),
     );
-    // En paroles plein écran : poll 1 s pour basculer tout de suite sur la piste suivante.
-    final musicSecs =
-        _lyricsFullscreen ? 1 : _config.musicPollSeconds.clamp(2, 60);
+    // Paroles : 3 s mini (1 s provoquait des 429 Spotify).
+    final musicSecs = _lyricsFullscreen
+        ? _config.musicPollSeconds.clamp(3, 60)
+        : _config.musicPollSeconds.clamp(3, 60);
     _musicPoll = Timer.periodic(
       Duration(seconds: musicSecs),
       (_) {
@@ -848,10 +852,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final results = await Future.wait([
         _lsService.fetchTodayMatch(),
         _hockeyService.fetchFribourgGames(),
+        _swissNational.fetchLive(),
       ]);
       if (!mounted) return;
       final todayLs = results[0] as LsMatch?;
       final games = results[1] as List<HockeyMatch>;
+      final swiss = results[2] as SwissNationalLiveMatch?;
 
       var lsList = _lsMatches;
       if (todayLs != null) {
@@ -881,6 +887,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       setState(() {
         _lsMatches = lsList;
         _hockeyMatches = hkList;
+        _swissLive = swiss;
       });
     } catch (e) {
       debugPrint('Live scores: $e');
@@ -1708,6 +1715,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     wallpaperId: _config.wallpaperId,
                     lsMatches: _lsMatches,
                     hockeyMatches: _hockeyMatches,
+                    swissLive: _swissLive,
                     onExit: _wake,
                     onMusicPlayPause: () {
                       final wasPlaying = _playback?.playing == true;

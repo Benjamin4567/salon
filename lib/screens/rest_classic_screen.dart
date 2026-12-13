@@ -8,6 +8,7 @@ import '../models.dart';
 import '../services/agenda_helpers.dart';
 import '../services/ls_match_service.dart';
 import '../services/nest_music_service.dart';
+import '../services/swiss_national_service.dart';
 import '../services/team_logo_cache.dart';
 import '../services/weather_service.dart';
 import '../theme.dart';
@@ -41,6 +42,7 @@ class RestClassicScreen extends StatefulWidget {
     this.wallpaperId = '',
     this.lsMatches = const [],
     this.hockeyMatches = const [],
+    this.swissLive,
     this.onMusicPlayPause,
     this.onMusicPrevious,
     this.onMusicNext,
@@ -77,6 +79,8 @@ class RestClassicScreen extends StatefulWidget {
   final String wallpaperId;
   final List<LsMatch> lsMatches;
   final List<HockeyMatch> hockeyMatches;
+  /// Nati / Suisse en direct → remplace les 2 prochains matchs.
+  final SwissNationalLiveMatch? swissLive;
   final VoidCallback? onMusicPlayPause;
   final VoidCallback? onMusicPrevious;
   final VoidCallback? onMusicNext;
@@ -294,6 +298,7 @@ class _RestClassicScreenState extends State<RestClassicScreen>
                           now: now,
                           lsMatches: widget.lsMatches,
                           hockeyMatches: widget.hockeyMatches,
+                          swissLive: widget.swissLive,
                           onOpenWeather: widget.onOpenWeather,
                           onOpenAgenda: widget.onOpenAgenda,
                           onOpenSports: widget.onOpenSports,
@@ -559,6 +564,7 @@ class _BottomDock extends StatelessWidget {
     required this.now,
     this.lsMatches = const [],
     this.hockeyMatches = const [],
+    this.swissLive,
     this.onOpenWeather,
     this.onOpenAgenda,
     this.onOpenSports,
@@ -571,6 +577,7 @@ class _BottomDock extends StatelessWidget {
   final DateTime now;
   final List<LsMatch> lsMatches;
   final List<HockeyMatch> hockeyMatches;
+  final SwissNationalLiveMatch? swissLive;
   final VoidCallback? onOpenWeather;
   final VoidCallback? onOpenAgenda;
   final VoidCallback? onOpenSports;
@@ -648,11 +655,16 @@ class _BottomDock extends StatelessWidget {
     }
 
     final matches = <Widget>[];
-    if (ls != null) {
-      matches.add(_DockMatchLine.ls(ls, onTap: onOpenSports));
-    }
-    if (hk != null) {
-      matches.add(_DockMatchLine.hockey(hk, onTap: onOpenSports));
+    final swiss = swissLive;
+    if (swiss != null) {
+      matches.add(_DockMatchLine.swiss(swiss, onTap: onOpenSports));
+    } else {
+      if (ls != null) {
+        matches.add(_DockMatchLine.ls(ls, onTap: onOpenSports));
+      }
+      if (hk != null) {
+        matches.add(_DockMatchLine.hockey(hk, onTap: onOpenSports));
+      }
     }
 
     if (left.isEmpty && matches.isEmpty) return const SizedBox.shrink();
@@ -813,8 +825,7 @@ class _DockInfoLine extends StatelessWidget {
 class _DockMatchLine extends StatelessWidget {
   const _DockMatchLine({
     required this.sportIcon,
-    required this.league,
-    required this.opponent,
+    required this.teamsLabel,
     required this.when,
     required this.homeName,
     required this.homeUrl,
@@ -823,18 +834,28 @@ class _DockMatchLine extends StatelessWidget {
     required this.awayUrl,
     required this.awayFallback,
     this.live = false,
+    this.featured = false,
     this.onTap,
   });
 
   factory _DockMatchLine.ls(LsMatch match, {VoidCallback? onTap}) {
-    final showScore = match.hasScore && (match.isLive || match.isFinished);
-    final when = showScore
-        ? match.scoreLabel
-        : '${LsMatchService.formatShortDate(match.date).replaceFirst("Aujourd'hui", 'Auj.')} · ${match.kickoff}';
+    // Titre = même ordre que les logos (domicile · extérieur).
+    final teams = '${match.homeLabel} · ${match.awayLabel}';
+    final clock = match.liveClockLabel;
+    final String when;
+    if (match.isLive) {
+      when = match.hasScore
+          ? '${match.scoreLabel}${clock.isNotEmpty ? ' · $clock' : ''}'
+          : (clock.isNotEmpty ? clock : 'EN DIRECT');
+    } else if (match.hasScore && match.isFinished) {
+      when = match.scoreLabel;
+    } else {
+      when =
+          '${LsMatchService.formatShortDate(match.date).replaceFirst("Aujourd'hui", 'Auj.')} · ${match.kickoff}';
+    }
     return _DockMatchLine(
       sportIcon: Icons.sports_soccer_rounded,
-      league: 'LS',
-      opponent: match.shortOpponent,
+      teamsLabel: teams,
       when: when,
       live: match.isLive,
       homeName: match.homeTeam,
@@ -848,20 +869,31 @@ class _DockMatchLine extends StatelessWidget {
   }
 
   factory _DockMatchLine.hockey(HockeyMatch match, {VoidCallback? onTap}) {
-    final showScore = match.hasScore && (match.isLive || match.isFinished);
-    final when = showScore
-        ? match.scoreLabel
-        : '${LsMatchService.formatShortDate(match.date).replaceFirst("Aujourd'hui", 'Auj.')} · ${match.kickoff}';
     final homeLabel =
         match.homeShort.isNotEmpty ? match.homeShort : match.homeName;
     final awayLabel =
         match.awayShort.isNotEmpty ? match.awayShort : match.awayName;
-    final opp =
-        match.opponentName.replaceFirst(RegExp(r'\s*\([A-Z]{3}\)$'), '');
+    final teams = '$homeLabel · $awayLabel';
+    final period = match.livePeriodLabel;
+    final clock = match.liveClockLabel;
+    final liveMeta = [
+      if (period.isNotEmpty) period,
+      if (clock.isNotEmpty) clock,
+    ].join(' · ');
+    final String when;
+    if (match.isLive) {
+      when = match.hasScore
+          ? '${match.scoreLabel}${liveMeta.isNotEmpty ? ' · $liveMeta' : ''}'
+          : (liveMeta.isNotEmpty ? liveMeta : 'EN DIRECT');
+    } else if (match.hasScore && match.isFinished) {
+      when = match.scoreLabel;
+    } else {
+      when =
+          '${LsMatchService.formatShortDate(match.date).replaceFirst("Aujourd'hui", 'Auj.')} · ${match.kickoff}';
+    }
     return _DockMatchLine(
       sportIcon: Icons.sports_hockey,
-      league: match.isChl ? 'CHL' : 'FRI',
-      opponent: opp,
+      teamsLabel: teams,
       when: when,
       live: match.isLive,
       homeName: match.homeName,
@@ -874,9 +906,33 @@ class _DockMatchLine extends StatelessWidget {
     );
   }
 
+  factory _DockMatchLine.swiss(
+    SwissNationalLiveMatch match, {
+    VoidCallback? onTap,
+  }) {
+    final teams = '${match.homeShort} · ${match.awayShort}';
+    final when =
+        '${match.scoreLabel}${match.clockLabel.isNotEmpty ? ' · ${match.clockLabel}' : ''}';
+    return _DockMatchLine(
+      sportIcon: match.isFootball
+          ? Icons.sports_soccer_rounded
+          : Icons.sports_hockey,
+      teamsLabel: teams,
+      when: when,
+      live: true,
+      featured: true,
+      homeName: match.homeName,
+      homeUrl: match.homeLogoUrl,
+      homeFallback: match.homeShort,
+      awayName: match.awayName,
+      awayUrl: match.awayLogoUrl,
+      awayFallback: match.awayShort,
+      onTap: onTap,
+    );
+  }
+
   final IconData sportIcon;
-  final String league;
-  final String opponent;
+  final String teamsLabel;
   final String when;
   final String homeName;
   final String homeUrl;
@@ -885,18 +941,20 @@ class _DockMatchLine extends StatelessWidget {
   final String awayUrl;
   final String awayFallback;
   final bool live;
+  final bool featured;
   final VoidCallback? onTap;
 
-  bool get _showLiveScore {
-    // Score à côté dès qu’il y a un score (live) — pas seulement le kickoff.
-    return live && when.contains('–');
-  }
+  bool get _showLiveScore => live && when.contains('–');
 
   @override
   Widget build(BuildContext context) {
-    final meta = live
-        ? (_showLiveScore ? 'EN DIRECT' : 'EN DIRECT · $when')
+    // Live : sous-titre = chrono/période ; score mis en avant à droite.
+    final subtitle = live
+        ? (_showLiveScore
+            ? 'EN DIRECT${when.contains('·') ? ' · ${when.split('·').skip(1).join('·').trim()}' : ''}'
+            : 'EN DIRECT · $when')
         : when;
+    final scoreOnly = _showLiveScore ? when.split('·').first.trim() : null;
     final row = Row(
       children: [
         _DockLogo(teamName: homeName, remoteUrl: homeUrl, fallback: homeFallback),
@@ -920,21 +978,21 @@ class _DockMatchLine extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '$league · $opponent',
+                teamsLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: SalonTheme.uiFont,
                   fontFamilyFallback: SalonTheme.fontFallbacks,
-                  color: Colors.white,
-                  fontSize: 22,
+                  color: featured ? SalonTheme.sand : Colors.white,
+                  fontSize: featured ? 24 : 22,
                   fontWeight: FontWeight.w600,
                   height: 1.15,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
-                meta,
+                subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -950,14 +1008,14 @@ class _DockMatchLine extends StatelessWidget {
             ],
           ),
         ),
-        if (_showLiveScore) ...[
+        if (scoreOnly != null) ...[
           const SizedBox(width: 10),
           Text(
-            when,
+            scoreOnly,
             style: TextStyle(
               fontFamily: SalonTheme.displayFont,
               fontFamilyFallback: SalonTheme.fontFallbacks,
-              fontSize: 30,
+              fontSize: featured ? 34 : 30,
               fontWeight: FontWeight.w500,
               letterSpacing: 0.5,
               color: live ? SalonTheme.on : Colors.white,
@@ -968,7 +1026,9 @@ class _DockMatchLine extends StatelessWidget {
         Icon(
           sportIcon,
           size: 24,
-          color: SalonTheme.sand.withValues(alpha: 0.6),
+          color: featured
+              ? SalonTheme.accent
+              : SalonTheme.sand.withValues(alpha: 0.6),
         ),
       ],
     );

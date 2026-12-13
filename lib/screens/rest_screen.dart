@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../services/nest_music_service.dart';
+import '../services/swiss_national_service.dart';
 import 'rest_classic_screen.dart';
 
 /// Écran de veille classique (horloge, agenda, météo).
@@ -30,6 +31,7 @@ class RestScreen extends StatelessWidget {
     this.wallpaperId = '',
     this.lsMatches = const [],
     this.hockeyMatches = const [],
+    this.swissLive,
     this.onExit,
     this.onMusicPlayPause,
     this.onMusicPrevious,
@@ -67,6 +69,7 @@ class RestScreen extends StatelessWidget {
   final String wallpaperId;
   final List<LsMatch> lsMatches;
   final List<HockeyMatch> hockeyMatches;
+  final SwissNationalLiveMatch? swissLive;
   final VoidCallback? onExit;
   final VoidCallback? onMusicPlayPause;
   final VoidCallback? onMusicPrevious;
@@ -109,6 +112,7 @@ class RestScreen extends StatelessWidget {
         wallpaperId: wallpaperId,
         lsMatches: lsMatches,
         hockeyMatches: hockeyMatches,
+        swissLive: swissLive,
         onMusicPlayPause: onMusicPlayPause,
         onMusicPrevious: onMusicPrevious,
         onMusicNext: onMusicNext,

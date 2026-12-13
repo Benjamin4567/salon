@@ -194,6 +194,10 @@ class NestMusicService {
   String? _accessToken;
   DateTime? _tokenExpiry;
   String? _deviceId;
+  /// Anti-429 : ne pas spammer Spotify pendant le cooldown.
+  DateTime? _rateLimitedUntil;
+  int _rateLimitBackoffSec = 8;
+  NestPlayback? _lastOkPlayback;
 
   /// Persiste l'id Spotify Connect (+ nom) du Nest quand on le voit / choisit.
   final Future<void> Function(String deviceId, {String? name})? onRememberNestId;
@@ -1048,6 +1052,12 @@ class NestMusicService {
         error: 'Connecte Spotify sur :8080 (Premium requis)',
       );
     }
+    final limitedUntil = _rateLimitedUntil;
+    if (limitedUntil != null && DateTime.now().isBefore(limitedUntil)) {
+      // Garde le dernier état connu — évite d’afficher 429 en boucle.
+      return _lastOkPlayback ??
+          NestPlayback(playing: false, deviceName: deviceName);
+    }
     try {
       await _ensureToken();
       final res = await http
@@ -1058,9 +1068,27 @@ class NestMusicService {
           .timeout(const Duration(seconds: 12));
       if (res.statusCode == 204 || res.body.trim().isEmpty) {
         // Idle réel — pas de faux titre « En veille » (cassait la barre).
+        final idle = NestPlayback(
+          playing: false,
+          deviceName: deviceName,
+        );
+        _lastOkPlayback = idle;
+        _rateLimitBackoffSec = 8;
+        return idle;
+      }
+      if (res.statusCode == 429) {
+        final retryHdr = res.headers['retry-after'];
+        final retrySec = int.tryParse(retryHdr ?? '') ?? _rateLimitBackoffSec;
+        _rateLimitedUntil =
+            DateTime.now().add(Duration(seconds: retrySec.clamp(5, 180)));
+        _rateLimitBackoffSec = (_rateLimitBackoffSec * 2).clamp(8, 120);
+        // Garde la lecture affichée — pas d’écran rouge 429 en boucle.
+        final prev = _lastOkPlayback;
+        if (prev != null) return prev.copyWith(clearError: true);
         return NestPlayback(
           playing: false,
           deviceName: deviceName,
+          error: 'Spotify temporairement limité — réessaie dans un instant',
         );
       }
       if (res.statusCode >= 300) {
@@ -1070,6 +1098,8 @@ class NestMusicService {
           error: _spotifyErr(res),
         );
       }
+      _rateLimitBackoffSec = 8;
+      _rateLimitedUntil = null;
       final map = jsonDecode(res.body) as Map<String, dynamic>;
       final itemRaw = map['item'];
       final item = itemRaw is Map
@@ -1111,7 +1141,7 @@ class NestMusicService {
       final duration = item?['duration_ms'];
       final albumName = '${album?['name'] ?? ''}'.trim();
       final trackId = '${item?['id'] ?? ''}'.trim();
-      return NestPlayback(
+      final ok = NestPlayback(
         playing: map['is_playing'] == true,
         title: item?['name'] as String?,
         artist: artists.isEmpty ? null : artists,
@@ -1124,6 +1154,8 @@ class NestMusicService {
         durationMs: duration is num ? duration.toInt() : null,
         onNest: onNest,
       );
+      _lastOkPlayback = ok;
+      return ok;
     } catch (e) {
       return NestPlayback(
         playing: false,
