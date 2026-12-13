@@ -7,8 +7,12 @@ import 'team_logo_cache.dart';
 
 /// Matchs du HC Fribourg-Gottéron (National League + CHL)
 /// + classement National League.
+///
+/// Source principale historique : `nationalleague.ch/api` (souvent vide
+/// depuis fin 2026). Secours : HTML SIHF Game Center.
 class HockeyService {
   static const base = 'https://www.nationalleague.ch/api';
+  static const sihfBase = 'https://www.sihf.ch';
   static const chlLiveEvents =
       'https://www.chl.hockey/api/s3/live?q=live-events.json';
   static const teamId = HockeyMatch.frTeamId;
@@ -19,6 +23,18 @@ class HockeyService {
     'User-Agent': 'SalonKiosk/1.0',
     'Accept': 'application/json',
   };
+
+  static const _htmlHeaders = {
+    'User-Agent': 'SalonKiosk/1.0 (salon mural)',
+    'Accept': 'text/html,application/xhtml+xml,*/*',
+    'Referer': 'https://www.sihf.ch/',
+  };
+
+  static String sihfLogoUrl(String teamId) {
+    final id = teamId.trim();
+    if (id.isEmpty) return '';
+    return '$sihfBase/images/team/$id.png';
+  }
 
   /// Logos clubs NL (SHN teamhubs).
   static String logoUrlFor({
@@ -82,14 +98,30 @@ class HockeyService {
   Future<List<HockeyMatch>> fetchFribourgGames() async {
     final nlFuture = _fetchNlGames();
     final chlFuture = _fetchChlGames();
-    final nl = await nlFuture;
+    List<HockeyMatch> nl = const [];
+    try {
+      nl = await nlFuture;
+    } catch (_) {
+      nl = const [];
+    }
+    if (nl.isEmpty) {
+      try {
+        nl = await _fetchSihfGames();
+      } catch (_) {
+        nl = const [];
+      }
+    }
     List<HockeyMatch> chl = const [];
     try {
       chl = await chlFuture;
     } catch (_) {
       // CHL optionnel — on garde au moins la NL.
     }
-    return pickRecentAndUpcoming([...nl, ...chl]);
+    final merged = pickRecentAndUpcoming([...nl, ...chl]);
+    if (merged.isEmpty && nl.isEmpty && chl.isEmpty) {
+      throw StateError('Hockey: aucun match NL/CHL');
+    }
+    return merged;
   }
 
   Future<List<HockeyMatch>> _fetchNlGames() async {
@@ -101,6 +133,26 @@ class HockeyService {
       throw StateError('NL games HTTP ${response.statusCode}');
     }
     return parseNlGames(utf8.decode(response.bodyBytes));
+  }
+
+  Future<List<HockeyMatch>> _fetchSihfGames() async {
+    final uri = Uri.parse('$sihfBase/umbraco/GameCenter/Team/GetGames')
+        .replace(queryParameters: {
+      'teamId': teamId,
+      'leagueId': '1',
+      'regionId': '1',
+    });
+    final response = await http
+        .get(uri, headers: _htmlHeaders)
+        .timeout(const Duration(seconds: 25));
+    if (response.statusCode != 200) {
+      throw StateError('SIHF games HTTP ${response.statusCode}');
+    }
+    final games = parseSihfGamesHtml(utf8.decode(response.bodyBytes));
+    if (games.isEmpty) {
+      throw StateError('SIHF games: vide');
+    }
+    return games;
   }
 
   Future<List<HockeyMatch>> _fetchChlGames() async {
@@ -139,24 +191,298 @@ class HockeyService {
     } catch (_) {
       // Fallback ci-dessous.
     }
-    // 2) Fallback : recalcul depuis les matchs terminés (API /teams vide).
-    final gamesUri = Uri.parse('$base/games').replace(
-      queryParameters: {'season': season},
-    );
-    final gamesRes = await http
-        .get(gamesUri, headers: {
-          ..._headers,
-          'Referer': 'https://www.nationalleague.ch/',
-        })
-        .timeout(const Duration(seconds: 25));
-    if (gamesRes.statusCode != 200) {
-      throw StateError('NL standings HTTP ${gamesRes.statusCode}');
+    // 2) Recalcul depuis /api/games (souvent aussi vide).
+    try {
+      final gamesUri = Uri.parse('$base/games').replace(
+        queryParameters: {'season': season},
+      );
+      final gamesRes = await http
+          .get(gamesUri, headers: {
+            ..._headers,
+            'Referer': 'https://www.nationalleague.ch/',
+          })
+          .timeout(const Duration(seconds: 25));
+      if (gamesRes.statusCode == 200) {
+        final rows = standingsFromGamesJson(utf8.decode(gamesRes.bodyBytes));
+        if (rows.length >= 6) return rows;
+      }
+    } catch (_) {
+      // Fallback SIHF.
     }
-    final rows = standingsFromGamesJson(utf8.decode(gamesRes.bodyBytes));
+    // 3) SIHF Game Center (HTML) — source fiable quand l’API NL est vide.
+    final sihfUri = Uri.parse('$sihfBase/umbraco/GameCenter/League/GetStandings')
+        .replace(queryParameters: {
+      'leagueId': '1',
+      'regionId': '1',
+    });
+    final sihfRes = await http
+        .get(sihfUri, headers: _htmlHeaders)
+        .timeout(const Duration(seconds: 25));
+    if (sihfRes.statusCode != 200) {
+      throw StateError('NL standings HTTP ${sihfRes.statusCode}');
+    }
+    final rows = parseSihfStandingsHtml(utf8.decode(sihfRes.bodyBytes));
     if (rows.isEmpty) {
       throw StateError('NL standings: table vide');
     }
     return rows;
+  }
+
+  /// Classement NL depuis le HTML SIHF Game Center.
+  List<NlStandingRow> parseSihfStandingsHtml(String body) {
+    final rows = <NlStandingRow>[];
+    final trRe = RegExp(r'<tr[^>]*>([\s\S]*?)</tr>', caseSensitive: false);
+    for (final m in trRe.allMatches(body)) {
+      final tr = m.group(1) ?? '';
+      if (!tr.contains('c-gc-table__team')) continue;
+      final cells = RegExp(r'<td[^>]*>([\s\S]*?)</td>', caseSensitive: false)
+          .allMatches(tr)
+          .map((c) => c.group(1) ?? '')
+          .toList();
+      if (cells.length < 4) continue;
+      final rank = _int(_stripHtml(cells[0]));
+      final name = _htmlUnescape(
+        RegExp(
+          r'c-gc-table__name--desktop[^>]*>([^<]+)',
+          caseSensitive: false,
+        ).firstMatch(cells[1])?.group(1)?.trim() ??
+            '',
+      );
+      final shortName = _htmlUnescape(
+        RegExp(
+          r'c-gc-table__name--mobile[^>]*>([^<]+)',
+          caseSensitive: false,
+        ).firstMatch(cells[1])?.group(1)?.trim() ??
+            '',
+      );
+      final teamIdMatch = RegExp(r'team/1-1-(\d+)').firstMatch(cells[1]);
+      final tid = teamIdMatch?.group(1) ?? '';
+      final gp = _int(_stripHtml(cells[2])) ?? 0;
+      final pts = _int(_stripHtml(cells[3])) ?? 0;
+      // Dernières colonnes usuelles : GF, GA, GD
+      int goalDiff = 0;
+      if (cells.length >= 14) {
+        goalDiff = _int(_stripHtml(cells[13])) ?? 0;
+      } else if (cells.length >= 3) {
+        final gf = _int(_stripHtml(cells[cells.length - 3]));
+        final ga = _int(_stripHtml(cells[cells.length - 2]));
+        if (gf != null && ga != null) goalDiff = gf - ga;
+      }
+      if (rank == null || name.isEmpty) continue;
+      rows.add(
+        NlStandingRow(
+          rank: rank,
+          teamId: tid,
+          name: name,
+          shortName: shortName,
+          gamesPlayed: gp,
+          points: pts,
+          goalDiff: goalDiff,
+          isLive: false,
+        ),
+      );
+    }
+    rows.sort((a, b) => a.rank.compareTo(b.rank));
+    return rows;
+  }
+
+  /// Matchs Fribourg depuis le HTML SIHF Game Center.
+  List<HockeyMatch> parseSihfGamesHtml(String body) {
+    final days = body.split('c-team-schedule__day');
+    final all = <HockeyMatch>[];
+    for (final day in days.skip(1)) {
+      final dateRaw =
+          RegExp(r'data-date="(\d{4}-\d{2}-\d{2})"').firstMatch(day)?.group(1);
+      if (dateRaw == null) continue;
+      final dayDate = DateTime.tryParse(dateRaw);
+      if (dayDate == null) continue;
+
+      for (final gm in RegExp(
+        r'<a\s[^>]*class="[^"]*c-game-preview[^"]*"[\s\S]*?</a>',
+        caseSensitive: false,
+      ).allMatches(day)) {
+        final chunk = gm.group(0) ?? '';
+        final parsed = _sihfGameFromChunk(chunk, dayDate);
+        if (parsed != null) all.add(parsed);
+      }
+    }
+    return all;
+  }
+
+  HockeyMatch? _sihfGameFromChunk(String chunk, DateTime dayDate) {
+    final homeId =
+        RegExp(r'data-home-team-id="(\d+)"').firstMatch(chunk)?.group(1) ?? '';
+    final awayId =
+        RegExp(r'data-away-team-id="(\d+)"').firstMatch(chunk)?.group(1) ?? '';
+    final gameId =
+        RegExp(r'data-game-id="(\d+)"').firstMatch(chunk)?.group(1);
+    final live = chunk.contains('data-is-live="true"');
+
+    final alts = RegExp(r'alt="([^"]+)"')
+        .allMatches(chunk)
+        .map((m) => _htmlUnescape(m.group(1) ?? '').trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (alts.length < 2) return null;
+    final home = alts[0];
+    final away = alts[1];
+
+    final leagueShort = _stripHtml(
+      RegExp(
+        r'c-game-preview__league-name--short[^>]*>([\s\S]*?)</span>',
+        caseSensitive: false,
+      ).firstMatch(chunk)?.group(1) ??
+          'NL',
+    );
+    final phase = _stripHtml(
+      RegExp(
+        r'c-game-preview__phase-name[^>]*>([\s\S]*?)</span>',
+        caseSensitive: false,
+      ).firstMatch(chunk)?.group(1) ??
+          '',
+    ).toLowerCase();
+    final timeRaw = _stripHtml(
+      RegExp(
+        r'c-game-preview__time[^>]*>([\s\S]*?)</div>',
+        caseSensitive: false,
+      ).firstMatch(chunk)?.group(1) ??
+          '',
+    );
+    final statusRaw = _stripHtml(
+      RegExp(
+        r'c-game-preview__status[^>]*>([\s\S]*?)</div>',
+        caseSensitive: false,
+      ).firstMatch(chunk)?.group(1) ??
+          '',
+    );
+
+    final scoreMatches = RegExp(
+      r'c-game-preview__team-score[^>]*>\s*(\d+)',
+      caseSensitive: false,
+    )
+        .allMatches(chunk)
+        .map((m) => _int(m.group(1)))
+        .whereType<int>()
+        .toList();
+    int? homeScore;
+    int? awayScore;
+    if (scoreMatches.length >= 2) {
+      homeScore = scoreMatches[0];
+      awayScore = scoreMatches[1];
+    }
+
+    final finished = timeRaw.toLowerCase().contains('ende') ||
+        statusRaw.toLowerCase().contains('ende') ||
+        statusRaw.toLowerCase().contains('beendet') ||
+        statusRaw.toLowerCase().contains('terminé') ||
+        statusRaw.toLowerCase().contains('termine');
+    final ot = statusRaw.toLowerCase().contains('ot') ||
+        statusRaw.toLowerCase().contains('verläng') ||
+        chunk.toLowerCase().contains('nach ot');
+    final so = statusRaw.toLowerCase().contains('so') ||
+        statusRaw.toLowerCase().contains('penalt') ||
+        chunk.toLowerCase().contains('nach so');
+
+    String status;
+    if (live) {
+      status = 'live';
+    } else if (finished || (homeScore != null && awayScore != null)) {
+      status = 'finished';
+    } else {
+      status = 'beforeStartOfPlay';
+    }
+
+    var hour = 0;
+    var minute = 0;
+    final hm = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(timeRaw);
+    if (hm != null) {
+      hour = int.tryParse(hm.group(1)!) ?? 0;
+      minute = int.tryParse(hm.group(2)!) ?? 0;
+    }
+    final date = DateTime(dayDate.year, dayDate.month, dayDate.day, hour, minute);
+
+    final homeLogo = homeId.isNotEmpty
+        ? sihfLogoUrl(homeId)
+        : logoUrlFor(name: home);
+    final awayLogo = awayId.isNotEmpty
+        ? sihfLogoUrl(awayId)
+        : logoUrlFor(name: away);
+
+    final competition = leagueShort.isEmpty ? 'NL' : leagueShort;
+    final exhibition = phase.contains('exhibition') ||
+        phase.contains('vorbereit') ||
+        phase.contains('freundschaft');
+
+    return HockeyMatch(
+      id: gameId,
+      date: date,
+      homeName: home,
+      awayName: away,
+      homeShort: _shortFromName(home),
+      awayShort: _shortFromName(away),
+      status: status,
+      homeScore: homeScore,
+      awayScore: awayScore,
+      isOvertime: ot,
+      isShootout: so,
+      isExhibition: exhibition,
+      homeLogoUrl: homeLogo,
+      awayLogoUrl: awayLogo,
+      competition: competition,
+    );
+  }
+
+  static String _shortFromName(String name) {
+    final n = name.toLowerCase();
+    if (n.contains('gott') || n.contains('fribourg')) return 'FRI';
+    if (n.contains('zug')) return 'EVZ';
+    if (n.contains('lugano')) return 'HCL';
+    if (n.contains('davos')) return 'HCD';
+    if (n.contains('bern')) return 'SCB';
+    if (n.contains('servette') || n.contains('genève') || n.contains('geneve')) {
+      return 'GSHC';
+    }
+    if (n.contains('ambr')) return 'HCA';
+    if (n.contains('biel')) return 'EHCB';
+    if (n.contains('lausanne')) return 'LHC';
+    if (n.contains('ajoie')) return 'AJO';
+    if (n.contains('kloten')) return 'EHCK';
+    if (n.contains('tiger') || n.contains('langnau')) return 'SCL';
+    if (n.contains('rapperswil') || n.contains('lakers')) return 'SCRJ';
+    if (n.contains('lion') || n.contains('zsc') || n.contains('zürich')) {
+      return 'ZSC';
+    }
+    final parts = name.split(RegExp(r'\s+'));
+    if (parts.isEmpty) return name;
+    return parts.map((p) => p.isEmpty ? '' : p[0]).join().toUpperCase();
+  }
+
+  static String _stripHtml(String raw) {
+    return _htmlUnescape(
+      raw
+          .replaceAll(RegExp(r'<[^>]+>'), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim(),
+    );
+  }
+
+  static String _htmlUnescape(String raw) {
+    return raw
+        .replaceAll('&amp;', '&')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
+        .replaceAll('&apos;', "'")
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&#xE9;', 'é')
+        .replaceAll('&#233;', 'é')
+        .replaceAll('&eacute;', 'é')
+        .replaceAll('&#xE8;', 'è')
+        .replaceAll('&#232;', 'è')
+        .replaceAll('&egrave;', 'è')
+        .replaceAll('&#xFC;', 'ü')
+        .replaceAll('&#252;', 'ü')
+        .trim();
   }
 
   /// Classement NL depuis /api/games (3 pts victoire, 2/1 si OT/SO).
