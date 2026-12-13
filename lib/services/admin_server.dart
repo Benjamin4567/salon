@@ -1230,6 +1230,38 @@ class AdminServer {
         _json(request, {'ok': true, 'kind': normalized});
         return;
       }
+      if (request.method == 'POST' && path == '/api/swiss/test') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = body.isEmpty
+            ? <String, dynamic>{}
+            : jsonDecode(body) as Map<String, dynamic>;
+        final sport = (map['sport'] as String? ?? 'football').trim().toLowerCase();
+        const allowed = {
+          'football',
+          'foot',
+          'nati',
+          'soccer',
+          'hockey',
+          'suisse',
+          'clear',
+          'stop',
+          'off',
+        };
+        if (!allowed.contains(sport)) {
+          throw StateError(
+            'sport invalide (football | hockey | clear)',
+          );
+        }
+        final normalized = switch (sport) {
+          'foot' || 'nati' || 'soccer' => 'football',
+          'suisse' => 'hockey',
+          'stop' || 'off' => 'clear',
+          _ => sport,
+        };
+        await runtime.triggerSwissLive(normalized);
+        _json(request, {'ok': true, 'sport': normalized});
+        return;
+      }
       if (request.method == 'POST' && path == '/api/screen/dnd') {
         final body = await utf8.decoder.bind(request).join();
         final map = body.isEmpty

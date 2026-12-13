@@ -759,6 +759,17 @@
             <button type="button" class="btn-ghost" id="phaseFullTime">Fin du match</button>
             <button type="button" class="btn-ghost ro-ok" id="liveRefresh">Rafraîchir</button>
           </div>
+          <h2 style="margin-top:18px">Test Nati / Suisse (veille)</h2>
+          <p class="lead" style="margin-top:4px">
+            Simule un match en direct de la Nati (foot) ou de l’équipe de Suisse (hockey) :
+            remplace les 2 prochains matchs sur le bandeau de veille (score + temps / période).
+          </p>
+          <p id="swissTestStatus" class="hint"></p>
+          <div class="actions" style="margin-top:10px;flex-wrap:wrap">
+            <button type="button" class="btn" id="swissTestNati">Nati live (foot)</button>
+            <button type="button" class="btn-ghost" id="swissTestHockey">Suisse hockey live</button>
+            <button type="button" class="btn-ghost" id="swissTestClear">Arrêter test Nati</button>
+          </div>
         </div>
       </section>
 
@@ -816,6 +827,7 @@
             <li>GOAL LS / GOAL Fribourg</li>
             <li>Carton jaune / Carton rouge / Changement</li>
             <li>Coup d’envoi / Mi-temps / Reprise / Fin du match</li>
+            <li>Nati live (foot) / Suisse hockey live / Arrêter test Nati</li>
           </ul>
           <p class="hint">Les animations GOAL « parfaites » v1 sont archivées dans le code : <code>lib/widgets/_archives/goal_overlay_v1_2026-11-27.dart</code>.</p>
 
@@ -3037,6 +3049,29 @@ $('phaseKickoff').onclick = () => testMatchEvent('kickoff');
 $('phaseHalfTime').onclick = () => testMatchEvent('ht');
 $('phaseSecondHalf').onclick = () => testMatchEvent('reprise');
 $('phaseFullTime').onclick = () => testMatchEvent('fin');
+async function testSwissLive(sport) {
+  const el = $('swissTestStatus');
+  el.textContent = 'Envoi…';
+  try {
+    const res = await fetch('/api/swiss/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sport }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || data.message || ('HTTP ' + res.status));
+    if ((data.sport || sport) === 'clear') {
+      el.textContent = 'Test Nati arrêté — bandeau remis aux prochains matchs.';
+    } else {
+      el.textContent = 'Démo lancée (' + (data.sport || sport) + ') — regarde la veille.';
+    }
+  } catch (e) {
+    el.textContent = 'Erreur : ' + (e.message || e);
+  }
+}
+$('swissTestNati').onclick = () => testSwissLive('football');
+$('swissTestHockey').onclick = () => testSwissLive('hockey');
+$('swissTestClear').onclick = () => testSwissLive('clear');
 const hash = (location.hash || '#live').slice(1);
 if (TITLES[hash]) showPanel(hash);
 else showPanel('live');

@@ -105,6 +105,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<NlStandingRow> _sslStandings = const [];
   String? _sslError;
   SwissNationalLiveMatch? _swissLive;
+  /// Démo portail Nati/Suisse — ignore le fetch live tant que forcé.
+  bool _swissLiveForced = false;
   DateTime? _sportsFetchedAt;
   bool _sportsLoading = false;
 
@@ -477,6 +479,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final next = RoombaStatus.fromJson(json);
         setState(() => _roomba = next);
         unawaited(RoombaCache.save(next));
+      },
+      triggerSwissLive: (sport) async {
+        if (!mounted) {
+          throw StateError('Tableau en cours de rechargement');
+        }
+        final s = sport.trim().toLowerCase();
+        if (s == 'clear') {
+          setState(() {
+            _swissLiveForced = false;
+            _swissLive = null;
+          });
+          unawaited(_pollLiveScores());
+          return;
+        }
+        final demo = s == 'hockey'
+            ? SwissNationalLiveMatch.demoHockey()
+            : SwissNationalLiveMatch.demoFootball();
+        setState(() {
+          _swissLiveForced = true;
+          _swissLive = demo;
+        });
+        _goToRest();
       },
       triggerMatchEvent: (kind) async {
         if (!mounted) {
@@ -887,7 +911,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       setState(() {
         _lsMatches = lsList;
         _hockeyMatches = hkList;
-        _swissLive = swiss;
+        if (!_swissLiveForced) {
+          _swissLive = swiss;
+        }
       });
     } catch (e) {
       debugPrint('Live scores: $e');

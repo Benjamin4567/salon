@@ -82,6 +82,7 @@ class RuntimeController extends ChangeNotifier {
   Future<void> Function(double ratio)? _musicVolume;
   Future<void> Function(String team)? _triggerGoal;
   Future<void> Function(String kind)? _triggerMatchEvent;
+  Future<void> Function(String sport)? _triggerSwissLive;
   Future<void> Function({
     required String title,
     String body,
@@ -110,6 +111,7 @@ class RuntimeController extends ChangeNotifier {
     required Future<void> Function(double ratio) musicVolume,
     Future<void> Function(String team)? triggerGoal,
     Future<void> Function(String kind)? triggerMatchEvent,
+    Future<void> Function(String sport)? triggerSwissLive,
     Future<void> Function({
       required String title,
       String body,
@@ -135,6 +137,7 @@ class RuntimeController extends ChangeNotifier {
     _musicVolume = musicVolume;
     _triggerGoal = triggerGoal;
     _triggerMatchEvent = triggerMatchEvent;
+    _triggerSwissLive = triggerSwissLive;
     _triggerNotify = triggerNotify;
     _updateRoombaStatus = updateRoombaStatus;
   }
@@ -159,6 +162,7 @@ class RuntimeController extends ChangeNotifier {
     _musicVolume = null;
     _triggerGoal = null;
     _triggerMatchEvent = null;
+    _triggerSwissLive = null;
     _triggerNotify = null;
     _updateRoombaStatus = null;
   }
@@ -379,6 +383,13 @@ class RuntimeController extends ChangeNotifier {
     final handler = _triggerMatchEvent;
     if (handler == null) throw StateError('Tableau pas encore pret');
     await handler(kind);
+  }
+
+  /// Démo Nati / Suisse live sur la veille. [sport] = `football` | `hockey` | `clear`.
+  Future<void> triggerSwissLive(String sport) async {
+    final handler = _triggerSwissLive;
+    if (handler == null) throw StateError('Tableau pas encore pret');
+    await handler(sport);
   }
 
   /// Bandeau notification (veille / mural). HA / scripts → `POST /api/notify`.

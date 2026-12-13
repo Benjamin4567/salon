@@ -36,6 +36,46 @@ class SwissNationalLiveMatch {
 
   bool get isFootball => sport == 'football';
   String get scoreLabel => '$homeScore – $awayScore';
+
+  /// Démo portail : Nati foot en direct.
+  factory SwissNationalLiveMatch.demoFootball() {
+    return const SwissNationalLiveMatch(
+      sport: 'football',
+      competition: 'Nations League',
+      homeName: 'Switzerland',
+      awayName: 'France',
+      homeShort: 'SUI',
+      awayShort: 'FRA',
+      homeLogoUrl:
+          'https://a.espncdn.com/i/teamlogos/countries/500/sui.png',
+      awayLogoUrl:
+          'https://a.espncdn.com/i/teamlogos/countries/500/fra.png',
+      homeScore: 1,
+      awayScore: 0,
+      clockLabel: "67'",
+      detailLabel: "67'",
+    );
+  }
+
+  /// Démo portail : Suisse hockey en direct.
+  factory SwissNationalLiveMatch.demoHockey() {
+    return const SwissNationalLiveMatch(
+      sport: 'hockey',
+      competition: 'IIHF',
+      homeName: 'Switzerland',
+      awayName: 'Canada',
+      homeShort: 'SUI',
+      awayShort: 'CAN',
+      homeLogoUrl:
+          'https://a.espncdn.com/i/teamlogos/countries/500/sui.png',
+      awayLogoUrl:
+          'https://a.espncdn.com/i/teamlogos/countries/500/can.png',
+      homeScore: 2,
+      awayScore: 1,
+      clockLabel: 'P2 · 08:12',
+      detailLabel: '2nd Period',
+    );
+  }
 }
 
 class SwissNationalService {
