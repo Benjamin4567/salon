@@ -7,6 +7,7 @@ import '../models.dart';
 import '../services/agenda_helpers.dart';
 import '../theme.dart';
 import 'chrome.dart';
+import 'event_detail_sheet.dart';
 
 enum _AgendaMode { week, upcoming }
 
@@ -35,6 +36,9 @@ class AgendaPage extends StatefulWidget {
     this.errors = const [],
     this.onRefresh,
     this.sportMarkers = const [],
+    this.homeLat = 46.6921,
+    this.homeLon = 6.7085,
+    this.homeLabel = 'Bercher',
   });
 
   final List<CalendarEvent> events;
@@ -43,6 +47,9 @@ class AgendaPage extends StatefulWidget {
   final List<String> errors;
   final VoidCallback? onRefresh;
   final List<AgendaSportMarker> sportMarkers;
+  final double homeLat;
+  final double homeLon;
+  final String homeLabel;
 
   @override
   State<AgendaPage> createState() => _AgendaPageState();
@@ -295,45 +302,13 @@ class _AgendaPageState extends State<AgendaPage> {
   }
 
   void _showEvent(CalendarEvent e) {
-    final when = e.allDay
-        ? DateFormat('EEEE d MMMM', 'fr_FR').format(e.start)
-        : DateFormat('EEEE d MMMM · HH:mm', 'fr_FR').format(e.start);
-    final past = e.start.isBefore(_now);
-    final countdown = past
-        ? 'passé'
-        : AgendaHelpers.countdownLabel(e, _now);
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF151922),
-        title: Text(e.title, style: const TextStyle(color: Colors.white)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(when, style: const TextStyle(color: SalonTheme.muted)),
-            if (countdown.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                countdown,
-                style: TextStyle(
-                  color: past ? SalonTheme.muted : const Color(0xFFB3D0FF),
-                ),
-              ),
-            ],
-            const SizedBox(height: 8),
-            Text(
-              'Agenda : ${AgendaHelpers.calendarName(e)}',
-              style: const TextStyle(color: SalonTheme.sand),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('OK'),
-          ),
-        ],
+    unawaited(
+      showEventDetailSheet(
+        context,
+        event: e,
+        homeLat: widget.homeLat,
+        homeLon: widget.homeLon,
+        homeLabel: widget.homeLabel,
       ),
     );
   }

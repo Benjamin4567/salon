@@ -146,9 +146,12 @@ class CalendarService {
       ),
       CalendarEvent(
         start: today.add(const Duration(hours: 19, minutes: 30)),
+        end: today.add(const Duration(hours: 22)),
         title: 'Exemple — soirée',
         label: 'famille',
         calendarName: 'Famille',
+        location: 'Bercher, Suisse',
+        description: 'Événement de démo avec lieu.',
       ),
     ];
   }
@@ -171,35 +174,56 @@ class CalendarService {
       if (startLine == null) continue;
       final parsed = _parseDate(startLine);
       if (parsed == null) continue;
+      final endLine = _line(body, 'DTEND');
+      DateTime? end;
+      if (endLine != null) {
+        end = _parseDate(endLine)?.start;
+      }
+      end ??= parsed.allDay
+          ? parsed.start.add(const Duration(days: 1))
+          : parsed.end;
+      final fields = _eventFields(body);
       final rrule = _value(body, 'RRULE');
       if (rrule != null && rrule.isNotEmpty) {
+        final duration = end.difference(parsed.start);
         events.addAll(
           _expandRrule(
             seed: parsed.start,
             allDay: parsed.allDay,
+            duration: duration,
             rrule: rrule,
             now: now,
             horizon: horizon,
             title: _unescape(summary),
             label: label,
             calendarName: calendarName,
+            fields: fields,
           ),
         );
       } else {
         // Garde la semaine courante (événements déjà passés inclus).
         final weekStart = DateTime(now.year, now.month, now.day)
             .subtract(Duration(days: (now.weekday + 6) % 7));
-        if (parsed.end.isBefore(weekStart) ||
-            parsed.start.isAfter(horizon)) {
+        if (end.isBefore(weekStart) || parsed.start.isAfter(horizon)) {
           continue;
         }
         events.add(
           CalendarEvent(
             start: parsed.start,
+            end: end,
             title: _unescape(summary),
             allDay: parsed.allDay,
             label: label,
             calendarName: calendarName,
+            location: fields.location,
+            description: fields.description,
+            uid: fields.uid,
+            status: fields.status,
+            url: fields.url,
+            organizer: fields.organizer,
+            categories: fields.categories,
+            geoLat: fields.geoLat,
+            geoLon: fields.geoLon,
           ),
         );
       }
@@ -209,15 +233,84 @@ class CalendarService {
     return events;
   }
 
+  static ({
+    String location,
+    String description,
+    String uid,
+    String status,
+    String url,
+    String organizer,
+    String categories,
+    double? geoLat,
+    double? geoLon,
+  }) _eventFields(String body) {
+    final geo = _parseGeo(_value(body, 'GEO'));
+    return (
+      location: _unescape(_value(body, 'LOCATION') ?? ''),
+      description: _plainText(_unescape(_value(body, 'DESCRIPTION') ?? '')),
+      uid: (_value(body, 'UID') ?? '').trim(),
+      status: (_value(body, 'STATUS') ?? '').trim(),
+      url: (_value(body, 'URL') ?? '').trim(),
+      organizer: _organizerLabel(_value(body, 'ORGANIZER') ?? ''),
+      categories: _unescape(_value(body, 'CATEGORIES') ?? ''),
+      geoLat: geo?.$1,
+      geoLon: geo?.$2,
+    );
+  }
+
+  static (double, double)? _parseGeo(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final parts = raw.trim().split(RegExp(r'[;,]\s*'));
+    if (parts.length < 2) return null;
+    final lat = double.tryParse(parts[0]);
+    final lon = double.tryParse(parts[1]);
+    if (lat == null || lon == null) return null;
+    return (lat, lon);
+  }
+
+  static String _organizerLabel(String raw) {
+    final m = RegExp(r'CN=([^:;]+)').firstMatch(raw);
+    if (m != null) return _unescape(m.group(1)!.trim());
+    return raw
+        .replaceFirst(RegExp(r'^MAILTO:', caseSensitive: false), '')
+        .trim();
+  }
+
+  static String _plainText(String raw) {
+    var s = raw
+        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+        .replaceAll(RegExp(r'</p>', caseSensitive: false), '\n')
+        .replaceAll(RegExp(r'<[^>]+>'), '')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"');
+    s = s.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+    return s;
+  }
+
   static List<CalendarEvent> _expandRrule({
     required DateTime seed,
     required bool allDay,
+    required Duration duration,
     required String rrule,
     required DateTime now,
     required DateTime horizon,
     required String title,
     required String label,
     required String calendarName,
+    required ({
+      String location,
+      String description,
+      String uid,
+      String status,
+      String url,
+      String organizer,
+      String categories,
+      double? geoLat,
+      double? geoLon,
+    }) fields,
   }) {
     final parts = <String, String>{};
     for (final chunk in rrule.split(';')) {
@@ -282,17 +375,27 @@ class CalendarService {
       final matchesDay =
           freq == 'DAILY' || weekdays.contains(cursor.weekday);
       if (matchesDay) {
-        final end = allDay ? cursor.add(const Duration(days: 1)) : cursor;
+        final end = cursor.add(duration);
         final weekStart = DateTime(now.year, now.month, now.day)
             .subtract(Duration(days: (now.weekday + 6) % 7));
         if (!end.isBefore(weekStart) && !cursor.isAfter(horizon)) {
           out.add(
             CalendarEvent(
               start: cursor,
+              end: end,
               title: title,
               allDay: allDay,
               label: label,
               calendarName: calendarName,
+              location: fields.location,
+              description: fields.description,
+              uid: fields.uid,
+              status: fields.status,
+              url: fields.url,
+              organizer: fields.organizer,
+              categories: fields.categories,
+              geoLat: fields.geoLat,
+              geoLon: fields.geoLon,
             ),
           );
           emitted++;

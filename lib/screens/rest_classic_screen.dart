@@ -648,7 +648,7 @@ class _BottomDock extends StatelessWidget {
           icon: Icons.event_rounded,
           title: nextEvent!.title,
           subtitle:
-              '${AgendaHelpers.calendarName(nextEvent!)} · ${AgendaHelpers.countdownLabel(nextEvent!, now)}',
+              '${AgendaHelpers.calendarName(nextEvent!)} · ${AgendaHelpers.scheduleLabel(nextEvent!)}',
           emphasize: AgendaHelpers.isSoon(nextEvent!, now),
           onTap: onOpenAgenda,
         ),

@@ -501,7 +501,7 @@ class _WeekGrid extends StatelessWidget {
                 Expanded(
                   child: _TaskRow(
                     task: tasks[i],
-                    showHour: i == 0 || tasks[i - 1].hour != tasks[i].hour,
+                    showHour: true,
                     checks: checks,
                     todayMon0: todayMon0,
                     bg: rowBg(tasks[i].hour),

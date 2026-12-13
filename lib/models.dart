@@ -1332,16 +1332,39 @@ class CalendarEvent {
   const CalendarEvent({
     required this.start,
     required this.title,
+    this.end,
     this.allDay = false,
     this.label = 'perso',
     this.calendarName = '',
+    this.location = '',
+    this.description = '',
+    this.uid = '',
+    this.status = '',
+    this.url = '',
+    this.organizer = '',
+    this.categories = '',
+    this.geoLat,
+    this.geoLon,
   });
 
   final DateTime start;
+  final DateTime? end;
   final String title;
   final bool allDay;
   final String label;
   final String calendarName;
+  final String location;
+  final String description;
+  final String uid;
+  final String status;
+  final String url;
+  final String organizer;
+  final String categories;
+  final double? geoLat;
+  final double? geoLon;
+
+  bool get hasLocation =>
+      location.trim().isNotEmpty || (geoLat != null && geoLon != null);
 }
 
 /// Phase d’un match LS (pour animations début / mi-temps / fin).

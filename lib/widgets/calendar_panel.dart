@@ -19,6 +19,7 @@ class CalendarPanel extends StatelessWidget {
     this.staleLabel,
     this.errors = const [],
     this.onOpen,
+    this.onEventTap,
   });
 
   final List<CalendarEvent> events;
@@ -32,6 +33,9 @@ class CalendarPanel extends StatelessWidget {
   /// Clic → page Agenda.
   final VoidCallback? onOpen;
 
+  /// Clic sur un événement → fiche détail.
+  final ValueChanged<CalendarEvent>? onEventTap;
+
   @override
   Widget build(BuildContext context) {
     // GlassCard hors du ticker → le BackdropFilter ne se reconstruit pas
@@ -44,6 +48,7 @@ class CalendarPanel extends StatelessWidget {
         usingDemo: usingDemo,
         staleLabel: staleLabel,
         errors: errors,
+        onEventTap: onEventTap,
       ),
     );
   }
@@ -56,6 +61,7 @@ class _CalendarLiveBody extends StatefulWidget {
     required this.usingDemo,
     required this.staleLabel,
     required this.errors,
+    this.onEventTap,
   });
 
   final List<CalendarEvent> events;
@@ -63,6 +69,7 @@ class _CalendarLiveBody extends StatefulWidget {
   final bool usingDemo;
   final String? staleLabel;
   final List<String> errors;
+  final ValueChanged<CalendarEvent>? onEventTap;
 
   @override
   State<_CalendarLiveBody> createState() => _CalendarLiveBodyState();
@@ -236,6 +243,9 @@ class _CalendarLiveBodyState extends State<_CalendarLiveBody> {
                     ),
                     event: event,
                     now: _now,
+                    onTap: widget.onEventTap == null
+                        ? null
+                        : () => widget.onEventTap!(event),
                   );
                 },
               );
@@ -431,10 +441,16 @@ class _HeroEventCard extends StatelessWidget {
 }
 
 class _EventRow extends StatelessWidget {
-  const _EventRow({super.key, required this.event, required this.now});
+  const _EventRow({
+    super.key,
+    required this.event,
+    required this.now,
+    this.onTap,
+  });
 
   final CalendarEvent event;
   final DateTime now;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -451,7 +467,7 @@ class _EventRow extends StatelessWidget {
     final theme = EventTheme.detect(event.title);
     final accent = _rowAccent(theme);
 
-    return ClipRRect(
+    final body = ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: Stack(
         children: [
@@ -578,6 +594,12 @@ class _EventRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+    if (onTap == null) return body;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: body,
     );
   }
 

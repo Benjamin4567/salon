@@ -34,6 +34,7 @@ import '../widgets/chrome.dart';
 import '../widgets/dashboard_chrome.dart';
 import '../widgets/agenda_month_page.dart';
 import '../widgets/dash_pages.dart';
+import '../widgets/event_detail_sheet.dart';
 import '../widgets/goal_overlay.dart';
 import '../widgets/home_panel.dart';
 import '../widgets/house_control_sheet.dart';
@@ -1289,6 +1290,35 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _openMusicFromRest() => _openPageFromRest(DashPage.music);
 
+  void _openNextEventFromRest() {
+    final event = AgendaHelpers.nextEvent(_events, _now);
+    if (event == null) {
+      _openPageFromRest(DashPage.agenda);
+      return;
+    }
+    if (!mounted) return;
+    if (_blackout && !_blackoutPeek) {
+      _peekFromBlackout();
+    }
+    setState(() => _resting = false);
+    _publishRuntime();
+    _armIdle();
+    unawaited(_showEventDetail(event));
+  }
+
+  Future<void> _showEventDetail(CalendarEvent event) {
+    final label = _config.homeLabel.trim().isEmpty
+        ? 'Bercher'
+        : _config.homeLabel.trim();
+    return showEventDetailSheet(
+      context,
+      event: event,
+      homeLat: _config.latitude,
+      homeLon: _config.longitude,
+      homeLabel: label,
+    );
+  }
+
   Future<void> _boot() async {
     await _backlight.discover();
     _screenBrightness = 1.0;
@@ -1910,7 +1940,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     onOpenMusic: _openMusicFromRest,
                     onLyricsFullscreen: _openLyricsFullscreen,
                     onOpenWeather: () => _openPageFromRest(DashPage.weather),
-                    onOpenAgenda: () => _openPageFromRest(DashPage.agenda),
+                    onOpenAgenda: _openNextEventFromRest,
                     onOpenSports: () => _openPageFromRest(DashPage.sports),
                     onOpenServices: () => _openPageFromRest(DashPage.services),
                     serviceAlert: _services.downSummary,
@@ -2290,6 +2320,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     staleLabel: _ageLabel(_eventsFetchedAt),
                     errors: _calendarErrors,
                     onOpen: () => _openPage(DashPage.agenda),
+                    onEventTap: (e) => unawaited(_showEventDetail(e)),
                   ),
                 ),
               ],
@@ -2347,6 +2378,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           errors: _calendarErrors,
           onRefresh: () => unawaited(_reload()),
           sportMarkers: _agendaSportMarkers(),
+          homeLat: _config.latitude,
+          homeLon: _config.longitude,
+          homeLabel: _config.homeLabel.trim().isEmpty
+              ? 'Bercher'
+              : _config.homeLabel.trim(),
         ),
       DashPage.weather => WeatherPage(
           config: _config,

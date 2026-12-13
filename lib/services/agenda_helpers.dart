@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+
 import '../models.dart';
 
 /// Helpers agenda / countdown.
@@ -35,6 +37,27 @@ class AgendaHelpers {
     }).toList()
       ..sort((a, b) => a.start.compareTo(b.start));
     return list;
+  }
+
+  /// Jour + date + heure (veille / détail) — jamais « dans X j ».
+  static String scheduleLabel(CalendarEvent event) {
+    final day = _capitalize(
+      DateFormat('EEEE d MMM', 'fr_FR').format(event.start),
+    );
+    if (event.allDay) return '$day · journée';
+    final time = DateFormat('HH:mm').format(event.start);
+    final end = event.end;
+    if (end != null && !end.isAtSameMomentAs(event.start) && !event.allDay) {
+      final endT = DateFormat('HH:mm').format(end);
+      return '$day · $time–$endT';
+    }
+    return '$day · $time';
+  }
+
+  static String _capitalize(String s) {
+    final t = s.trim();
+    if (t.isEmpty) return t;
+    return '${t[0].toUpperCase()}${t.substring(1)}';
   }
 
   /// "dans 12 min", "dans 2 h", "demain 09:00", etc.
