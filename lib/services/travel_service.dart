@@ -290,35 +290,6 @@ class TravelService {
     return 2 * r * math.asin(math.sqrt(a));
   }
 
-  /// Carte statique OSM (départ + arrivée), zoom adapté à la distance.
-  static String staticMapUrl({
-    required double homeLat,
-    required double homeLon,
-    required double destLat,
-    required double destLon,
-    int width = 900,
-    int height = 320,
-  }) {
-    final meters = _haversineMeters(homeLat, homeLon, destLat, destLon);
-    final zoom = meters < 400
-        ? 16
-        : meters < 2000
-            ? 14
-            : meters < 15000
-                ? 12
-                : 10;
-    final midLat = (homeLat + destLat) / 2;
-    final midLon = (homeLon + destLon) / 2;
-    final markers =
-        '$homeLat,$homeLon,lightblue1|$destLat,$destLon,red-pushpin';
-    return Uri.https('staticmap.openstreetmap.de', '/staticmap.php', {
-      'center': '$midLat,$midLon',
-      'zoom': '$zoom',
-      'size': '${width}x$height',
-      'maptype': 'mapnik',
-      'markers': markers,
-    }).toString();
-  }
 }
 
 class GeoPoint {
@@ -357,13 +328,6 @@ class TravelPlan {
   final int marginMinutes;
   final bool allDay;
   final bool nearHome;
-
-  String get mapUrl => TravelService.staticMapUrl(
-        homeLat: homeLat,
-        homeLon: homeLon,
-        destLat: destination.lat,
-        destLon: destination.lon,
-      );
 
   String get durationLabel {
     final d = duration;
