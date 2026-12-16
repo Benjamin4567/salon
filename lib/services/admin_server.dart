@@ -1400,13 +1400,9 @@ class AdminServer {
           final music = NestMusicService(
             controller.config,
             onRememberNestId: (id, {String? name}) async {
+              // Id Connect seulement — le nom Nest reste celui du portail (Salon).
               await controller.replace(
-                controller.config.copyWith(
-                  spotifyNestDeviceId: id,
-                  nestDeviceName: (name ?? '').trim().isNotEmpty
-                      ? name!.trim()
-                      : controller.config.nestDeviceName,
-                ),
+                controller.config.copyWith(spotifyNestDeviceId: id),
               );
             },
           );

@@ -9,6 +9,7 @@ import '../services/boot_warmup.dart';
 import '../services/brief_store.dart';
 import '../services/calendar_service.dart';
 import '../services/config_controller.dart';
+import '../services/espn_club_clock_service.dart';
 import '../services/hockey_service.dart';
 import '../services/home_service.dart';
 import '../services/house_inventory.dart';
@@ -76,6 +77,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final _lsService = LsMatchService();
   final _hockeyService = HockeyService();
   final _sslService = SuperLeagueService();
+  final _espnClock = EspnClubClockService();
   final _swissNational = SwissNationalService();
   late NestMusicService _music;
   late NtfyAnnounceService _ntfy;
@@ -182,17 +184,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _music = NestMusicService(
       _config,
       onRememberNestId: (id, {String? name}) async {
-        final nameTrim = (name ?? '').trim();
-        final sameId = _config.spotifyNestDeviceId == id;
-        final sameName =
-            nameTrim.isEmpty || _config.nestDeviceName.trim() == nameTrim;
-        if (sameId && sameName) return;
+        // Ne jamais écraser le nom Nest configuré (Salon) avec une autre
+        // enceinte (ex. chambre) — on mémorise seulement l’id Connect.
+        if (_config.spotifyNestDeviceId == id) return;
         await widget.controller.replace(
-          _config.copyWith(
-            spotifyNestDeviceId: id,
-            nestDeviceName:
-                nameTrim.isNotEmpty ? nameTrim : _config.nestDeviceName,
-          ),
+          _config.copyWith(spotifyNestDeviceId: id),
         );
       },
     );
@@ -969,23 +965,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final games = results[1] as List<HockeyMatch>;
       final swiss = results[2] as SwissNationalLiveMatch?;
 
+      var lsToday = todayLs;
+      if (lsToday != null && lsToday.isLive) {
+        try {
+          lsToday = await _espnClock.enrichLs(lsToday);
+        } catch (_) {}
+      }
       var lsList = _lsMatches;
-      if (todayLs != null) {
-        final id = todayLs.id;
+      if (lsToday != null) {
+        final id = lsToday.id;
         final idx = lsList.indexWhere(
           (m) =>
               (id != null && m.id == id) ||
-              (m.date.year == todayLs.date.year &&
-                  m.date.month == todayLs.date.month &&
-                  m.date.day == todayLs.date.day &&
-                  m.opponent == todayLs.opponent),
+              (m.date.year == lsToday!.date.year &&
+                  m.date.month == lsToday.date.month &&
+                  m.date.day == lsToday.date.day &&
+                  m.opponent == lsToday.opponent),
         );
         if (idx >= 0) {
           final copy = List<LsMatch>.from(lsList);
-          copy[idx] = todayLs;
+          copy[idx] = lsToday;
           lsList = copy;
         } else {
-          lsList = [todayLs, ...lsList];
+          lsList = [lsToday, ...lsList];
         }
       }
 
@@ -1324,6 +1326,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _screenBrightness = 1.0;
     if (_backlight.available) {
       await _backlight.setMax();
+    }
+    // Corrige un Nest renommé par erreur (ex. chambre Benjamin).
+    final nest = _config.nestDeviceName.trim().toLowerCase();
+    if (nest.contains('chambre') || nest.isEmpty) {
+      unawaited(
+        widget.controller.replace(_config.copyWith(nestDeviceName: 'Salon')),
+      );
     }
     await _applyBlackout();
     unawaited(_probeServices());

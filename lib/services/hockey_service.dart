@@ -121,7 +121,65 @@ class HockeyService {
     if (merged.isEmpty && nl.isEmpty && chl.isEmpty) {
       throw StateError('Hockey: aucun match NL/CHL');
     }
-    return merged;
+    return _enrichLiveClocks(merged);
+  }
+
+  /// Complète période / chrono via l’overview NL (gameTime officiel).
+  Future<List<HockeyMatch>> _enrichLiveClocks(List<HockeyMatch> games) async {
+    final out = <HockeyMatch>[];
+    for (final g in games) {
+      if (!g.isLive || g.id == null || g.id!.trim().isEmpty || g.isChl) {
+        out.add(g);
+        continue;
+      }
+      try {
+        out.add(await _enrichFromNlOverview(g));
+      } catch (_) {
+        out.add(g);
+      }
+    }
+    return out;
+  }
+
+  Future<HockeyMatch> _enrichFromNlOverview(HockeyMatch g) async {
+    final uri = Uri.parse('$base/games/${g.id}');
+    final res =
+        await http.get(uri, headers: _headers).timeout(const Duration(seconds: 10));
+    if (res.statusCode != 200) return g;
+    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    if (decoded is! Map) return g;
+    final overview = decoded['overview'];
+    if (overview is! Map) return g;
+    final ov = Map<String, dynamic>.from(overview);
+    final status = (ov['status']?.toString() ?? g.status).trim();
+    final gameTime = _int(ov['gameTime']);
+    final period = _periodFromStatusText(status).isNotEmpty
+        ? _periodFromStatusText(status)
+        : _periodFromGameTime(gameTime, ot: ov['isOvertime'] == true);
+    String clock = '';
+    if (gameTime != null && gameTime > 0 && gameTime != 20 && gameTime != 40 && gameTime < 60) {
+      clock = "${gameTime % 20}'";
+    }
+    return g.copyWith(
+      status: status.isNotEmpty ? status : g.status,
+      homeScore: _int(ov['homeTeamResult']) ?? g.homeScore,
+      awayScore: _int(ov['awayTeamResult']) ?? g.awayScore,
+      isOvertime: ov['isOvertime'] == true,
+      isShootout: ov['isShootout'] == true,
+      officialPeriod: period,
+      officialClock: clock,
+      gameTimeMinutes: gameTime,
+    );
+  }
+
+  static String _periodFromGameTime(int? gt, {bool ot = false}) {
+    if (gt == null || gt <= 0) return '';
+    if (ot || gt > 60) return 'PR';
+    if (gt >= 60) return 'P3';
+    if (gt == 20 || gt == 40) return 'Pause';
+    if (gt < 20) return 'P1';
+    if (gt < 40) return 'P2';
+    return 'P3';
   }
 
   Future<List<HockeyMatch>> _fetchNlGames() async {
@@ -385,12 +443,15 @@ class HockeyService {
 
     String status;
     if (live) {
-      status = 'live';
+      // Garde le texte SIHF (période / pause) — plus fiable que « live » nu.
+      final raw = statusRaw.trim();
+      status = raw.isNotEmpty ? raw : 'live';
     } else if (finished || (homeScore != null && awayScore != null)) {
       status = 'finished';
     } else {
       status = 'beforeStartOfPlay';
     }
+    final periodFromStatus = _periodFromStatusText(statusRaw);
 
     var hour = 0;
     var minute = 0;
@@ -429,7 +490,32 @@ class HockeyService {
       homeLogoUrl: homeLogo,
       awayLogoUrl: awayLogo,
       competition: competition,
+      officialPeriod: periodFromStatus,
     );
+  }
+
+  static String _periodFromStatusText(String raw) {
+    final s = raw.toLowerCase().trim();
+    if (s.isEmpty) return '';
+    final m = RegExp(r'(?:period|période|drittel|p)\s*([1-3])').firstMatch(s);
+    if (m != null) return 'P${m.group(1)}';
+    if (RegExp(r'\b([1-3])\.\s*drittel\b').hasMatch(s)) {
+      final d = RegExp(r'\b([1-3])\.\s*drittel\b').firstMatch(s);
+      return 'P${d!.group(1)}';
+    }
+    if (s.contains('intermission') ||
+        s.contains('pause') ||
+        s.contains('drittelpause') ||
+        s.contains('break')) {
+      return 'Pause';
+    }
+    if (s.contains('overtime') || s.contains('verläng') || s.contains('ot')) {
+      return 'PR';
+    }
+    if (s.contains('shootout') || s.contains('penalt') || s.contains('so')) {
+      return 'TAB';
+    }
+    return '';
   }
 
   static String _shortFromName(String name) {

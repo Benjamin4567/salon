@@ -7,6 +7,27 @@ import 'lyrics_fullscreen.dart';
 
 enum _MusicSideMode { playlists, lyrics }
 
+String _nestPillLabel({
+  required String configuredName,
+  required NestPlayback? playback,
+  required bool hasTrack,
+}) {
+  final salon = configuredName.trim().isEmpty ? 'Salon' : configuredName.trim();
+  if (playback == null) return salon;
+  final active = (playback.deviceName ?? '').trim();
+  if (playback.onNest) {
+    // Toujours afficher le Nest configuré (Salon), pas une autre enceinte.
+    if (active.isEmpty) return salon;
+    final a = active.toLowerCase();
+    final s = salon.toLowerCase();
+    if (a == s || a.contains(s) || s.contains(a)) return salon;
+    // Autre enceinte Connect active → on le dit clairement.
+    return 'Sur $active';
+  }
+  if (hasTrack && active.isNotEmpty) return active;
+  return salon;
+}
+
 /// Page plein écran Spotify → Nest + navigateur de playlists.
 class MusicPage extends StatefulWidget {
   const MusicPage({
@@ -180,9 +201,11 @@ class _MusicPageState extends State<MusicPage> {
               _StatusPill(
                 label: !widget.configured
                     ? 'Spotify à configurer'
-                    : (p?.onNest == true
-                        ? widget.nestName
-                        : (p?.deviceName ?? widget.nestName)),
+                    : _nestPillLabel(
+                        configuredName: widget.nestName,
+                        playback: p,
+                        hasTrack: hasTrack,
+                      ),
                 ok: widget.configured && err == null,
                 warn: widget.configured && p != null && !p.onNest && hasTrack,
               ),

@@ -218,8 +218,21 @@ class NestMusicService {
   }
 
   String get deviceName => config.nestDeviceName.trim().isEmpty
-      ? 'Salon Benjamin'
+      ? 'Salon'
       : config.nestDeviceName.trim();
+
+  bool _nameLooksLikeConfiguredNest(String raw) {
+    final a = raw.trim().toLowerCase();
+    final b = deviceName.toLowerCase();
+    if (a.isEmpty || b.isEmpty) return false;
+    if (a == b) return true;
+    if (a.contains(b) || b.contains(a)) return true;
+    // « Salon » seul matche « Nest Salon », « Google Nest Salon », etc.
+    if (b == 'salon' && a.contains('salon') && !a.contains('chambre')) {
+      return true;
+    }
+    return false;
+  }
 
   bool get isConfigured =>
       config.spotifyClientId.trim().isNotEmpty &&
@@ -867,7 +880,6 @@ class NestMusicService {
 
   Future<void> pause() async {
     await _ensureToken();
-    // Sans device_id = pause sur la lecture active (Nest déjà en cours).
     Future<http.Response> put([String? deviceId]) {
       final uri = Uri.parse('https://api.spotify.com/v1/me/player/pause');
       return http
@@ -880,10 +892,14 @@ class NestMusicService {
           .timeout(const Duration(seconds: 12));
     }
 
-    var res = await put();
+    // Cast téléphone → Nest : cible le Nest Salon, pas le smartphone.
+    try {
+      await _ensureNestIsActiveTarget();
+    } catch (_) {}
+    final nestId = await _resolveDeviceId(preferActive: true);
+    var res = await put(nestId);
     if (res.statusCode >= 300 && res.statusCode != 204) {
-      final nestId = await _resolveDeviceId(preferActive: true);
-      res = await put(nestId);
+      res = await put();
     }
     if (res.statusCode >= 300 && res.statusCode != 204) {
       throw StateError(_spotifyErr(res));
@@ -924,10 +940,13 @@ class NestMusicService {
           .timeout(const Duration(seconds: 12));
     }
 
-    var res = await put();
+    try {
+      await _ensureNestIsActiveTarget();
+    } catch (_) {}
+    final nest = await _resolveDeviceId(preferActive: true);
+    var res = await put(nest);
     if (res.statusCode >= 300 && res.statusCode != 204) {
-      final nest = await _resolveDeviceId(preferActive: true);
-      res = await put(nest);
+      res = await put();
     }
     if (res.statusCode >= 300 && res.statusCode != 204) {
       throw StateError(_spotifyErr(res));
@@ -963,17 +982,20 @@ class NestMusicService {
           .timeout(const Duration(seconds: 12));
     }
 
-    var res = await put();
+    try {
+      await _ensureNestIsActiveTarget();
+    } catch (_) {}
+    final nest = await _resolveDeviceId(preferActive: true);
+    var res = await put(nest);
     if (res.statusCode >= 300 && res.statusCode != 204) {
-      final nest = await _resolveDeviceId(preferActive: true);
-      res = await put(nest);
+      res = await put();
     }
     if (res.statusCode >= 300 && res.statusCode != 204) {
       throw StateError(_spotifyErr(res));
     }
   }
 
-  /// Skip sur la lecture active ; fallback enceinte si besoin.
+  /// Skip sur le Nest Salon ; fallback lecture active.
   Future<void> _skip(String action) async {
     await _ensureToken();
     Future<http.Response> post([String? deviceId]) {
@@ -988,35 +1010,55 @@ class NestMusicService {
           .timeout(const Duration(seconds: 12));
     }
 
-    var res = await post();
+    try {
+      await _ensureNestIsActiveTarget();
+    } catch (_) {}
+    final id = await _resolveDeviceId(preferActive: true);
+    var res = await post(id);
     if (res.statusCode >= 300 && res.statusCode != 204) {
-      final id = await _resolveDeviceId(preferActive: true);
-      res = await post(id);
+      res = await post();
     }
     if (res.statusCode >= 300 && res.statusCode != 204) {
       throw StateError(_spotifyErr(res));
     }
   }
 
-  /// Id de l’enceinte à contrôler : lecture active → cache → nom → 1re enceinte.
+  /// Id de l’enceinte à contrôler : Nest Salon configuré en priorité.
+  /// (Évite de piloter « chambre » ou le téléphone après un cast.)
   Future<String> _resolveDeviceId({bool preferActive = true}) async {
     if (preferActive) {
       try {
         final active = await _activeSpeakerFromPlayer();
-        if (active != null) {
+        if (active != null && _nameLooksLikeConfiguredNest(active.name)) {
           await _remember(active.id, nameHint: active.name);
           return active.id;
         }
       } catch (_) {}
     }
-    final cached = _deviceId?.trim() ?? '';
-    if (cached.isNotEmpty) return cached;
     final remembered = config.spotifyNestDeviceId.trim();
     if (remembered.isNotEmpty) {
       _deviceId = remembered;
       return remembered;
     }
-    return (await _findNestDevice(forceRefresh: true)).id;
+    final cached = _deviceId?.trim() ?? '';
+    if (cached.isNotEmpty) return cached;
+    final found = await _findNestDeviceWithWake();
+    await _remember(found.id, nameHint: found.name);
+    return found.id;
+  }
+
+  /// Si la lecture est sur téléphone / PC, bascule vers le Nest Salon.
+  Future<void> _ensureNestIsActiveTarget() async {
+    try {
+      final active = await _activeSpeakerFromPlayer();
+      if (active != null && _nameLooksLikeConfiguredNest(active.name)) {
+        await _remember(active.id, nameHint: active.name);
+        return;
+      }
+    } catch (_) {}
+    final nest = await _findNestDeviceWithWake();
+    await _transferTo(nest.id, play: true);
+    await _remember(nest.id, nameHint: nest.name);
   }
 
   /// Enceinte déjà en lecture / pause sur le compte Spotify (pas téléphone / PC).
@@ -1281,12 +1323,14 @@ class NestMusicService {
 
   Future<void> _remember(String id, {String? nameHint}) async {
     if (id.isEmpty) return;
+    // Ne mémorise que le Nest Salon configuré (pas chambre / autre enceinte).
+    if (nameHint != null &&
+        nameHint.trim().isNotEmpty &&
+        !_nameLooksLikeConfiguredNest(nameHint)) {
+      return;
+    }
     _deviceId = id;
-    final sameId = id == config.spotifyNestDeviceId;
-    final sameName = nameHint == null ||
-        nameHint.trim().isEmpty ||
-        nameHint.trim() == config.nestDeviceName.trim();
-    if (sameId && sameName) return;
+    if (id == config.spotifyNestDeviceId) return;
     final cb = onRememberNestId;
     if (cb != null) {
       try {

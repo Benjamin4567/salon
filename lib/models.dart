@@ -1395,6 +1395,7 @@ class LsMatch {
     this.firstHalfEndTime,
     this.secondHalfStartTime,
     this.secondHalfEndTime,
+    this.officialClock = '',
   });
 
   final String? id;
@@ -1420,6 +1421,8 @@ class LsMatch {
   final DateTime? firstHalfEndTime;
   final DateTime? secondHalfStartTime;
   final DateTime? secondHalfEndTime;
+  /// Chrono officiel (ESPN / feed fiable), ex. `67'` ou `45'+2'`.
+  final String officialClock;
 
   static const lsName = 'FC Lausanne-Sport';
 
@@ -1498,18 +1501,21 @@ class LsMatch {
   /// Chrono live (ex. `67'`, `MT`) pour le bandeau veille.
   String get liveClockLabel {
     if (!isLive) return '';
-    final now = DateTime.now();
+    final official = officialClock.trim();
+    if (official.isNotEmpty) return official;
+    // Secours Aico (horodatages de mi-temps) si ESPN indisponible.
     switch (phase) {
       case LsMatchPhase.halfTime:
         return 'MT';
       case LsMatchPhase.firstHalf:
         final start = firstHalfStartTime ?? date;
-        final min = now.difference(start).inMinutes.clamp(0, 45);
+        final min = DateTime.now().difference(start).inMinutes.clamp(0, 45);
         return "$min'";
       case LsMatchPhase.secondHalf:
         final start = secondHalfStartTime;
-        if (start == null) return "2e";
-        final min = (45 + now.difference(start).inMinutes).clamp(45, 95);
+        if (start == null) return '2e';
+        final min =
+            (45 + DateTime.now().difference(start).inMinutes).clamp(45, 95);
         return "$min'";
       case LsMatchPhase.finished:
         return '';
@@ -1558,6 +1564,7 @@ class LsMatch {
     bool clearFirstHalfEndTime = false,
     bool clearSecondHalfStartTime = false,
     bool clearSecondHalfEndTime = false,
+    String? officialClock,
   }) {
     return LsMatch(
       id: id ?? this.id,
@@ -1591,6 +1598,7 @@ class LsMatch {
       secondHalfEndTime: clearSecondHalfEndTime
           ? null
           : (secondHalfEndTime ?? this.secondHalfEndTime),
+      officialClock: officialClock ?? this.officialClock,
     );
   }
 }
@@ -1672,6 +1680,9 @@ class HockeyMatch {
     this.homeLogoUrl = '',
     this.awayLogoUrl = '',
     this.competition = '',
+    this.officialPeriod = '',
+    this.officialClock = '',
+    this.gameTimeMinutes,
   });
 
   static const frTeamId = '103138';
@@ -1695,6 +1706,12 @@ class HockeyMatch {
   final String awayLogoUrl;
   /// Ex. `CHL`, `NL` — vide = NL historique.
   final String competition;
+  /// Période officielle (SIHF / NL), ex. `P2` / `Pause`.
+  final String officialPeriod;
+  /// Chrono officiel dans la période (si dispo).
+  final String officialClock;
+  /// Minutes écoulées (NL `gameTime`), pour dériver période/chrono.
+  final int? gameTimeMinutes;
 
   bool get isChl {
     final c = competition.toLowerCase();
@@ -1777,12 +1794,16 @@ class HockeyMatch {
   /// Période live : `P1` / `P2` / `P3` / `Pause` / `PR`.
   String get livePeriodLabel {
     if (!isLive) return '';
+    final official = officialPeriod.trim();
+    if (official.isNotEmpty) return official;
+
     final s = status.toLowerCase();
     final m = RegExp(r'(?:period|période|p)\s*([1-3])').firstMatch(s);
     if (m != null) return 'P${m.group(1)}';
     if (s.contains('intermission') ||
         s.contains('pause') ||
-        s.contains('break')) {
+        s.contains('break') ||
+        s.contains('drittelpause')) {
       return 'Pause';
     }
     if (isOvertime || s.contains('overtime') || s.contains('prolong')) {
@@ -1791,29 +1812,62 @@ class HockeyMatch {
     if (isShootout || s.contains('shootout') || s.contains('fusillade')) {
       return 'TAB';
     }
-    final elapsed = DateTime.now().difference(date).inMinutes;
-    if (elapsed < 0) return 'P1';
-    if (elapsed < 22) return 'P1';
-    if (elapsed < 28) return 'Pause';
-    if (elapsed < 50) return 'P2';
-    if (elapsed < 56) return 'Pause';
-    if (elapsed < 80) return 'P3';
-    return 'P3';
+
+    final gt = gameTimeMinutes;
+    if (gt != null && gt > 0) {
+      if (gt >= 60) return isOvertime ? 'PR' : 'P3';
+      if (gt == 20 || gt == 40) return 'Pause';
+      if (gt < 20) return 'P1';
+      if (gt < 40) return 'P2';
+      return 'P3';
+    }
+    // Pas d’invention murale : période inconnue.
+    return '';
   }
 
-  /// Chrono approximatif dans la période (mm:ss depuis le début de période).
+  /// Chrono dans la période — uniquement si source fiable (NL / SIHF).
   String get liveClockLabel {
     if (!isLive) return '';
-    final elapsed = DateTime.now().difference(date);
-    if (elapsed.isNegative) return '00:00';
-    var sec = elapsed.inSeconds;
-    // Retire pauses approximatives entre périodes (~6 min).
-    if (sec > 22 * 60) sec -= 6 * 60;
-    if (sec > 44 * 60) sec -= 6 * 60;
-    final inPeriod = sec % (20 * 60);
-    final mm = (inPeriod ~/ 60).clamp(0, 19);
-    final ss = inPeriod % 60;
-    return '${mm.toString().padLeft(2, '0')}:${ss.toString().padLeft(2, '0')}';
+    final official = officialClock.trim();
+    if (official.isNotEmpty) return official;
+    final gt = gameTimeMinutes;
+    if (gt == null || gt <= 0) return '';
+    if (gt == 20 || gt == 40 || gt >= 60) return '';
+    final inPeriod = gt % 20;
+    return "$inPeriod'";
+  }
+
+  HockeyMatch copyWith({
+    String? status,
+    int? homeScore,
+    int? awayScore,
+    bool? isOvertime,
+    bool? isShootout,
+    String? officialPeriod,
+    String? officialClock,
+    int? gameTimeMinutes,
+  }) {
+    return HockeyMatch(
+      id: id,
+      date: date,
+      homeName: homeName,
+      awayName: awayName,
+      homeShort: homeShort,
+      awayShort: awayShort,
+      status: status ?? this.status,
+      homeScore: homeScore ?? this.homeScore,
+      awayScore: awayScore ?? this.awayScore,
+      isOvertime: isOvertime ?? this.isOvertime,
+      isShootout: isShootout ?? this.isShootout,
+      isExhibition: isExhibition,
+      arena: arena,
+      homeLogoUrl: homeLogoUrl,
+      awayLogoUrl: awayLogoUrl,
+      competition: competition,
+      officialPeriod: officialPeriod ?? this.officialPeriod,
+      officialClock: officialClock ?? this.officialClock,
+      gameTimeMinutes: gameTimeMinutes ?? this.gameTimeMinutes,
+    );
   }
 }
 
