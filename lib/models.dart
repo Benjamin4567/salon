@@ -1825,16 +1825,24 @@ class HockeyMatch {
     return '';
   }
 
-  /// Chrono dans la période — uniquement si source fiable (NL / SIHF).
+  /// Chrono restant dans la période (décompte), dérivé du temps déjà joué (NL).
+  /// Période = 20 min ; prolongation régulière ≈ 5 min.
   String get liveClockLabel {
     if (!isLive) return '';
     final official = officialClock.trim();
     if (official.isNotEmpty) return official;
     final gt = gameTimeMinutes;
     if (gt == null || gt <= 0) return '';
-    if (gt == 20 || gt == 40 || gt >= 60) return '';
-    final inPeriod = gt % 20;
-    return "$inPeriod'";
+    // Fin de période / fin du temps réglementaire → pas de chrono.
+    if (gt == 20 || gt == 40 || gt == 60) return '';
+    if (gt > 60) {
+      final otElapsed = gt - 60;
+      final rem = (5 - otElapsed).clamp(0, 5);
+      return '${rem.toString().padLeft(2, '0')}:00';
+    }
+    final elapsedInPeriod = gt % 20;
+    final remaining = (20 - elapsedInPeriod).clamp(0, 20);
+    return '${remaining.toString().padLeft(2, '0')}:00';
   }
 
   HockeyMatch copyWith({

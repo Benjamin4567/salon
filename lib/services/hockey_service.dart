@@ -156,10 +156,7 @@ class HockeyService {
     final period = _periodFromStatusText(status).isNotEmpty
         ? _periodFromStatusText(status)
         : _periodFromGameTime(gameTime, ot: ov['isOvertime'] == true);
-    String clock = '';
-    if (gameTime != null && gameTime > 0 && gameTime != 20 && gameTime != 40 && gameTime < 60) {
-      clock = "${gameTime % 20}'";
-    }
+    // Chrono affiché = décompte (calculé dans HockeyMatch.liveClockLabel).
     return g.copyWith(
       status: status.isNotEmpty ? status : g.status,
       homeScore: _int(ov['homeTeamResult']) ?? g.homeScore,
@@ -167,7 +164,7 @@ class HockeyService {
       isOvertime: ov['isOvertime'] == true,
       isShootout: ov['isShootout'] == true,
       officialPeriod: period,
-      officialClock: clock,
+      officialClock: '',
       gameTimeMinutes: gameTime,
     );
   }
