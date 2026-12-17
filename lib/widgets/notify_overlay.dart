@@ -36,10 +36,14 @@ class _NotifyOverlayState extends State<NotifyOverlay>
       vsync: this,
       duration: const Duration(milliseconds: 520),
     )..forward();
-    _auto = Timer(
-      Duration(seconds: widget.notification.displaySeconds),
-      _dismiss,
-    );
+    // Sticky (Nala, etc.) : uniquement croix ou bouton d’action.
+    if (!widget.notification.sticky &&
+        widget.notification.displaySeconds > 0) {
+      _auto = Timer(
+        Duration(seconds: widget.notification.displaySeconds),
+        _dismiss,
+      );
+    }
   }
 
   @override

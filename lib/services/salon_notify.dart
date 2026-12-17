@@ -9,6 +9,7 @@ class SalonNotification {
     this.iconKey,
     this.priority = 3,
     this.displaySeconds = 10,
+    this.sticky = false,
     this.actionId,
     this.actionLabel,
     DateTime? at,
@@ -20,6 +21,8 @@ class SalonNotification {
   final String? iconKey;
   final int priority;
   final int displaySeconds;
+  /// Si true : reste à l’écran jusqu’à croix / bouton d’action (pas d’auto-dismiss).
+  final bool sticky;
   /// Ex. `nala_morning` / `nala_evening` — bouton d’action sur la carte.
   final String? actionId;
   final String? actionLabel;
@@ -35,12 +38,13 @@ class SalonNotification {
     String? iconKey,
     int priority = 3,
     int displaySeconds = 10,
+    bool sticky = false,
     String? id,
     String? actionId,
     String? actionLabel,
   }) {
     final now = DateTime.now();
-    final secs = displaySeconds.clamp(4, 600);
+    final secs = sticky ? 0 : displaySeconds.clamp(4, 600);
     return SalonNotification(
       id: (id == null || id.trim().isEmpty)
           ? '${now.microsecondsSinceEpoch}'
@@ -50,6 +54,7 @@ class SalonNotification {
       iconKey: iconKey?.trim(),
       priority: priority.clamp(1, 5),
       displaySeconds: secs,
+      sticky: sticky,
       actionId: actionId?.trim(),
       actionLabel: actionLabel?.trim(),
       at: now,

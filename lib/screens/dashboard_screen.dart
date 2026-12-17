@@ -706,7 +706,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         body: body,
         iconKey: 'nala',
         priority: 4,
-        displaySeconds: 300,
+        sticky: true,
         actionId: 'nala_morning',
         actionLabel: 'Fait',
       );
@@ -717,7 +717,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         body: '75g de pâtée\nTouche Fait pour cocher la case du soir.',
         iconKey: 'nala',
         priority: 4,
-        displaySeconds: 300,
+        sticky: true,
         actionId: 'nala_evening',
         actionLabel: 'Fait',
       );
