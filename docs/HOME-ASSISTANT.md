@@ -97,7 +97,7 @@ sudo chown salon:salon /etc/salon/ha.env /var/lib/salon/ha.env
 sudo chmod 600 /etc/salon/ha.env /var/lib/salon/ha.env
 ```
 
-Le mural utilise HA en priorité (commande vérifiée + retry), puis Cast en secours.
+Le mural **poll** le statut via HA uniquement (pas de Cast périodique : une connexion Cast bippe le Nest). Les commandes utilisent HA d’abord, puis Cast en secours si HA échoue.
 
 ## Page Services — Canon + Synology SRM
 

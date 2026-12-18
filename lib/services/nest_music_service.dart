@@ -1420,11 +1420,10 @@ class NestMusicService {
     return false;
   }
 
-  /// HA (media_player.salon) puis Cast direct — session hors Spotify Connect.
+  /// Session Nest hors Spotify Connect via HA seulement.
+  /// Pas de poll Cast : `cast.wait()` bippe le Nest à chaque connexion.
   Future<NestPlayback?> _statusExternalNest() async {
-    final ha = await _statusFromHa();
-    if (ha != null) return ha;
-    return _statusFromCast();
+    return _statusFromHa();
   }
 
   Future<NestPlayback?> _statusFromHa() async {
@@ -1437,8 +1436,8 @@ class NestMusicService {
     final playing = parsed['playing'] == true;
     final title = '${parsed['title'] ?? ''}'.trim();
     final artist = '${parsed['artist'] ?? ''}'.trim();
-    final onNest = parsed['onNest'] == true ||
-        playing ||
+    // Session réelle seulement — idle vide ≠ Nest actif (sinon Cast bippe).
+    final onNest = playing ||
         title.isNotEmpty ||
         state == 'paused' ||
         state == 'playing' ||

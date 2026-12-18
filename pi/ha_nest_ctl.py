@@ -206,7 +206,9 @@ def _state_to_playback(st: dict) -> dict:
         if isinstance(duration, (int, float))
         else None,
         "appName": attrs.get("app_name"),
-        "onNest": state in ("playing", "paused", "buffering", "idle"),
+        # idle / off sans média ≠ session active (évite poll Cast qui bippe le Nest).
+        "onNest": state in ("playing", "paused", "buffering")
+        or bool(str(title or "").strip()),
         "progressReliable": True,
     }
 
