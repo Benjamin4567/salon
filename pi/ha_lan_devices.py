@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import os
 import sys
-import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -19,24 +18,33 @@ ENV_PATHS = (
     Path("/etc/salon/ha.env"),
 )
 
-PRINTER = {
-    "state": "sensor.canon_mf650c_series",
-    "toners": [
-        ("black", "sensor.canon_mf650c_series_canon_cartridge_067_black_toner"),
-        ("cyan", "sensor.canon_mf650c_series_canon_cartridge_067_cyan_toner"),
-        ("magenta", "sensor.canon_mf650c_series_canon_cartridge_067_magenta_to"),
-        ("yellow", "sensor.canon_mf650c_series_canon_cartridge_067_yellow_ton"),
-    ],
-}
+PRINTER_STATE = "sensor.canon_mf650c_series"
+PRINTER_UPTIME = "sensor.canon_mf650c_series_temps_de_fonctionnement"
+PRINTER_TONERS = [
+    ("Noir", "black", "sensor.canon_mf650c_series_canon_cartridge_067_black_toner"),
+    ("Cyan", "cyan", "sensor.canon_mf650c_series_canon_cartridge_067_cyan_toner"),
+    ("Magenta", "magenta", "sensor.canon_mf650c_series_canon_cartridge_067_magenta_to"),
+    ("Jaune", "yellow", "sensor.canon_mf650c_series_canon_cartridge_067_yellow_ton"),
+]
 
-ROUTER = {
-    "wan": "sensor.synology_srm_etat_du_reseau_etendu_wan",
-    "wan_binary": "binary_sensor.synology_srm_etat_du_reseau_etendu_wan",
-    "ip": "sensor.synology_srm_ip_externe",
-    "uptime_days": "sensor.synology_srm_temps_de_fonctionnement",
-    "down": "sensor.synology_srm_vitesse_de_telechargement",
-    "up": "sensor.synology_srm_vitesse_de_televersement",
-}
+ROUTER_ENTITIES = [
+    ("État WAN", "sensor.synology_srm_etat_du_reseau_etendu_wan", None),
+    ("WAN (binaire)", "binary_sensor.synology_srm_etat_du_reseau_etendu_wan", "connectivity"),
+    ("IP externe", "sensor.synology_srm_ip_externe", None),
+    ("Uptime", "sensor.synology_srm_temps_de_fonctionnement", "uptime"),
+    ("↓ Débit", "sensor.synology_srm_vitesse_de_telechargement", "kib"),
+    ("↑ Débit", "sensor.synology_srm_vitesse_de_televersement", "kib"),
+    ("↓ sans QoS", "sensor.synology_srm_vitesse_de_telechargement_sans_gestion_des_depassements", "kib"),
+    ("↑ sans QoS", "sensor.synology_srm_vitesse_de_televersement_sans_gestion_des_depassements", "kib"),
+    ("Données reçues", "sensor.synology_srm_donnees_recues", "bytes"),
+    ("Données envoyées", "sensor.synology_srm_donnees_envoyees", "bytes"),
+    ("Paquets reçus", "sensor.synology_srm_paquets_recus", "packets"),
+    ("Paquets envoyés", "sensor.synology_srm_paquets_envoyes", "packets"),
+    ("↓ paquets/s", "sensor.synology_srm_vitesse_de_telechargement_des_paquets", "pps"),
+    ("↑ paquets/s", "sensor.synology_srm_vitesse_de_televersement_des_paquets", "pps"),
+    ("↓ paquets/s sans QoS", "sensor.synology_srm_vitesse_de_telechargement_des_paquets_sans_gestion_des_depassements", "pps"),
+    ("↑ paquets/s sans QoS", "sensor.synology_srm_vitesse_de_televersement_des_paquets_sans_gestion_des_depassements", "pps"),
+]
 
 
 def _emit(payload: dict) -> None:
@@ -95,17 +103,43 @@ def _num(st: dict | None) -> float | None:
         return None
 
 
-def _fmt_kib_s(v: float | None) -> str | None:
+def _fmt_kib_s(v: float | None) -> str:
     if v is None:
-        return None
+        return "—"
     if v >= 1024:
         return f"{v / 1024:.1f} MiB/s"
     return f"{v:.0f} KiB/s"
 
 
-def _fmt_uptime_days(days: float | None) -> str | None:
+def _fmt_bytes(v: float | None) -> str:
+    if v is None:
+        return "—"
+    units = ["B", "KiB", "MiB", "GiB", "TiB"]
+    x = float(v)
+    i = 0
+    while x >= 1024 and i < len(units) - 1:
+        x /= 1024
+        i += 1
+    if i == 0:
+        return f"{int(x)} {units[i]}"
+    return f"{x:.1f} {units[i]}"
+
+
+def _fmt_packets(v: float | None) -> str:
+    if v is None:
+        return "—"
+    return f"{int(v):,}".replace(",", " ")
+
+
+def _fmt_pps(v: float | None) -> str:
+    if v is None:
+        return "—"
+    return f"{v:.0f} /s"
+
+
+def _fmt_uptime_days(days: float | None) -> str:
     if days is None:
-        return None
+        return "—"
     d = int(days)
     h = int((days - d) * 24)
     if d <= 0:
@@ -113,53 +147,126 @@ def _fmt_uptime_days(days: float | None) -> str | None:
     return f"{d} j {h} h"
 
 
+def _fmt_ts(raw: str | None) -> str:
+    if not raw or raw in ("unknown", "unavailable"):
+        return "—"
+    # 2026-10-08T15:41:59+00:00 → date courte
+    try:
+        return raw.replace("T", " ")[:19]
+    except Exception:
+        return raw
+
+
+def _detail(label: str, value: str, *, icon: str | None = None) -> dict:
+    out = {"label": label, "value": value}
+    if icon:
+        out["icon"] = icon
+    return out
+
+
 def _printer(states: dict[str, dict]) -> dict:
-    st = states.get(PRINTER["state"])
+    st = states.get(PRINTER_STATE)
     state = str((st or {}).get("state") or "unknown")
+    attrs = (st or {}).get("attributes") or {}
+    info = str(attrs.get("info") or "Canon MF650C Series")
     toners = []
-    for color, eid in PRINTER["toners"]:
-        pct = _num(states.get(eid))
-        toners.append(
-            {
-                "color": color,
-                "percent": int(pct) if pct is not None else None,
-            }
-        )
-    label = {
+    state_label = {
         "idle": "Inactif",
         "printing": "Impression",
         "stopped": "Arrêté",
         "unavailable": "Indisponible",
         "unknown": "Inconnu",
     }.get(state.lower(), state)
+    details = [
+        _detail("Modèle", info, icon="print"),
+        _detail("État", state_label, icon="info"),
+        _detail(
+            "Temps de fonctionnement",
+            _fmt_ts(str((states.get(PRINTER_UPTIME) or {}).get("state") or "")),
+            icon="schedule",
+        ),
+        _detail("Intégration", "IPP (Home Assistant)", icon="link"),
+    ]
+    for label, color, eid in PRINTER_TONERS:
+        sensor = states.get(eid) or {}
+        pct = _num(sensor)
+        sattrs = sensor.get("attributes") or {}
+        low = sattrs.get("marker_low_level")
+        toners.append(
+            {
+                "color": color,
+                "label": label,
+                "percent": int(pct) if pct is not None else None,
+                "lowLevel": int(low) if isinstance(low, (int, float)) else 7,
+            }
+        )
+        details.append(
+            _detail(
+                f"Toner {label}",
+                f"{int(pct)} %" if pct is not None else "—",
+                icon="toner",
+            )
+        )
+        if isinstance(low, (int, float)):
+            details.append(
+                _detail(f"Seuil bas {label}", f"{int(low)} %", icon="warning")
+            )
+
     ok = state.lower() not in ("unavailable", "unknown", "offline")
     return {
         "id": "canon_mf650",
         "name": "Canon MF650C",
         "kind": "printer",
         "state": state,
-        "stateLabel": label,
+        "stateLabel": state_label,
         "ok": ok,
+        "subtitle": info,
         "toners": toners,
+        "details": details,
     }
 
 
 def _router(states: dict[str, dict]) -> dict:
-    wan = str((states.get(ROUTER["wan"]) or {}).get("state") or "")
-    wan_bin = str((states.get(ROUTER["wan_binary"]) or {}).get("state") or "")
-    ip = str((states.get(ROUTER["ip"]) or {}).get("state") or "").strip()
+    wan = str((states.get("sensor.synology_srm_etat_du_reseau_etendu_wan") or {}).get("state") or "")
+    wan_bin = str(
+        (states.get("binary_sensor.synology_srm_etat_du_reseau_etendu_wan") or {}).get("state") or ""
+    )
+    ip = str((states.get("sensor.synology_srm_ip_externe") or {}).get("state") or "").strip()
     if ip in ("unknown", "unavailable", "None"):
         ip = ""
-    down = _num(states.get(ROUTER["down"]))
-    up = _num(states.get(ROUTER["up"]))
-    uptime = _num(states.get(ROUTER["uptime_days"]))
+    down = _num(states.get("sensor.synology_srm_vitesse_de_telechargement"))
+    up = _num(states.get("sensor.synology_srm_vitesse_de_televersement"))
+    uptime = _num(states.get("sensor.synology_srm_temps_de_fonctionnement"))
     connected = wan.lower() == "connected" or wan_bin == "on"
+
+    details = []
+    for label, eid, kind in ROUTER_ENTITIES:
+        st = states.get(eid)
+        raw = str((st or {}).get("state") or "")
+        if kind == "kib":
+            value = _fmt_kib_s(_num(st))
+        elif kind == "bytes":
+            value = _fmt_bytes(_num(st))
+        elif kind == "packets":
+            value = _fmt_packets(_num(st))
+        elif kind == "pps":
+            value = _fmt_pps(_num(st))
+        elif kind == "uptime":
+            value = _fmt_uptime_days(_num(st))
+        elif kind == "connectivity":
+            value = "Connecté" if raw == "on" else ("Coupé" if raw == "off" else raw or "—")
+        else:
+            value = raw if raw and raw not in ("unknown", "unavailable") else "—"
+            if label == "État WAN" and value.lower() == "connected":
+                value = "Connecté"
+        details.append(_detail(label, value))
+
     return {
         "id": "synology_srm",
         "name": "Synology SRM",
         "kind": "router",
         "ok": connected,
-        "wan": wan or ("Connecté" if connected else "Coupé"),
+        "wan": "Connecté" if connected else (wan or "Coupé"),
         "wanConnected": connected,
         "externalIp": ip or None,
         "downloadKibs": down,
@@ -168,6 +275,8 @@ def _router(states: dict[str, dict]) -> dict:
         "uploadLabel": _fmt_kib_s(up),
         "uptimeDays": uptime,
         "uptimeLabel": _fmt_uptime_days(uptime),
+        "subtitle": "Synology Inc. · UPnP/IGD",
+        "details": details,
     }
 
 

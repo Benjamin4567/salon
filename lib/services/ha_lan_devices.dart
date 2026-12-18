@@ -1,11 +1,47 @@
 import 'dart:convert';
 import 'dart:io';
 
+class HaDetailRow {
+  const HaDetailRow({required this.label, required this.value, this.icon});
+
+  final String label;
+  final String value;
+  final String? icon;
+
+  factory HaDetailRow.fromJson(Map<String, dynamic> json) {
+    return HaDetailRow(
+      label: '${json['label'] ?? ''}',
+      value: '${json['value'] ?? '—'}',
+      icon: '${json['icon'] ?? ''}'.trim().isEmpty
+          ? null
+          : '${json['icon']}'.trim(),
+    );
+  }
+}
+
 class HaTonerLevel {
-  const HaTonerLevel({required this.color, this.percent});
+  const HaTonerLevel({
+    required this.color,
+    this.label,
+    this.percent,
+    this.lowLevel,
+  });
 
   final String color;
+  final String? label;
   final int? percent;
+  final int? lowLevel;
+
+  factory HaTonerLevel.fromJson(Map<String, dynamic> json) {
+    return HaTonerLevel(
+      color: '${json['color'] ?? ''}',
+      label: '${json['label'] ?? ''}'.trim().isEmpty
+          ? null
+          : '${json['label']}'.trim(),
+      percent: (json['percent'] as num?)?.toInt(),
+      lowLevel: (json['lowLevel'] as num?)?.toInt(),
+    );
+  }
 }
 
 class HaPrinterStatus {
@@ -14,28 +50,36 @@ class HaPrinterStatus {
     required this.state,
     required this.stateLabel,
     required this.ok,
+    this.subtitle,
     this.toners = const [],
+    this.details = const [],
   });
 
   final String name;
   final String state;
   final String stateLabel;
   final bool ok;
+  final String? subtitle;
   final List<HaTonerLevel> toners;
+  final List<HaDetailRow> details;
 
   factory HaPrinterStatus.fromJson(Map<String, dynamic> json) {
-    final raw = json['toners'];
     final toners = <HaTonerLevel>[];
-    if (raw is List) {
-      for (final e in raw) {
-        if (e is! Map) continue;
-        final m = Map<String, dynamic>.from(e);
-        toners.add(
-          HaTonerLevel(
-            color: '${m['color'] ?? ''}',
-            percent: (m['percent'] as num?)?.toInt(),
-          ),
-        );
+    final rawT = json['toners'];
+    if (rawT is List) {
+      for (final e in rawT) {
+        if (e is Map) {
+          toners.add(HaTonerLevel.fromJson(Map<String, dynamic>.from(e)));
+        }
+      }
+    }
+    final details = <HaDetailRow>[];
+    final rawD = json['details'];
+    if (rawD is List) {
+      for (final e in rawD) {
+        if (e is Map) {
+          details.add(HaDetailRow.fromJson(Map<String, dynamic>.from(e)));
+        }
       }
     }
     return HaPrinterStatus(
@@ -43,7 +87,11 @@ class HaPrinterStatus {
       state: '${json['state'] ?? ''}',
       stateLabel: '${json['stateLabel'] ?? json['state'] ?? ''}',
       ok: json['ok'] == true,
+      subtitle: '${json['subtitle'] ?? ''}'.trim().isEmpty
+          ? null
+          : '${json['subtitle']}'.trim(),
       toners: toners,
+      details: details,
     );
   }
 }
@@ -58,6 +106,8 @@ class HaRouterStatus {
     this.downloadLabel,
     this.uploadLabel,
     this.uptimeLabel,
+    this.subtitle,
+    this.details = const [],
   });
 
   final String name;
@@ -68,8 +118,19 @@ class HaRouterStatus {
   final String? downloadLabel;
   final String? uploadLabel;
   final String? uptimeLabel;
+  final String? subtitle;
+  final List<HaDetailRow> details;
 
   factory HaRouterStatus.fromJson(Map<String, dynamic> json) {
+    final details = <HaDetailRow>[];
+    final rawD = json['details'];
+    if (rawD is List) {
+      for (final e in rawD) {
+        if (e is Map) {
+          details.add(HaDetailRow.fromJson(Map<String, dynamic>.from(e)));
+        }
+      }
+    }
     return HaRouterStatus(
       name: '${json['name'] ?? 'Routeur'}',
       ok: json['ok'] == true,
@@ -87,6 +148,10 @@ class HaRouterStatus {
       uptimeLabel: '${json['uptimeLabel'] ?? ''}'.trim().isEmpty
           ? null
           : '${json['uptimeLabel']}'.trim(),
+      subtitle: '${json['subtitle'] ?? ''}'.trim().isEmpty
+          ? null
+          : '${json['subtitle']}'.trim(),
+      details: details,
     );
   }
 }
