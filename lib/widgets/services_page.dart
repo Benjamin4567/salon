@@ -65,20 +65,20 @@ class ServicesPage extends StatelessWidget {
                 )
               : LayoutBuilder(
                   builder: (context, constraints) {
-                    final wide = constraints.maxWidth >= 720;
-                    final cols = wide
-                        ? (cards.length <= 2 ? 2 : 2)
-                        : (cards.length == 1 ? 1 : 2);
-                    return GridView.builder(
+                    const gap = 12.0;
+                    final cols = constraints.maxWidth >= 560 ? 2 : 1;
+                    final cardW =
+                        (constraints.maxWidth - gap * (cols - 1)) / cols;
+                    return SingleChildScrollView(
                       padding: EdgeInsets.zero,
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: cols,
-                        mainAxisSpacing: 12,
-                        crossAxisSpacing: 12,
-                        childAspectRatio: wide ? 1.55 : 1.25,
+                      child: Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: [
+                          for (final c in cards)
+                            SizedBox(width: cardW, child: c),
+                        ],
                       ),
-                      itemCount: cards.length,
-                      itemBuilder: (context, i) => cards[i],
                     );
                   },
                 ),
@@ -302,9 +302,9 @@ class _GlassDeviceCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Expanded(child: body),
+                  body,
                   if (footer != null) ...[
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     footer!,
                   ],
                 ],
@@ -341,6 +341,7 @@ class _PrinterCard extends StatelessWidget {
       accent: accent,
       onTap: () => showHaPrinterDetailSheet(context, printer: printer),
       body: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           for (final t in printer.toners.take(4))
             Padding(
@@ -405,6 +406,7 @@ class _RouterCard extends StatelessWidget {
       onTap: () => showHaRouterDetailSheet(context, router: router),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             router.externalIp == null || router.externalIp == '0.0.0.0'
@@ -483,10 +485,11 @@ class _ServiceCard extends StatelessWidget {
       accent: accent,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             desc,
-            maxLines: 2,
+            maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.55),
@@ -494,7 +497,7 @@ class _ServiceCard extends StatelessWidget {
               height: 1.25,
             ),
           ),
-          const Spacer(),
+          const SizedBox(height: 8),
           Text(
             hostLabel,
             maxLines: 1,

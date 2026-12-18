@@ -1166,6 +1166,11 @@ Content-Type: application/json
 
       <section class="panel" id="panel-display" data-title="Affichage">
         <div class="card">
+          <h2>Menu du mural</h2>
+          <p class="lead">Active / désactive les pages et change l’ordre (flèches). Accueil reste toujours visible.</p>
+          <div id="menuPages"></div>
+        </div>
+        <div class="card">
           <h2>Blocs du tableau</h2>
           <p class="lead">Choisis ce qui apparaît sur le mur.</p>
           <label class="inline"><input id="showMusic" type="checkbox"/> Barre musique</label>
@@ -1329,7 +1334,97 @@ let devices = [];
 let announcements = [];
 let monitoredServices = [];
 let calendars = [];
+let menuPages = [];
 let selectedSsid = '';
+
+const DEFAULT_MENU_PAGES = [
+  { id: 'home', enabled: true, label: 'Accueil' },
+  { id: 'agenda', enabled: true, label: 'Agenda' },
+  { id: 'weather', enabled: true, label: 'Météo' },
+  { id: 'music', enabled: true, label: 'Musique' },
+  { id: 'sports', enabled: true, label: 'Sports' },
+  { id: 'nala', enabled: true, label: 'Nala' },
+  { id: 'announce', enabled: true, label: 'Annonces' },
+  { id: 'services', enabled: true, label: 'Services' },
+];
+
+function menuPageLabel(id) {
+  const hit = DEFAULT_MENU_PAGES.find(p => p.id === id);
+  return hit ? hit.label : id;
+}
+
+function normalizeMenuPages(raw) {
+  const seen = new Set();
+  const out = [];
+  (Array.isArray(raw) ? raw : []).forEach(p => {
+    const id = String(p?.id || '').trim().toLowerCase();
+    if (!id || seen.has(id)) return;
+    if (!DEFAULT_MENU_PAGES.some(d => d.id === id)) return;
+    seen.add(id);
+    out.push({ id, enabled: id === 'home' ? true : p.enabled !== false });
+  });
+  DEFAULT_MENU_PAGES.forEach(d => {
+    if (!seen.has(d.id)) out.push({ id: d.id, enabled: true });
+  });
+  // Accueil toujours en tête et activé.
+  const home = out.find(p => p.id === 'home') || { id: 'home', enabled: true };
+  home.enabled = true;
+  return [home, ...out.filter(p => p.id !== 'home')];
+}
+
+function renderMenuPages() {
+  const root = $('menuPages');
+  if (!root) return;
+  root.innerHTML = '';
+  menuPages.forEach((p, i) => {
+    const row = document.createElement('div');
+    row.className = 'card';
+    row.style.cssText = 'padding:10px 12px;margin:0 0 8px;display:flex;align-items:center;gap:10px;';
+    const isHome = p.id === 'home';
+    row.innerHTML =
+      '<label class="inline" style="flex:1;margin:0">' +
+        '<input type="checkbox" data-mp-en="' + i + '"' + (p.enabled ? ' checked' : '') + (isHome ? ' disabled' : '') + '/> ' +
+        '<strong>' + menuPageLabel(p.id) + '</strong>' +
+        (isHome ? ' <span class="hint">(toujours visible)</span>' : '') +
+      '</label>' +
+      '<button type="button" class="btn-ghost ro-ok" data-mp-up="' + i + '" title="Monter"' + (i <= 1 ? ' disabled' : '') + '>↑</button>' +
+      '<button type="button" class="btn-ghost ro-ok" data-mp-dn="' + i + '" title="Descendre"' + (i === 0 || i >= menuPages.length - 1 ? ' disabled' : '') + '>↓</button>';
+    root.appendChild(row);
+  });
+  root.querySelectorAll('[data-mp-en]').forEach(inp => {
+    inp.onchange = () => {
+      const i = Number(inp.dataset.mpEn);
+      if (menuPages[i]?.id === 'home') return;
+      menuPages[i].enabled = !!inp.checked;
+    };
+  });
+  root.querySelectorAll('[data-mp-up]').forEach(btn => {
+    btn.onclick = () => {
+      const i = Number(btn.dataset.mpUp);
+      if (i <= 1) return; // index 0 = home fixe
+      const tmp = menuPages[i - 1];
+      menuPages[i - 1] = menuPages[i];
+      menuPages[i] = tmp;
+      // Garde home en 0
+      const hi = menuPages.findIndex(p => p.id === 'home');
+      if (hi > 0) {
+        const [h] = menuPages.splice(hi, 1);
+        menuPages.unshift(h);
+      }
+      renderMenuPages();
+    };
+  });
+  root.querySelectorAll('[data-mp-dn]').forEach(btn => {
+    btn.onclick = () => {
+      const i = Number(btn.dataset.mpDn);
+      if (i === 0 || i >= menuPages.length - 1) return;
+      const tmp = menuPages[i + 1];
+      menuPages[i + 1] = menuPages[i];
+      menuPages[i] = tmp;
+      renderMenuPages();
+    };
+  });
+}
 
 function toast(msg, kind) {
   const host = $('toastHost');
@@ -1725,6 +1820,7 @@ function fill(cfg) {
   monitoredServices = Array.isArray(cfg.monitoredServices)
     ? cfg.monitoredServices.map(s => ({...s, enabled: s.enabled !== false}))
     : defaultMonitoredServices();
+  menuPages = normalizeMenuPages(cfg.menuPages);
   if ($('serviceProbeSeconds')) $('serviceProbeSeconds').value = cfg.serviceProbeSeconds ?? 10;
   if ($('ntfyTopic')) $('ntfyTopic').value = cfg.ntfyTopic || '';
   if ($('ntfyToken')) $('ntfyToken').value = cfg.ntfyToken || '';
@@ -1734,6 +1830,7 @@ function fill(cfg) {
   renderDevices();
   renderAnnouncements();
   renderMonitoredServices();
+  renderMenuPages();
   updateNtfyHint();
 }
 
@@ -1834,6 +1931,10 @@ function collect() {
       icon: (s.icon || 'dns').toString().trim() || 'dns',
       description: (s.description || '').toString().trim(),
     })).filter(s => s.url),
+    menuPages: normalizeMenuPages(menuPages).map(p => ({
+      id: p.id,
+      enabled: p.id === 'home' ? true : p.enabled !== false,
+    })),
   };
   return { ..._legacyCfg, ...out, briefEnabled: false, autoShowMorningBrief: false };
 }

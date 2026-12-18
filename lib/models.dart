@@ -82,6 +82,7 @@ class AppConfig {
     this.announcements = AppConfig.defaultAnnouncements,
     this.monitoredServices = AppConfig.defaultMonitoredServices,
     this.serviceProbeSeconds = 10,
+    this.menuPages = AppConfig.defaultMenuPages,
   });
 
   final double latitude;
@@ -228,6 +229,9 @@ class AppConfig {
 
   /// Intervalle de sonde HTTP (secondes).
   final int serviceProbeSeconds;
+
+  /// Pages du menu mural (ordre + activées). Accueil toujours présent.
+  final List<MenuPageEntry> menuPages;
 
   static const defaultMonitoredServices = <MonitoredService>[
     MonitoredService(
@@ -508,6 +512,7 @@ class AppConfig {
       monitoredServices: _parseMonitoredServices(json['monitoredServices']),
       serviceProbeSeconds:
           (json['serviceProbeSeconds'] as int? ?? 10).clamp(5, 300),
+      menuPages: _parseMenuPages(json['menuPages']),
     );
   }
 
@@ -632,6 +637,7 @@ class AppConfig {
         'monitoredServices':
             monitoredServices.map((s) => s.toJson()).toList(),
         'serviceProbeSeconds': serviceProbeSeconds,
+        'menuPages': menuPages.map((p) => p.toJson()).toList(),
       };
 
   /// JSON pour l’API portail : secrets masqués (jamais renvoyés en clair).
@@ -788,6 +794,7 @@ class AppConfig {
     List<AnnouncementPreset>? announcements,
     List<MonitoredService>? monitoredServices,
     int? serviceProbeSeconds,
+    List<MenuPageEntry>? menuPages,
   }) {
     return AppConfig(
       latitude: latitude ?? this.latitude,
@@ -875,8 +882,87 @@ class AppConfig {
       monitoredServices: monitoredServices ?? this.monitoredServices,
       serviceProbeSeconds:
           serviceProbeSeconds ?? this.serviceProbeSeconds,
+      menuPages: menuPages ?? this.menuPages,
     );
   }
+
+  static const defaultMenuPages = <MenuPageEntry>[
+    MenuPageEntry(id: 'home', enabled: true),
+    MenuPageEntry(id: 'agenda', enabled: true),
+    MenuPageEntry(id: 'weather', enabled: true),
+    MenuPageEntry(id: 'music', enabled: true),
+    MenuPageEntry(id: 'sports', enabled: true),
+    MenuPageEntry(id: 'nala', enabled: true),
+    MenuPageEntry(id: 'announce', enabled: true),
+    MenuPageEntry(id: 'services', enabled: true),
+  ];
+
+  static List<MenuPageEntry> _parseMenuPages(dynamic raw) {
+    final defaults = List<MenuPageEntry>.from(defaultMenuPages);
+    if (raw is! List || raw.isEmpty) return defaults;
+    final seen = <String>{};
+    final out = <MenuPageEntry>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final parsed = MenuPageEntry.fromJson(Map<String, dynamic>.from(item));
+      if (parsed == null || seen.contains(parsed.id)) continue;
+      seen.add(parsed.id);
+      out.add(parsed);
+    }
+    // Complète les pages manquantes (nouvelles versions).
+    for (final d in defaults) {
+      if (!seen.contains(d.id)) out.add(d);
+    }
+    // Accueil toujours en premier et activé.
+    out.removeWhere((p) => p.id == 'home');
+    out.insert(0, const MenuPageEntry(id: 'home', enabled: true));
+    return out;
+  }
+
+  /// Pages affichées dans le rail (ordre portail, hors pages désactivées).
+  List<MenuPageEntry> get enabledMenuPages =>
+      menuPages.where((p) => p.enabled || p.id == 'home').toList();
+}
+
+/// Entrée du menu mural (portail : ordre + on/off).
+class MenuPageEntry {
+  const MenuPageEntry({required this.id, this.enabled = true});
+
+  final String id;
+  final bool enabled;
+
+  static MenuPageEntry? fromJson(Map<String, dynamic> json) {
+    final id = '${json['id'] ?? ''}'.trim().toLowerCase();
+    const allowed = {
+      'home',
+      'agenda',
+      'weather',
+      'music',
+      'sports',
+      'nala',
+      'announce',
+      'services',
+    };
+    if (!allowed.contains(id)) return null;
+    return MenuPageEntry(
+      id: id,
+      enabled: id == 'home' ? true : json['enabled'] != false,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'id': id, 'enabled': enabled};
+
+  String get label => switch (id) {
+        'home' => 'Accueil',
+        'agenda' => 'Agenda',
+        'weather' => 'Météo',
+        'music' => 'Musique',
+        'sports' => 'Sports',
+        'nala' => 'Nala',
+        'announce' => 'Annonces',
+        'services' => 'Services',
+        _ => id,
+      };
 }
 
 /// Service LAN surveillé (HTTP) depuis le mural / portail.
@@ -1365,6 +1451,42 @@ class CalendarEvent {
 
   bool get hasLocation =>
       location.trim().isNotEmpty || (geoLat != null && geoLon != null);
+
+  CalendarEvent copyWith({
+    DateTime? start,
+    DateTime? end,
+    String? title,
+    bool? allDay,
+    String? label,
+    String? calendarName,
+    String? location,
+    String? description,
+    String? uid,
+    String? status,
+    String? url,
+    String? organizer,
+    String? categories,
+    double? geoLat,
+    double? geoLon,
+  }) {
+    return CalendarEvent(
+      start: start ?? this.start,
+      end: end ?? this.end,
+      title: title ?? this.title,
+      allDay: allDay ?? this.allDay,
+      label: label ?? this.label,
+      calendarName: calendarName ?? this.calendarName,
+      location: location ?? this.location,
+      description: description ?? this.description,
+      uid: uid ?? this.uid,
+      status: status ?? this.status,
+      url: url ?? this.url,
+      organizer: organizer ?? this.organizer,
+      categories: categories ?? this.categories,
+      geoLat: geoLat ?? this.geoLat,
+      geoLon: geoLon ?? this.geoLon,
+    );
+  }
 }
 
 /// Phase d’un match LS (pour animations début / mi-temps / fin).

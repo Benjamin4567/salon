@@ -1054,6 +1054,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _services.updateConfig(_config);
     _restartPeriodicTimers();
     unawaited(_probeServices());
+    if (!_pageEnabled(_dashPage)) {
+      _dashPage = DashPage.home;
+    }
     if (mounted) setState(() {});
     // Debounce le rechargement réseau (évite lag à chaque save portail).
     _configDebounce?.cancel();
@@ -1281,9 +1284,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return out;
   }
 
+  bool _pageEnabled(DashPage page) {
+    final id = page.name;
+    for (final p in _config.menuPages) {
+      if (p.id == id) return p.enabled || id == 'home';
+    }
+    return true;
+  }
+
   /// Navigation depuis un bloc accueil (ou rail).
   void _openPage(DashPage page) {
     if (!mounted) return;
+    if (!_pageEnabled(page)) return;
     setState(() => _dashPage = page);
     _publishRuntime();
     _armIdle();
@@ -1292,6 +1304,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// Sortie de veille directe vers une page (sans brief).
   void _openPageFromRest(DashPage page) {
     if (!mounted) return;
+    if (!_pageEnabled(page)) return;
     if (_blackout && !_blackoutPeek) {
       _peekFromBlackout();
     }
@@ -1496,7 +1509,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         setState(() {
           // Garde l’ancien agenda si tous les iCal ont échoué.
           if (result.events.isNotEmpty || _events.isEmpty) {
-            _events = result.events;
+            _events = AgendaHelpers.dedupeIdentical(result.events);
           }
           _calendarErrors = result.errors;
           _usingDemoCalendar = !_config.hasCalendars;
@@ -2546,6 +2559,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   page: _dashPage,
                   onSelect: _openPage,
                   onRest: _enterRest,
+                  menuPages: _config.menuPages,
                 ),
                 const SizedBox(width: 10),
                 Expanded(

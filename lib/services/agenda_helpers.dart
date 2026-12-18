@@ -10,6 +10,66 @@ class AgendaHelpers {
     return n.isEmpty ? 'Agenda' : n;
   }
 
+  /// Noms d’agendas (après fusion « A · B »).
+  static List<String> calendarNames(CalendarEvent e) {
+    final raw = calendarName(e);
+    return raw
+        .split(' · ')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+  }
+
+  static bool belongsToCalendar(CalendarEvent e, String calendar) {
+    final want = calendar.trim();
+    if (want.isEmpty) return true;
+    return calendarNames(e).any((n) => n == want);
+  }
+
+  /// Fusionne les événements identiques (même titre + date/heure) issus
+  /// de plusieurs agendas — affiche les noms joints (« Papa · Maman »).
+  static List<CalendarEvent> dedupeIdentical(List<CalendarEvent> events) {
+    if (events.length < 2) return events;
+    final map = <String, CalendarEvent>{};
+    final order = <String>[];
+    for (final e in events) {
+      final key = _dedupeKey(e);
+      final existing = map[key];
+      if (existing == null) {
+        map[key] = e;
+        order.add(key);
+        continue;
+      }
+      final names = <String>{
+        ...calendarNames(existing),
+        ...calendarNames(e),
+      };
+      final joined = names.join(' · ');
+      map[key] = existing.copyWith(
+        calendarName: joined,
+        // Conserve une description / lieu s’il manquait.
+        location: existing.location.trim().isNotEmpty
+            ? existing.location
+            : e.location,
+        description: existing.description.trim().isNotEmpty
+            ? existing.description
+            : e.description,
+        end: existing.end ?? e.end,
+      );
+    }
+    return [for (final k in order) map[k]!];
+  }
+
+  static String _dedupeKey(CalendarEvent e) {
+    final title = e.title.trim().toLowerCase();
+    final day =
+        '${e.start.year}-${e.start.month.toString().padLeft(2, '0')}-${e.start.day.toString().padLeft(2, '0')}';
+    if (e.allDay) return 'allday|$day|$title';
+    final hm =
+        '${e.start.hour.toString().padLeft(2, '0')}:${e.start.minute.toString().padLeft(2, '0')}';
+    return 'timed|$day|$hm|$title';
+  }
+
   static CalendarEvent? nextEvent(List<CalendarEvent> events, DateTime now) {
     CalendarEvent? best;
     for (final e in upcomingEvents(events, now)) {
@@ -36,7 +96,7 @@ class AgendaHelpers {
       return !end.isBefore(grace);
     }).toList()
       ..sort((a, b) => a.start.compareTo(b.start));
-    return list;
+    return dedupeIdentical(list);
   }
 
   /// Jour + date + heure (veille / détail) — jamais « dans X j ».

@@ -4,25 +4,59 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../models.dart';
 import '../theme.dart';
 import 'dash_pages.dart';
 import 'photo_backdrop.dart';
 
-/// Rail gauche — navigation entre pages.
+/// Rail gauche — navigation entre pages (ordre / on-off = portail).
 class DashSideRail extends StatelessWidget {
   const DashSideRail({
     super.key,
     required this.page,
     required this.onSelect,
     required this.onRest,
+    this.menuPages = AppConfig.defaultMenuPages,
   });
 
   final DashPage page;
   final ValueChanged<DashPage> onSelect;
   final VoidCallback onRest;
+  final List<MenuPageEntry> menuPages;
+
+  static IconData iconFor(String id) => switch (id) {
+        'home' => Icons.home_rounded,
+        'agenda' => Icons.calendar_month_rounded,
+        'weather' => Icons.wb_cloudy_rounded,
+        'music' => Icons.music_note_rounded,
+        'sports' => Icons.emoji_events_rounded,
+        'nala' => Icons.pets_rounded,
+        'announce' => Icons.campaign_rounded,
+        'services' => Icons.monitor_heart_rounded,
+        _ => Icons.circle_outlined,
+      };
+
+  static DashPage? pageFor(String id) => switch (id) {
+        'home' => DashPage.home,
+        'agenda' => DashPage.agenda,
+        'weather' => DashPage.weather,
+        'music' => DashPage.music,
+        'sports' => DashPage.sports,
+        'nala' => DashPage.nala,
+        'announce' => DashPage.announce,
+        'services' => DashPage.services,
+        _ => null,
+      };
 
   @override
   Widget build(BuildContext context) {
+    final entries = <(MenuPageEntry, DashPage)>[];
+    for (final p in menuPages) {
+      if (!p.enabled && p.id != 'home') continue;
+      final dp = pageFor(p.id);
+      if (dp != null) entries.add((p, dp));
+    }
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(22),
       child: BackdropFilter(
@@ -37,46 +71,12 @@ class DashSideRail extends StatelessWidget {
           ),
           child: Column(
             children: [
-              _RailIcon(
-                icon: Icons.home_rounded,
-                selected: page == DashPage.home,
-                onTap: () => onSelect(DashPage.home),
-              ),
-              _RailIcon(
-                icon: Icons.calendar_month_rounded,
-                selected: page == DashPage.agenda,
-                onTap: () => onSelect(DashPage.agenda),
-              ),
-              _RailIcon(
-                icon: Icons.wb_cloudy_rounded,
-                selected: page == DashPage.weather,
-                onTap: () => onSelect(DashPage.weather),
-              ),
-              _RailIcon(
-                icon: Icons.music_note_rounded,
-                selected: page == DashPage.music,
-                onTap: () => onSelect(DashPage.music),
-              ),
-              _RailIcon(
-                icon: Icons.emoji_events_rounded,
-                selected: page == DashPage.sports,
-                onTap: () => onSelect(DashPage.sports),
-              ),
-              _RailIcon(
-                icon: Icons.pets_rounded,
-                selected: page == DashPage.nala,
-                onTap: () => onSelect(DashPage.nala),
-              ),
-              _RailIcon(
-                icon: Icons.campaign_rounded,
-                selected: page == DashPage.announce,
-                onTap: () => onSelect(DashPage.announce),
-              ),
-              _RailIcon(
-                icon: Icons.monitor_heart_rounded,
-                selected: page == DashPage.services,
-                onTap: () => onSelect(DashPage.services),
-              ),
+              for (final e in entries)
+                _RailIcon(
+                  icon: iconFor(e.$1.id),
+                  selected: page == e.$2,
+                  onTap: () => onSelect(e.$2),
+                ),
               const Spacer(),
               _RailIcon(
                 icon: Icons.nightlight_round,

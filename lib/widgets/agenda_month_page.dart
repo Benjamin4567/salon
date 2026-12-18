@@ -88,16 +88,17 @@ class _AgendaPageState extends State<AgendaPage> {
   List<String> get _calendars {
     final set = <String>{};
     for (final e in widget.events) {
-      set.add(AgendaHelpers.calendarName(e));
+      set.addAll(AgendaHelpers.calendarNames(e));
     }
     final list = set.toList()..sort();
     return list;
   }
 
   List<CalendarEvent> get _filtered {
-    if (_calendarFilter == null) return widget.events;
-    return widget.events
-        .where((e) => AgendaHelpers.calendarName(e) == _calendarFilter)
+    final base = AgendaHelpers.dedupeIdentical(widget.events);
+    if (_calendarFilter == null) return base;
+    return base
+        .where((e) => AgendaHelpers.belongsToCalendar(e, _calendarFilter!))
         .toList();
   }
 
