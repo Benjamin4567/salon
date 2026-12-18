@@ -244,8 +244,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       const Duration(minutes: 20),
       (_) => unawaited(_reloadSports(force: true)),
     );
+    // Live foot/hockey : refresh score + chrono toutes les 5 s.
     _liveScorePoll = Timer.periodic(
-      const Duration(seconds: 20),
+      const Duration(seconds: 5),
       (_) => unawaited(_pollLiveScores()),
     );
     // Seed déjà chargé pendant le splash — pas de re-fetch immédiat.

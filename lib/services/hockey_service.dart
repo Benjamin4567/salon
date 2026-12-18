@@ -156,7 +156,7 @@ class HockeyService {
     final period = _periodFromStatusText(status).isNotEmpty
         ? _periodFromStatusText(status)
         : _periodFromGameTime(gameTime, ot: ov['isOvertime'] == true);
-    // Chrono affiché = décompte (calculé dans HockeyMatch.liveClockLabel).
+    // Chrono = décompte local depuis cette synchro (tic-tac chaque seconde).
     return g.copyWith(
       status: status.isNotEmpty ? status : g.status,
       homeScore: _int(ov['homeTeamResult']) ?? g.homeScore,
@@ -165,16 +165,16 @@ class HockeyService {
       isShootout: ov['isShootout'] == true,
       officialPeriod: period,
       officialClock: '',
-      gameTimeMinutes: gameTime,
+      gameTimeMinutes: gameTime ?? 0,
     );
   }
 
   static String _periodFromGameTime(int? gt, {bool ot = false}) {
-    if (gt == null || gt <= 0) return '';
+    if (gt == null) return '';
     if (ot || gt > 60) return 'PR';
     if (gt >= 60) return 'P3';
     if (gt == 20 || gt == 40) return 'Pause';
-    if (gt < 20) return 'P1';
+    if (gt < 20) return 'P1'; // inclut 0 = début P1
     if (gt < 40) return 'P2';
     return 'P3';
   }
@@ -494,6 +494,17 @@ class HockeyService {
   static String _periodFromStatusText(String raw) {
     final s = raw.toLowerCase().trim();
     if (s.isEmpty) return '';
+    // Statuts NL app : firstThirdRunning, secondThirdEnded, …
+    if (s.contains('firstthird')) {
+      return s.contains('end') ? 'Pause' : 'P1';
+    }
+    if (s.contains('secondthird')) {
+      return s.contains('end') ? 'Pause' : 'P2';
+    }
+    if (s.contains('thirdthird') ||
+        (s.contains('third') && s.contains('running') && !s.contains('first') && !s.contains('second'))) {
+      return s.contains('end') ? 'Pause' : 'P3';
+    }
     final m = RegExp(r'(?:period|période|drittel|p)\s*([1-3])').firstMatch(s);
     if (m != null) return 'P${m.group(1)}';
     if (RegExp(r'\b([1-3])\.\s*drittel\b').hasMatch(s)) {
@@ -506,10 +517,10 @@ class HockeyService {
         s.contains('break')) {
       return 'Pause';
     }
-    if (s.contains('overtime') || s.contains('verläng') || s.contains('ot')) {
+    if (s.contains('overtime') || s.contains('verläng') || s == 'ot') {
       return 'PR';
     }
-    if (s.contains('shootout') || s.contains('penalt') || s.contains('so')) {
+    if (s.contains('shootout') || s.contains('penalt') || s == 'so') {
       return 'TAB';
     }
     return '';

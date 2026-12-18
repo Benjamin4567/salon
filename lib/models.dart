@@ -1744,6 +1744,8 @@ class HockeyMatch {
     if (s.contains('live') ||
         s.contains('progress') ||
         s.contains('period') ||
+        s.contains('running') ||
+        s.contains('third') ||
         s.contains('intermission') ||
         s == 'playing' ||
         s == 'started' ||
@@ -1814,7 +1816,8 @@ class HockeyMatch {
     }
 
     final gt = gameTimeMinutes;
-    if (gt != null && gt > 0) {
+    if (gt != null) {
+      if (gt > 60) return isOvertime ? 'PR' : 'P3';
       if (gt >= 60) return isOvertime ? 'PR' : 'P3';
       if (gt == 20 || gt == 40) return 'Pause';
       if (gt < 20) return 'P1';
@@ -1825,24 +1828,26 @@ class HockeyMatch {
     return '';
   }
 
-  /// Chrono restant dans la période (décompte), dérivé du temps déjà joué (NL).
-  /// Période = 20 min ; prolongation régulière ≈ 5 min.
+  /// Minutes restantes dans la période (ex. `19'`), via NL gameTime.
   String get liveClockLabel {
     if (!isLive) return '';
     final official = officialClock.trim();
     if (official.isNotEmpty) return official;
+    final period = livePeriodLabel;
+    if (period == 'Pause' || period == 'TAB') return '';
+
     final gt = gameTimeMinutes;
-    if (gt == null || gt <= 0) return '';
-    // Fin de période / fin du temps réglementaire → pas de chrono.
+    if (gt == null) return '';
     if (gt == 20 || gt == 40 || gt == 60) return '';
-    if (gt > 60) {
-      final otElapsed = gt - 60;
+
+    if (isOvertime || gt > 60 || period == 'PR') {
+      final otElapsed = gt > 60 ? gt - 60 : 0;
       final rem = (5 - otElapsed).clamp(0, 5);
-      return '${rem.toString().padLeft(2, '0')}:00';
+      return "$rem'";
     }
     final elapsedInPeriod = gt % 20;
-    final remaining = (20 - elapsedInPeriod).clamp(0, 20);
-    return '${remaining.toString().padLeft(2, '0')}:00';
+    final rem = (20 - elapsedInPeriod).clamp(0, 20);
+    return "$rem'";
   }
 
   HockeyMatch copyWith({
