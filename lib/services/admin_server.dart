@@ -1256,6 +1256,11 @@ class AdminServer {
         _json(request, {'ok': true, 'slot': normalized});
         return;
       }
+      if (request.method == 'POST' && path == '/api/doorbell/test') {
+        await runtime.triggerDoorbell();
+        _json(request, {'ok': true, 'kind': 'doorbell'});
+        return;
+      }
       if (request.method == 'POST' && path == '/api/swiss/test') {
         final body = await utf8.decoder.bind(request).join();
         final map = body.isEmpty

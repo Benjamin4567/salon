@@ -36,6 +36,7 @@ import '../widgets/chrome.dart';
 import '../widgets/dashboard_chrome.dart';
 import '../widgets/agenda_month_page.dart';
 import '../widgets/dash_pages.dart';
+import '../widgets/doorbell_overlay.dart';
 import '../widgets/event_detail_sheet.dart';
 import '../widgets/goal_overlay.dart';
 import '../widgets/home_panel.dart';
@@ -174,6 +175,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String? _deviceError;
   bool _systemMenuOpen = false;
   DashPage _dashPage = DashPage.home;
+  /// Pages déjà ouvertes — reste en mémoire pour éviter le saccadé au rail.
+  final Set<DashPage> _visitedPages = {DashPage.home};
+  bool _doorbellOverlay = false;
   MorningBrief? _morningBrief;
   String? _cachedLeaveAt;
   double _topPull = 0;
@@ -533,6 +537,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
           throw StateError('Tableau en cours de rechargement');
         }
         await _showNalaFeedReminder(slot, force: true);
+      },
+      triggerDoorbell: () async {
+        if (!mounted) {
+          throw StateError('Tableau en cours de rechargement');
+        }
+        _showDoorbellOverlay();
       },
       triggerMatchEvent: (kind) async {
         if (!mounted) {
@@ -1377,7 +1387,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void _openPage(DashPage page) {
     if (!mounted) return;
     if (!_pageEnabled(page)) return;
-    setState(() => _dashPage = page);
+    if (page == _dashPage) {
+      _armIdle();
+      return;
+    }
+    setState(() {
+      _visitedPages.add(page);
+      _dashPage = page;
+    });
     _publishRuntime();
     _armIdle();
   }
@@ -1390,10 +1407,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _peekFromBlackout();
     }
     setState(() {
+      _visitedPages.add(page);
       _dashPage = page;
       _resting = false;
     });
     _publishRuntime();
+    _armIdle();
+  }
+
+  void _showDoorbellOverlay() {
+    if (!mounted) return;
+    // Réveille le mural si veille / écran off.
+    if (_resting || _displayOff) {
+      _wake();
+    }
+    if (_lyricsFullscreen) {
+      setState(() => _lyricsFullscreen = false);
+    }
+    setState(() => _doorbellOverlay = true);
+    _idle?.cancel();
+  }
+
+  void _closeDoorbellOverlay() {
+    if (!mounted || !_doorbellOverlay) return;
+    setState(() => _doorbellOverlay = false);
     _armIdle();
   }
 
@@ -1956,6 +1993,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
       onPointerDown: (event) {
         // Paroles plein écran : pas de veille idle, mais toujours
         // pouvoir rallumer si l’extinction a coupé le backlight.
+        if (_doorbellOverlay) {
+          _idle?.cancel();
+          if (_displayOff) {
+            _blackoutPeekTimer?.cancel();
+            setState(() {
+              _manualScreenOff = false;
+              _blackoutPeek = true;
+              _resting = false;
+            });
+            unawaited(_backlight.setMax());
+          }
+          return;
+        }
         if (_lyricsFullscreen) {
           _idle?.cancel();
           if (_displayOff) {
@@ -2069,6 +2119,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     child: _dashboard(),
                   ),
           ),
+          if (_doorbellOverlay)
+            Positioned.fill(
+              child: DoorbellOverlay(
+                preview: true,
+                onClose: _closeDoorbellOverlay,
+              ),
+            ),
           if (_lyricsFullscreen)
             Positioned.fill(
               child: LyricsFullscreen(
@@ -2486,8 +2543,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _pageBody() {
-    return switch (_dashPage) {
+  Widget _buildPageContent(DashPage page) {
+    return switch (page) {
       DashPage.home => _homeOverview(),
       DashPage.agenda => AgendaPage(
           events: _events,
@@ -2625,6 +2682,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
     };
   }
 
+  /// Garde les pages visitées en mémoire (Offstage) → switch rail sans rebuild lourd.
+  Widget _pageBody() {
+    final pages = _visitedPages.toList(growable: false);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (final page in pages)
+          Offstage(
+            offstage: page != _dashPage,
+            child: TickerMode(
+              enabled: page == _dashPage,
+              child: RepaintBoundary(
+                child: KeyedSubtree(
+                  key: ValueKey(page),
+                  child: _buildPageContent(page),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _dashboard() {
     final place =
         _config.homeLabel.trim().isEmpty ? 'Bercher' : _config.homeLabel;
@@ -2641,11 +2721,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                DashSideRail(
-                  page: _dashPage,
-                  onSelect: _openPage,
-                  onRest: _enterRest,
-                  menuPages: _config.menuPages,
+                RepaintBoundary(
+                  child: DashSideRail(
+                    page: _dashPage,
+                    onSelect: _openPage,
+                    onRest: _enterRest,
+                    menuPages: _config.menuPages,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(

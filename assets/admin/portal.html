@@ -779,6 +779,15 @@
             <button type="button" class="btn" id="nalaTestMorning">Notif Nala 8h</button>
             <button type="button" class="btn-ghost" id="nalaTestEvening">Notif Nala 18h</button>
           </div>
+          <h2 style="margin-top:18px">Test sonnette / porte</h2>
+          <p class="lead" style="margin-top:4px">
+            Simule quelqu’un qui sonne : overlay plein écran sur le mural avec aperçu « LIVE »
+            (comme avec la Reolink, avant que la vraie caméra soit branchée).
+          </p>
+          <p id="doorbellTestStatus" class="hint"></p>
+          <div class="actions" style="margin-top:10px;flex-wrap:wrap">
+            <button type="button" class="btn" id="doorbellTestRing">Simuler sonnette</button>
+          </div>
         </div>
       </section>
 
@@ -3201,6 +3210,25 @@ async function testNalaFeed(slot) {
 }
 $('nalaTestMorning').onclick = () => testNalaFeed('morning');
 $('nalaTestEvening').onclick = () => testNalaFeed('evening');
+async function testDoorbellRing() {
+  const el = $('doorbellTestStatus');
+  el.textContent = 'Envoi…';
+  try {
+    const res = await fetch('/api/doorbell/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || data.message || ('HTTP ' + res.status));
+    el.textContent = 'OK — regarde le mural (overlay porte LIVE).';
+  } catch (e) {
+    el.textContent = 'Erreur : ' + (e.message || e);
+  }
+}
+if ($('doorbellTestRing')) {
+  $('doorbellTestRing').onclick = () => testDoorbellRing();
+}
 const hash = (location.hash || '#live').slice(1);
 if (TITLES[hash]) showPanel(hash);
 else showPanel('live');
