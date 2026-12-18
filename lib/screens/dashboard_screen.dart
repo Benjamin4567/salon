@@ -91,13 +91,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Timer? _refresh;
   Timer? _deviceSync;
   Timer? _serviceProbe;
+  Timer? _haLanProbe;
   Timer? _climateSync;
   Timer? _musicPoll;
   bool _serviceProbeBusy = false;
+  bool _haLanProbeBusy = false;
   final ServiceMonitor _services = ServiceMonitor.instance;
   final HaLanDevicesService _haLan = HaLanDevicesService();
   HaPrinterStatus? _haPrinter;
   HaRouterStatus? _haRouter;
+  /// Dernier poll scores « lourd » (intervalle adaptatif).
+  DateTime? _lastLiveScorePollAt;
+  String? _lastSportsFingerprint;
   /// Services déjà alertés ntfy tant qu’ils restent DOWN (évite le spam).
   final Set<String> _serviceDownAlerted = {};
   Timer? _bindWatchdog;
@@ -313,31 +318,47 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void _restartPeriodicTimers() {
     _deviceSync?.cancel();
     _serviceProbe?.cancel();
+    _haLanProbe?.cancel();
     _climateSync?.cancel();
     _musicPoll?.cancel();
     _refresh?.cancel();
-    // Toutes les lampes (mural + Maison) : ON/OFF toutes les 10 s, même en veille.
+    // Lampes : intervalle config (défaut 2 min) — plus de Process.run Tuya toutes les 10 s.
+    final deviceSecs =
+        (_config.deviceSyncMinutes.clamp(1, 30) * 60).clamp(30, 1800);
     _deviceSync = Timer.periodic(
-      const Duration(seconds: 10),
-      (_) => unawaited(_syncDevices(includeClimate: false)),
+      Duration(seconds: deviceSecs),
+      (_) {
+        if (_resting && !_blackoutPeek) return;
+        unawaited(_syncDevices(includeClimate: false));
+      },
     );
     final probeSecs = _config.serviceProbeSeconds.clamp(5, 300);
     _serviceProbe = Timer.periodic(
       Duration(seconds: probeSecs),
-      (_) => unawaited(_probeServices()),
+      (_) {
+        if (_resting && !_blackoutPeek) return;
+        unawaited(_probeServices());
+      },
     );
-    // Capteur salon : indépendant des lampes et du blackout.
+    // Canon / SRM : lent et coûteux (Python HA) — séparé du probe HTTP.
+    _haLanProbe = Timer.periodic(
+      const Duration(minutes: 3),
+      (_) {
+        if (_resting && !_blackoutPeek) return;
+        unawaited(_probeHaLan());
+      },
+    );
     _climateSync = Timer.periodic(
       Duration(minutes: _config.climateRefreshMinutes.clamp(1, 60)),
       (_) => unawaited(_syncClimate()),
     );
-    // Paroles : 3 s mini (1 s provoquait des 429 Spotify).
     final musicSecs = _lyricsFullscreen
         ? _config.musicPollSeconds.clamp(3, 60)
         : _config.musicPollSeconds.clamp(3, 60);
     _musicPoll = Timer.periodic(
       Duration(seconds: musicSecs),
       (_) {
+        if (_resting && !_lyricsFullscreen && !_blackoutPeek) return;
         unawaited(_pollMusic());
       },
     );
@@ -957,8 +978,45 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  bool get _hasLiveSportsInterest {
+    if (_lsMatches.any((m) => m.isLive)) return true;
+    if (_hockeyMatches.any((m) => m.isLive)) return true;
+    if (_swissLive != null) return true;
+    return false;
+  }
+
+  String _sportsFingerprint({
+    required List<LsMatch> ls,
+    required List<HockeyMatch> hk,
+    SwissNationalLiveMatch? swiss,
+  }) {
+    final lsPart = ls
+        .take(6)
+        .map((m) =>
+            '${m.id}|${m.isLive}|${m.homeScore}-${m.awayScore}|${m.officialClock}')
+        .join(';');
+    final hkPart = hk
+        .take(8)
+        .map((m) =>
+            '${m.id}|${m.isLive}|${m.homeScore}-${m.awayScore}|${m.officialPeriod}|${m.officialClock}')
+        .join(';');
+    final sw = swiss == null
+        ? '-'
+        : '${swiss.homeScore}-${swiss.awayScore}|${swiss.clockLabel}';
+    return '$lsPart#$hkPart#$sw';
+  }
+
   Future<void> _pollLiveScores() async {
     if (_blackout && !_blackoutPeek) return;
+    if (_resting && !_blackoutPeek) return;
+    // Adaptatif : 5 s si match live, sinon 60 s (évite spam API + setState).
+    final gapSec = _hasLiveSportsInterest ? 5 : 60;
+    final last = _lastLiveScorePollAt;
+    if (last != null &&
+        DateTime.now().difference(last).inSeconds < gapSec) {
+      return;
+    }
+    _lastLiveScorePollAt = DateTime.now();
     try {
       final results = await Future.wait([
         _lsService.fetchTodayMatch(),
@@ -996,11 +1054,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
         }
       }
 
-      // fetchFribourgGames renvoie déjà recent+live+upcoming (NL+CHL).
       final hkList = games.isNotEmpty ? games : _hockeyMatches;
-
+      final nextSwiss = _swissLiveForced ? _swissLive : swiss;
+      final fp = _sportsFingerprint(
+        ls: lsList,
+        hk: hkList,
+        swiss: nextSwiss,
+      );
       _detectGoals(lsMatches: lsList, hockeyMatches: hkList);
       if (!mounted) return;
+      if (fp == _lastSportsFingerprint) return;
+      _lastSportsFingerprint = fp;
       setState(() {
         _lsMatches = lsList;
         _hockeyMatches = hkList;
@@ -1119,18 +1183,35 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _services.updateConfig(_config);
       await _services.probeAll();
       _checkServiceDownAlerts();
-      final ha = await _haLan.fetch();
-      if (mounted && ha.hasData) {
-        setState(() {
-          _haPrinter = ha.printer;
-          _haRouter = ha.router;
-        });
-      }
     } catch (e) {
       debugPrint('Probe services: $e');
     } finally {
       _serviceProbeBusy = false;
       if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _probeHaLan() async {
+    if (_haLanProbeBusy) return;
+    _haLanProbeBusy = true;
+    try {
+      final ha = await _haLan.fetch();
+      if (!mounted || !ha.hasData) return;
+      final samePrinter = _haPrinter?.ok == ha.printer?.ok &&
+          _haPrinter?.stateLabel == ha.printer?.stateLabel &&
+          _haPrinter?.toners.length == ha.printer?.toners.length;
+      final sameRouter = _haRouter?.ok == ha.router?.ok &&
+          _haRouter?.wanConnected == ha.router?.wanConnected &&
+          _haRouter?.downloadLabel == ha.router?.downloadLabel;
+      if (samePrinter && sameRouter) return;
+      setState(() {
+        _haPrinter = ha.printer;
+        _haRouter = ha.router;
+      });
+    } catch (e) {
+      debugPrint('Probe HA LAN: $e');
+    } finally {
+      _haLanProbeBusy = false;
     }
   }
 
@@ -1362,6 +1443,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
     await _applyBlackout();
     unawaited(_probeServices());
+    unawaited(_probeHaLan());
     final seed = widget.seed;
     final sportsReady = seed != null &&
         (seed.lsMatches.isNotEmpty ||
@@ -1857,6 +1939,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _refresh?.cancel();
     _deviceSync?.cancel();
     _serviceProbe?.cancel();
+    _haLanProbe?.cancel();
     _sportsRefresh?.cancel();
     _liveScorePoll?.cancel();
     _climateSync?.cancel();
@@ -2531,8 +2614,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       DashPage.services => ServicesPage(
           statuses: _services.statuses,
-          refreshing: _serviceProbeBusy,
-          onRefresh: () => unawaited(_probeServices()),
+          refreshing: _serviceProbeBusy || _haLanProbeBusy,
+          onRefresh: () {
+            unawaited(_probeServices());
+            unawaited(_probeHaLan());
+          },
           printer: _haPrinter,
           router: _haRouter,
         ),

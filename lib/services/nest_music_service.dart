@@ -229,6 +229,12 @@ class NestMusicService {
   int _rateLimitBackoffSec = 8;
   NestPlayback? _lastOkPlayback;
 
+  /// Cache statut HA — évite un `Process.run` Python à chaque poll (~5 s).
+  NestPlayback? _haStatusCache;
+  DateTime? _haStatusCheckedAt;
+  static const _haActiveTtl = Duration(seconds: 3);
+  static const _haIdleProbe = Duration(seconds: 45);
+
   /// Persiste l'id Spotify Connect (+ nom) du Nest quand on le voit / choisit.
   final Future<void> Function(String deviceId, {String? name})? onRememberNestId;
 
@@ -245,6 +251,8 @@ class NestMusicService {
     _accessToken = null;
     _tokenExpiry = null;
     _deviceId = null;
+    _haStatusCache = null;
+    _haStatusCheckedAt = null;
   }
 
   String get deviceName => config.nestDeviceName.trim().isEmpty
@@ -1162,10 +1170,10 @@ class NestMusicService {
   }
 
   Future<NestPlayback> status() async {
-    // Diffusion depuis un autre appareil → HA / Cast voient le Nest.
-    final external = await _statusExternalNest();
+    // HA seulement si session externe connue, sinon probe lent (45 s).
+    // Évite de lancer python3 à chaque poll musique (frein Pi).
+    final external = await _statusExternalNestCached();
     if (external != null && (external.playing || external.hasTrack)) {
-      // Spotify Connect sur Nest prime seulement s’il pilote vraiment l’enceinte.
       NestPlayback? spotify;
       if (isConfigured) {
         try {
@@ -1181,7 +1189,6 @@ class NestMusicService {
       _lastOkPlayback = external;
       return external;
     }
-    // Session fantôme (Default Media Receiver) : oublie le cache externe.
     if (_lastOkPlayback?.usesExternalNestControl == true &&
         (_lastOkPlayback?.hasTrack != true) &&
         (_lastOkPlayback?.playing != true)) {
@@ -1211,6 +1218,26 @@ class NestMusicService {
         error: '$e'.replaceFirst('Bad state: ', ''),
       );
     }
+  }
+
+  Future<NestPlayback?> _statusExternalNestCached() async {
+    final preferExt = _preferExternalNestControl;
+    final now = DateTime.now();
+    final checked = _haStatusCheckedAt;
+    final age = checked == null ? null : now.difference(checked);
+    if (preferExt) {
+      if (age != null && age < _haActiveTtl) {
+        return _haStatusCache;
+      }
+    } else {
+      if (age != null && age < _haIdleProbe) {
+        return _haStatusCache;
+      }
+    }
+    final ha = await _statusFromHa();
+    _haStatusCache = ha;
+    _haStatusCheckedAt = now;
+    return ha;
   }
 
   /// Statut Spotify seul (sans fallback HA/Cast).
@@ -1446,12 +1473,6 @@ class NestMusicService {
       }
     } catch (_) {}
     return false;
-  }
-
-  /// Session Nest hors Spotify Connect via HA seulement.
-  /// Pas de poll Cast : `cast.wait()` bippe le Nest à chaque connexion.
-  Future<NestPlayback?> _statusExternalNest() async {
-    return _statusFromHa();
   }
 
   Future<NestPlayback?> _statusFromHa() async {
