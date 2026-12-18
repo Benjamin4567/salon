@@ -286,7 +286,7 @@ class NestMusicService {
     String? deviceName,
     String? deviceId,
   }) async {
-    if (_preferExternalNestControl) {
+    if (await _shouldUseExternalNestControl()) {
       final ok = await _controlExternalNest('play');
       if (ok) return;
     }
@@ -897,7 +897,7 @@ class NestMusicService {
   }
 
   Future<void> pause() async {
-    if (_preferExternalNestControl) {
+    if (await _shouldUseExternalNestControl()) {
       final ok = await _controlExternalNest('pause');
       if (ok) return;
     }
@@ -939,6 +939,12 @@ class NestMusicService {
     String? deviceName,
     String? deviceId,
   }) async {
+    // Session Nest hors Spotify Connect : un seul play_pause HA (plus fiable
+    // que play/pause séparés avec un état UI parfois en retard).
+    if (await _shouldUseExternalNestControl()) {
+      final ok = await _controlExternalNest('play_pause');
+      if (ok) return;
+    }
     final playing = currentlyPlaying ?? (await status()).playing;
     if (playing) {
       await pause();
@@ -952,7 +958,7 @@ class NestMusicService {
   /// [ratio] 0..1 — volume Spotify Connect sur l’enceinte active / Nest.
   Future<void> setVolume(double ratio) async {
     final level = ratio.clamp(0.0, 1.0);
-    if (_preferExternalNestControl) {
+    if (await _shouldUseExternalNestControl()) {
       final ok = await _controlExternalNest('volume', volume: level);
       if (ok) return;
     }
@@ -1035,7 +1041,7 @@ class NestMusicService {
   /// Skip sur le Nest Salon ; fallback lecture active / HA / Cast.
   Future<void> _skip(String action) async {
     final extAction = action == 'next' ? 'next' : 'previous';
-    if (_preferExternalNestControl) {
+    if (await _shouldUseExternalNestControl()) {
       final ok = await _controlExternalNest(extAction);
       if (ok) return;
     }
@@ -1399,6 +1405,21 @@ class NestMusicService {
   bool get _preferExternalNestControl =>
       _lastOkPlayback?.usesExternalNestControl == true;
 
+  /// True si le Nest a une session HA/Cast (ex. diffusée depuis le téléphone).
+  Future<bool> _shouldUseExternalNestControl() async {
+    if (_preferExternalNestControl) return true;
+    try {
+      final ha = await _statusFromHa();
+      if (ha != null &&
+          ha.onNest &&
+          (ha.playing || ha.hasTrack || (ha.deviceName ?? '').isNotEmpty)) {
+        _lastOkPlayback = ha;
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
   /// HA (media_player.salon) puis Cast direct — session hors Spotify Connect.
   Future<NestPlayback?> _statusExternalNest() async {
     final ha = await _statusFromHa();
@@ -1485,30 +1506,41 @@ class NestMusicService {
     String action, {
     double? volume,
   }) async {
-    // HA d’abord (comme vu dans l’UI), Cast en secours.
+    // HA d’abord (vérifié + retry dans ha_nest_ctl), Cast seulement si échec.
     final haArgs = <String>[action, deviceName];
     if (action == 'volume' && volume != null) {
       haArgs.add(volume.toStringAsFixed(3));
     }
     final ha = await _runHaNestCtl(haArgs);
-    if (ha != null && ha['ok'] == true) return true;
+    if (ha != null && ha['ok'] == true) {
+      // Rafraîchit le cache local pour le prochain clic (évite Spotify en 1er).
+      final st = await _statusFromHa();
+      if (st != null) _lastOkPlayback = st;
+      return true;
+    }
 
     final castArgs = <String>[action, deviceName];
     if (action == 'volume' && volume != null) {
       castArgs.add(volume.toStringAsFixed(3));
     }
     final cast = await _runCastMedia(castArgs);
-    return cast != null && cast['ok'] == true;
+    if (cast != null && cast['ok'] == true) {
+      final st = await _statusFromCast();
+      if (st != null) _lastOkPlayback = st;
+      return true;
+    }
+    return false;
   }
 
   Future<Map<String, dynamic>?> _runHaNestCtl(List<String> args) async {
     final script = await _haNestCtlPath();
     if (script == null) return null;
     try {
+      // pause/play vérifient l’état HA (~3 s) + 1 retry éventuel.
       final r = await Process.run(
         '/usr/bin/python3',
         [script, ...args],
-      ).timeout(const Duration(seconds: 18));
+      ).timeout(const Duration(seconds: 28));
       return _parseJsonStdout('${r.stdout}');
     } catch (_) {
       return null;

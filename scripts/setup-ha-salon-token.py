@@ -227,14 +227,27 @@ def main() -> int:
 
     token = _mint_llat(access)
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(
-        f"HA_URL={BASE}\nHA_TOKEN={token}\nHA_ENTITY={ENTITY}\n",
-        encoding="utf-8",
-    )
+    body = f"HA_URL={BASE}\nHA_TOKEN={token}\nHA_ENTITY={ENTITY}\n"
+    OUT.write_text(body, encoding="utf-8")
+    alt = Path("/var/lib/salon/ha.env")
     try:
-        os.chmod(OUT, 0o600)
+        alt.parent.mkdir(parents=True, exist_ok=True)
+        alt.write_text(body, encoding="utf-8")
     except OSError:
         pass
+    for path in (OUT, alt):
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+        try:
+            import pwd
+
+            uid = pwd.getpwnam("salon").pw_uid
+            gid = pwd.getpwnam("salon").pw_gid
+            os.chown(path, uid, gid)
+        except Exception:
+            pass
     print(f"Wrote {OUT}", flush=True)
     # quick check
     req = urllib.request.Request(

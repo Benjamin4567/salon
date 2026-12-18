@@ -82,16 +82,22 @@ Quand on diffuse vers le Nest **depuis un autre appareil**, Spotify Connect ne v
 |---------|--------|
 | Entité | `media_player.salon` |
 | Script | `/opt/salon/ha_nest_ctl.py` |
-| Token | `/etc/salon/ha.env` (`HA_URL`, `HA_TOKEN`, `HA_ENTITY`) |
+| Token | `/etc/salon/ha.env` (+ copie `/var/lib/salon/ha.env`), owner `salon`, mode `600` |
 
-Créer le token (sur le Pi) :
+Créer le token : profil HA → Sécurité → jeton longue durée « Salon mural », puis :
 
 ```bash
-sudo HA_USER=benjamin HA_PASSWORD='…' python3 /opt/salon/../scripts/setup-ha-salon-token.py
-# ou après push : sudo python3 /tmp/setup-ha-salon-token.py
+sudo tee /etc/salon/ha.env >/dev/null <<'EOF'
+HA_URL=http://127.0.0.1:8123
+HA_TOKEN=…
+HA_ENTITY=media_player.salon
+EOF
+sudo cp /etc/salon/ha.env /var/lib/salon/ha.env
+sudo chown salon:salon /etc/salon/ha.env /var/lib/salon/ha.env
+sudo chmod 600 /etc/salon/ha.env /var/lib/salon/ha.env
 ```
 
-Le mural utilise HA en priorité, puis le Cast direct (`wake_spotify_cast.py status|pause|…`) en secours.
+Le mural utilise HA en priorité (commande vérifiée + retry), puis Cast en secours.
 
 ## API Salon utiles
 

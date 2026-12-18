@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -100,11 +101,15 @@ def _resolve_entity(name_hint: str | None) -> str:
         return default
     if hint.startswith("media_player."):
         return hint
-    # Match friendly name / entity suffix.
+    # Raccourci Salon → entité configurée (évite GET /api/states à chaque clic).
+    want = hint.casefold()
+    if want in ("salon", "nest", "nest salon", "google nest salon"):
+        return default
+    if default.endswith(f".{want.replace(' ', '_')}"):
+        return default
     states = _req("GET", "/api/states")
     if not isinstance(states, list):
         return default
-    want = hint.casefold()
     best = None
     for st in states:
         if not isinstance(st, dict):
@@ -117,13 +122,17 @@ def _resolve_entity(name_hint: str | None) -> str:
         if eid == f"media_player.{want.replace(' ', '_')}":
             return eid
         if fname.casefold() == want or want in fname.casefold() or want in eid:
-            # Prefer exact Salon over chambre.
             if want == "salon" and "chambre" in eid:
                 continue
             best = eid
             if fname.casefold() == want:
                 return eid
     return best or default
+
+
+def _get_state(entity: str) -> dict | None:
+    st = _req("GET", f"/api/states/{entity}")
+    return st if isinstance(st, dict) else None
 
 
 def _state_to_playback(st: dict) -> dict:
@@ -142,7 +151,6 @@ def _state_to_playback(st: dict) -> dict:
     duration = attrs.get("media_duration")
     position = attrs.get("media_position")
     name = attrs.get("friendly_name") or "Salon"
-    # entity_picture is often a relative HA path
     art_url = None
     if isinstance(art, str) and art.strip():
         art_s = art.strip()
@@ -163,8 +171,12 @@ def _state_to_playback(st: dict) -> dict:
         "deviceName": name,
         "volume": float(vol) if isinstance(vol, (int, float)) else None,
         "albumArtUrl": art_url,
-        "progressMs": int(float(position) * 1000) if isinstance(position, (int, float)) else None,
-        "durationMs": int(float(duration) * 1000) if isinstance(duration, (int, float)) else None,
+        "progressMs": int(float(position) * 1000)
+        if isinstance(position, (int, float))
+        else None,
+        "durationMs": int(float(duration) * 1000)
+        if isinstance(duration, (int, float))
+        else None,
         "appName": attrs.get("app_name"),
         "onNest": state in ("playing", "paused", "buffering", "idle"),
     }
@@ -173,12 +185,11 @@ def _state_to_playback(st: dict) -> dict:
 def cmd_status(name: str | None) -> int:
     try:
         entity = _resolve_entity(name)
-        st = _req("GET", f"/api/states/{entity}")
+        st = _get_state(entity)
         if not isinstance(st, dict):
             _emit({"ok": False, "error": "EMPTY_STATE", "entityId": entity})
             return 1
         out = _state_to_playback(st)
-        # idle/off without media → still ok but not "active session"
         state = str(st.get("state") or "").lower()
         if state in ("off", "unavailable", "unknown"):
             out["onNest"] = False
@@ -190,14 +201,90 @@ def cmd_status(name: str | None) -> int:
         return 1
 
 
-def _service(service: str, entity: str, extra: dict | None = None) -> int:
+def _call_service(service: str, entity: str, extra: dict | None = None) -> None:
+    body = {"entity_id": entity}
+    if extra:
+        body.update(extra)
+    _req("POST", f"/api/services/media_player/{service}", body)
+
+
+def _wait_playing(entity: str, want_playing: bool, timeout: float = 2.8) -> bool:
+    """Attend que l'état HA reflète la commande (Cast est asynchrone)."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        st = _get_state(entity)
+        if isinstance(st, dict):
+            state = str(st.get("state") or "").lower()
+            if want_playing and state == "playing":
+                return True
+            if (not want_playing) and state in ("paused", "idle", "off"):
+                return True
+        time.sleep(0.28)
+    return False
+
+
+def _wait_volume(entity: str, level: float, timeout: float = 2.5) -> bool:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        st = _get_state(entity)
+        if isinstance(st, dict):
+            vol = (st.get("attributes") or {}).get("volume_level")
+            if isinstance(vol, (int, float)) and abs(float(vol) - level) < 0.04:
+                return True
+        time.sleep(0.25)
+    return False
+
+
+def _service_verified(
+    service: str,
+    entity: str,
+    *,
+    expect_playing: bool | None = None,
+    expect_volume: float | None = None,
+    extra: dict | None = None,
+    alt_service: str | None = None,
+) -> int:
+    """Envoie la commande, vérifie l'effet, réessaie 1× (Cast flaky)."""
     try:
-        body = {"entity_id": entity}
-        if extra:
-            body.update(extra)
-        _req("POST", f"/api/services/media_player/{service}", body)
-        _emit({"ok": True, "service": service, "entityId": entity})
-        return 0
+        before = _get_state(entity)
+        before_playing = (
+            str((before or {}).get("state") or "").lower() == "playing"
+        )
+
+        def once(svc: str) -> bool:
+            _call_service(svc, entity, extra)
+            if expect_volume is not None:
+                return _wait_volume(entity, expect_volume)
+            if expect_playing is not None:
+                return _wait_playing(entity, expect_playing)
+            # next / previous : juste un court délai
+            time.sleep(0.45)
+            return True
+
+        ok = once(service)
+        if not ok:
+            # 2e essai : même service, ou play_pause si play/pause a raté
+            retry = alt_service or service
+            ok = once(retry)
+        if not ok and expect_playing is not None and alt_service is None:
+            # Dernier recours : play_pause si l'état n'a pas bougé
+            if before_playing != expect_playing:
+                ok = once("media_play_pause")
+
+        st = _get_state(entity)
+        out = {
+            "ok": bool(ok),
+            "service": service,
+            "entityId": entity,
+            "verified": bool(ok),
+        }
+        if isinstance(st, dict):
+            out["state"] = st.get("state")
+            out["playing"] = str(st.get("state") or "").lower() == "playing"
+        if not ok:
+            out["error"] = "NOT_APPLIED"
+        _emit(out)
+        return 0 if ok else 1
     except Exception as e:
         _emit({"ok": False, "error": str(e), "service": service})
         return 1
@@ -212,7 +299,9 @@ def main(argv: list[str]) -> int:
     if cmd == "status":
         return cmd_status(name)
     try:
-        entity = _resolve_entity(name if cmd != "volume" else (argv[1] if len(argv) > 1 else None))
+        entity = _resolve_entity(
+            name if cmd != "volume" else (argv[1] if len(argv) > 1 else None)
+        )
     except SystemExit as e:
         print(str(e), flush=True)
         return 1
@@ -221,17 +310,32 @@ def main(argv: list[str]) -> int:
         return 1
 
     if cmd in ("pause", "media_pause"):
-        return _service("media_pause", entity)
+        return _service_verified(
+            "media_pause",
+            entity,
+            expect_playing=False,
+            alt_service="media_play_pause",
+        )
     if cmd in ("play", "media_play"):
-        return _service("media_play", entity)
+        return _service_verified(
+            "media_play",
+            entity,
+            expect_playing=True,
+            alt_service="media_play_pause",
+        )
     if cmd in ("play_pause", "media_play_pause"):
-        return _service("media_play_pause", entity)
+        before = _get_state(entity)
+        was_playing = str((before or {}).get("state") or "").lower() == "playing"
+        return _service_verified(
+            "media_play_pause",
+            entity,
+            expect_playing=not was_playing,
+        )
     if cmd in ("next", "media_next_track"):
-        return _service("media_next_track", entity)
+        return _service_verified("media_next_track", entity)
     if cmd in ("previous", "prev", "media_previous_track"):
-        return _service("media_previous_track", entity)
+        return _service_verified("media_previous_track", entity)
     if cmd in ("volume", "volume_set"):
-        # volume <name> <0..1>  OR  volume <0..1>
         vol_raw = argv[2] if len(argv) > 2 else (argv[1] if len(argv) > 1 else None)
         if name and name.replace(".", "", 1).isdigit():
             vol_raw = name
@@ -241,7 +345,13 @@ def main(argv: list[str]) -> int:
         except (TypeError, ValueError):
             _emit({"ok": False, "error": "VOLUME_REQUIRED"})
             return 1
-        return _service("volume_set", entity, {"volume_level": max(0.0, min(1.0, level))})
+        level = max(0.0, min(1.0, level))
+        return _service_verified(
+            "volume_set",
+            entity,
+            expect_volume=level,
+            extra={"volume_level": level},
+        )
     _emit({"ok": False, "error": f"UNKNOWN_CMD:{cmd}"})
     return 2
 
