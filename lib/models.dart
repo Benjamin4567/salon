@@ -1843,11 +1843,11 @@ class HockeyMatch {
     if (isOvertime || gt > 60 || period == 'PR') {
       final otElapsed = gt > 60 ? gt - 60 : 0;
       final rem = (5 - otElapsed).clamp(0, 5);
-      return "$rem'";
+      return "$rem' restant";
     }
     final elapsedInPeriod = gt % 20;
     final rem = (20 - elapsedInPeriod).clamp(0, 20);
-    return "$rem'";
+    return "$rem' restant";
   }
 
   HockeyMatch copyWith({
