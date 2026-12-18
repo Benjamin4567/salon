@@ -6,6 +6,23 @@ import 'package:http/http.dart' as http;
 
 import '../models.dart';
 
+/// Titres / apps Cast fantômes (connexion vide, pas de musique).
+const _phantomMediaTitles = {
+  'default media receiver',
+  'backdrop',
+  'google cast',
+  'chromecast',
+  'nest hub',
+  'nest mini',
+  'google nest mini',
+  'cast',
+};
+
+bool _isPhantomMediaTitle(String? raw) {
+  final t = (raw ?? '').trim().toLowerCase();
+  return t.isEmpty || _phantomMediaTitles.contains(t);
+}
+
 class NestPlayback {
   const NestPlayback({
     required this.playing,
@@ -47,7 +64,8 @@ class NestPlayback {
   /// Canal de contrôle : spotify | ha | cast.
   final String controlVia;
 
-  bool get hasTrack => (title ?? '').trim().isNotEmpty;
+  bool get hasTrack =>
+      (title ?? '').trim().isNotEmpty && !_isPhantomMediaTitle(title);
 
   bool get usesExternalNestControl =>
       controlVia == 'ha' || controlVia == 'cast';
@@ -55,6 +73,9 @@ class NestPlayback {
   String get displayTitle {
     final t = (title ?? '').trim();
     final a = (artist ?? '').trim();
+    if (_isPhantomMediaTitle(t)) {
+      return a.isEmpty ? 'Spotify' : a;
+    }
     if (t.isEmpty && a.isEmpty) return 'Spotify';
     if (a.isEmpty) return t;
     if (t.isEmpty) return a;
@@ -1143,8 +1164,7 @@ class NestMusicService {
   Future<NestPlayback> status() async {
     // Diffusion depuis un autre appareil → HA / Cast voient le Nest.
     final external = await _statusExternalNest();
-    if (external != null &&
-        (external.playing || external.hasTrack || external.onNest)) {
+    if (external != null && (external.playing || external.hasTrack)) {
       // Spotify Connect sur Nest prime seulement s’il pilote vraiment l’enceinte.
       NestPlayback? spotify;
       if (isConfigured) {
@@ -1160,6 +1180,12 @@ class NestMusicService {
       }
       _lastOkPlayback = external;
       return external;
+    }
+    // Session fantôme (Default Media Receiver) : oublie le cache externe.
+    if (_lastOkPlayback?.usesExternalNestControl == true &&
+        (_lastOkPlayback?.hasTrack != true) &&
+        (_lastOkPlayback?.playing != true)) {
+      _lastOkPlayback = null;
     }
 
     if (!isConfigured) {
@@ -1407,12 +1433,14 @@ class NestMusicService {
 
   /// True si le Nest a une session HA/Cast (ex. diffusée depuis le téléphone).
   Future<bool> _shouldUseExternalNestControl() async {
-    if (_preferExternalNestControl) return true;
+    if (_preferExternalNestControl &&
+        (_lastOkPlayback?.playing == true ||
+            _lastOkPlayback?.hasTrack == true)) {
+      return true;
+    }
     try {
       final ha = await _statusFromHa();
-      if (ha != null &&
-          ha.onNest &&
-          (ha.playing || ha.hasTrack || (ha.deviceName ?? '').isNotEmpty)) {
+      if (ha != null && ha.onNest && (ha.playing || ha.hasTrack)) {
         _lastOkPlayback = ha;
         return true;
       }
@@ -1434,14 +1462,20 @@ class NestMusicService {
       return null;
     }
     final playing = parsed['playing'] == true;
-    final title = '${parsed['title'] ?? ''}'.trim();
+    var title = '${parsed['title'] ?? ''}'.trim();
+    if (_isPhantomMediaTitle(title)) title = '';
     final artist = '${parsed['artist'] ?? ''}'.trim();
-    // Session réelle seulement — idle vide ≠ Nest actif (sinon Cast bippe).
+    final appName = '${parsed['appName'] ?? ''}'.trim();
+    // Ignore Default Media Receiver / Backdrop sans vraie piste.
+    if (_isPhantomMediaTitle(appName) && title.isEmpty) {
+      return null;
+    }
+    // Session réelle : piste ou lecture/pause sur une vraie app.
     final onNest = playing ||
         title.isNotEmpty ||
-        state == 'paused' ||
-        state == 'playing' ||
-        state == 'buffering';
+        ((state == 'paused' || state == 'playing' || state == 'buffering') &&
+            !_isPhantomMediaTitle(appName) &&
+            appName.isNotEmpty);
     if (!onNest) return null;
     return NestPlayback(
       playing: playing,
@@ -1472,9 +1506,12 @@ class NestMusicService {
     final parsed = await _runCastMedia(['status', deviceName]);
     if (parsed == null || parsed['ok'] != true) return null;
     final playing = parsed['playing'] == true;
-    final title = '${parsed['title'] ?? ''}'.trim();
+    var title = '${parsed['title'] ?? ''}'.trim();
+    if (_isPhantomMediaTitle(title)) title = '';
     final artist = '${parsed['artist'] ?? ''}'.trim();
-    final onNest = parsed['onNest'] == true || playing || title.isNotEmpty;
+    final appName = '${parsed['appName'] ?? ''}'.trim();
+    if (_isPhantomMediaTitle(appName) && title.isEmpty) return null;
+    final onNest = playing || title.isNotEmpty;
     if (!onNest) return null;
     return NestPlayback(
       playing: playing,

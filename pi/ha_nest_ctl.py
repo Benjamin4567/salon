@@ -165,15 +165,46 @@ def _extrapolate_position_sec(attrs: dict, playing: bool) -> float | None:
     return pos
 
 
+# Apps / titres Cast fantômes (connexion vide, pas de vraie musique).
+_PHANTOM_MEDIA = frozenset(
+    {
+        "default media receiver",
+        "backdrop",
+        "google cast",
+        "chromecast",
+        "nest hub",
+        "nest mini",
+        "google nest mini",
+        "cast",
+    }
+)
+
+
+def _is_phantom_media(value: object) -> bool:
+    s = str(value or "").strip().casefold()
+    return not s or s in _PHANTOM_MEDIA
+
+
+def _real_media_title(attrs: dict) -> str | None:
+    """Titre piste réel — jamais app_name (ex. Default Media Receiver)."""
+    for key in ("media_title", "media_content_id"):
+        raw = attrs.get(key)
+        if raw is None:
+            continue
+        text = str(raw).strip()
+        if text and not _is_phantom_media(text):
+            return text
+    return None
+
+
 def _state_to_playback(st: dict) -> dict:
     attrs = st.get("attributes") or {}
     state = str(st.get("state") or "").lower()
-    playing = state == "playing"
-    title = (
-        attrs.get("media_title")
-        or attrs.get("media_content_id")
-        or attrs.get("app_name")
-    )
+    app_name = attrs.get("app_name")
+    title = _real_media_title(attrs)
+    # Session Cast vide : app = Default Media Receiver sans piste.
+    phantom_app = _is_phantom_media(app_name)
+    playing = state == "playing" and (title is not None or not phantom_app)
     artist = attrs.get("media_artist") or attrs.get("media_series_title")
     album = attrs.get("media_album_name")
     art = attrs.get("entity_picture") or attrs.get("entity_picture_local")
@@ -189,6 +220,15 @@ def _state_to_playback(st: dict) -> dict:
         else:
             url, _, _ = _cfg()
             art_url = f"{url}{art_s}" if art_s.startswith("/") else f"{url}/{art_s}"
+    # Vraie session : lecture/pause avec piste, ou app musique connue + état actif.
+    active_state = state in ("playing", "paused", "buffering")
+    on_nest = bool(title) and active_state
+    if not on_nest and active_state and not phantom_app and app_name:
+        # Spotify / YouTube etc. en pause sans titre HA encore rempli.
+        on_nest = True
+    if phantom_app and not title:
+        on_nest = False
+        playing = False
     return {
         "ok": True,
         "source": "ha",
@@ -205,10 +245,8 @@ def _state_to_playback(st: dict) -> dict:
         "durationMs": int(float(duration) * 1000)
         if isinstance(duration, (int, float))
         else None,
-        "appName": attrs.get("app_name"),
-        # idle / off sans média ≠ session active (évite poll Cast qui bippe le Nest).
-        "onNest": state in ("playing", "paused", "buffering")
-        or bool(str(title or "").strip()),
+        "appName": app_name,
+        "onNest": on_nest,
         "progressReliable": True,
     }
 
