@@ -2592,6 +2592,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           onRefresh: () => unawaited(_probeServices()),
           printer: _haPrinter,
           router: _haRouter,
+          roomba: _roomba,
+          roombaLoading: _roomba == null || !_roomba!.hasData,
         ),
     };
   }

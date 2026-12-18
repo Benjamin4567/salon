@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../services/ha_lan_devices.dart';
+import '../services/roomba_status.dart';
 import '../services/service_monitor.dart';
 import '../theme.dart';
 import 'chrome.dart';
 import 'ha_device_detail_sheet.dart';
+import 'roomba_detail_sheet.dart';
 
 /// Page mural : services LAN + appareils HA (même style de carte).
 class ServicesPage extends StatelessWidget {
@@ -18,6 +20,8 @@ class ServicesPage extends StatelessWidget {
     this.refreshing = false,
     this.printer,
     this.router,
+    this.roomba,
+    this.roombaLoading = false,
   });
 
   final List<ServiceProbeResult> statuses;
@@ -25,6 +29,8 @@ class ServicesPage extends StatelessWidget {
   final bool refreshing;
   final HaPrinterStatus? printer;
   final HaRouterStatus? router;
+  final RoombaStatus? roomba;
+  final bool roombaLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -33,6 +39,12 @@ class ServicesPage extends StatelessWidget {
     final cards = <Widget>[
       if (printer != null) _PrinterCard(printer: printer!),
       if (router != null) _RouterCard(router: router!),
+      if (roomba != null || roombaLoading)
+        _RoombaCard(
+          status: roomba ??
+              const RoombaStatus(name: 'Roomba', state: ''),
+          loading: roombaLoading || roomba == null || !roomba!.hasData,
+        ),
       for (final s in statuses) _ServiceCard(status: s),
     ];
 
@@ -385,6 +397,73 @@ class _PrinterCard extends StatelessWidget {
                 ],
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RoombaCard extends StatelessWidget {
+  const _RoombaCard({required this.status, this.loading = false});
+
+  final RoombaStatus status;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final bat = status.batteryPercent;
+    final ok = !loading &&
+        status.state.trim().toLowerCase() != 'error' &&
+        status.state.trim().toLowerCase() != 'unavailable';
+    final accent = loading
+        ? SalonTheme.muted
+        : (ok ? SalonTheme.on : SalonTheme.danger);
+    final badge = loading
+        ? 'SYNC…'
+        : (status.binFull
+            ? 'BAC PLEIN'
+            : status.stateLabel.toUpperCase());
+    return _GlassDeviceCard(
+      icon: Icons.cleaning_services_rounded,
+      title: status.name.trim().isEmpty ? 'Roomba' : status.name.trim(),
+      badge: badge,
+      accent: status.binFull ? SalonTheme.danger : accent,
+      onTap: loading
+          ? null
+          : () => showRoombaDetailSheet(context, status: status),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            loading
+                ? 'Synchronisation…'
+                : (status.charging ? 'En charge' : status.stateLabel),
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.55),
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            bat == null ? 'Batterie —' : 'Batterie $bat %',
+            style: const TextStyle(
+              color: SalonTheme.text,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            status.binFull ? 'Bac plein' : 'Bac OK',
+            style: TextStyle(
+              color: status.binFull
+                  ? SalonTheme.danger
+                  : Colors.white.withValues(alpha: 0.4),
+              fontSize: 11,
+              fontWeight: status.binFull ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
         ],
       ),
     );
