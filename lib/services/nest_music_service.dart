@@ -229,12 +229,6 @@ class NestMusicService {
   int _rateLimitBackoffSec = 8;
   NestPlayback? _lastOkPlayback;
 
-  /// Cache statut HA — évite un `Process.run` Python à chaque poll (~5 s).
-  NestPlayback? _haStatusCache;
-  DateTime? _haStatusCheckedAt;
-  static const _haActiveTtl = Duration(seconds: 3);
-  static const _haIdleProbe = Duration(seconds: 45);
-
   /// Persiste l'id Spotify Connect (+ nom) du Nest quand on le voit / choisit.
   final Future<void> Function(String deviceId, {String? name})? onRememberNestId;
 
@@ -251,8 +245,6 @@ class NestMusicService {
     _accessToken = null;
     _tokenExpiry = null;
     _deviceId = null;
-    _haStatusCache = null;
-    _haStatusCheckedAt = null;
   }
 
   String get deviceName => config.nestDeviceName.trim().isEmpty
@@ -1170,9 +1162,8 @@ class NestMusicService {
   }
 
   Future<NestPlayback> status() async {
-    // HA seulement si session externe connue, sinon probe lent (45 s).
-    // Évite de lancer python3 à chaque poll musique (frein Pi).
-    final external = await _statusExternalNestCached();
+    // Diffusion depuis un autre appareil → HA (pas de Cast poll).
+    final external = await _statusFromHa();
     if (external != null && (external.playing || external.hasTrack)) {
       NestPlayback? spotify;
       if (isConfigured) {
@@ -1218,26 +1209,6 @@ class NestMusicService {
         error: '$e'.replaceFirst('Bad state: ', ''),
       );
     }
-  }
-
-  Future<NestPlayback?> _statusExternalNestCached() async {
-    final preferExt = _preferExternalNestControl;
-    final now = DateTime.now();
-    final checked = _haStatusCheckedAt;
-    final age = checked == null ? null : now.difference(checked);
-    if (preferExt) {
-      if (age != null && age < _haActiveTtl) {
-        return _haStatusCache;
-      }
-    } else {
-      if (age != null && age < _haIdleProbe) {
-        return _haStatusCache;
-      }
-    }
-    final ha = await _statusFromHa();
-    _haStatusCache = ha;
-    _haStatusCheckedAt = now;
-    return ha;
   }
 
   /// Statut Spotify seul (sans fallback HA/Cast).
