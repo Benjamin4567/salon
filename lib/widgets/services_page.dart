@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../services/ha_lan_devices.dart';
 import '../services/service_monitor.dart';
 import '../theme.dart';
 import 'chrome.dart';
@@ -14,16 +15,21 @@ class ServicesPage extends StatelessWidget {
     required this.statuses,
     this.onRefresh,
     this.refreshing = false,
+    this.printer,
+    this.router,
   });
 
   final List<ServiceProbeResult> statuses;
   final VoidCallback? onRefresh;
   final bool refreshing;
+  final HaPrinterStatus? printer;
+  final HaRouterStatus? router;
 
   @override
   Widget build(BuildContext context) {
     final down = statuses.where((s) => !s.effectiveUp).toList();
     final okCount = statuses.length - down.length;
+    final hasHa = printer != null || router != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -35,9 +41,24 @@ class ServicesPage extends StatelessWidget {
           refreshing: refreshing,
           onRefresh: onRefresh,
         ),
+        if (hasHa) ...[
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 148,
+            child: Row(
+              children: [
+                if (printer != null)
+                  Expanded(child: _PrinterCard(printer: printer!)),
+                if (printer != null && router != null) const SizedBox(width: 12),
+                if (router != null)
+                  Expanded(child: _RouterCard(router: router!)),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 14),
         Expanded(
-          child: statuses.isEmpty
+          child: statuses.isEmpty && !hasHa
               ? const GlassCard(
                   child: Center(
                     child: Text(
@@ -52,28 +73,235 @@ class ServicesPage extends StatelessWidget {
                     ),
                   ),
                 )
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    final wide = constraints.maxWidth >= 720;
-                    final cols = wide
-                        ? (statuses.length <= 2 ? 2 : 3)
-                        : (statuses.length == 1 ? 1 : 2);
-                    return GridView.builder(
-                      padding: EdgeInsets.zero,
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: cols,
-                        mainAxisSpacing: 12,
-                        crossAxisSpacing: 12,
-                        childAspectRatio: wide ? 1.35 : 1.15,
-                      ),
-                      itemCount: statuses.length,
-                      itemBuilder: (context, i) =>
-                          _ServiceTile(status: statuses[i]),
-                    );
-                  },
-                ),
+              : statuses.isEmpty
+                  ? const SizedBox.shrink()
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final wide = constraints.maxWidth >= 720;
+                        final cols = wide
+                            ? (statuses.length <= 2 ? 2 : 3)
+                            : (statuses.length == 1 ? 1 : 2);
+                        return GridView.builder(
+                          padding: EdgeInsets.zero,
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: cols,
+                            mainAxisSpacing: 12,
+                            crossAxisSpacing: 12,
+                            childAspectRatio: wide ? 1.35 : 1.15,
+                          ),
+                          itemCount: statuses.length,
+                          itemBuilder: (context, i) =>
+                              _ServiceTile(status: statuses[i]),
+                        );
+                      },
+                    ),
         ),
       ],
+    );
+  }
+}
+
+class _PrinterCard extends StatelessWidget {
+  const _PrinterCard({required this.printer});
+
+  final HaPrinterStatus printer;
+
+  Color _tonerColor(String color) {
+    return switch (color.toLowerCase()) {
+      'black' => const Color(0xFFE8E8E8),
+      'cyan' => const Color(0xFF3EC6E0),
+      'magenta' => const Color(0xFFE05AA8),
+      'yellow' => const Color(0xFFE8C84A),
+      _ => SalonTheme.sand,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = printer.ok ? SalonTheme.on : SalonTheme.danger;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xCC1A242C), Color(0xAA12181E)],
+            ),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: accent.withValues(alpha: 0.28)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.print_rounded, color: accent, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      printer.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: SalonTheme.text,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    printer.stateLabel,
+                    style: TextStyle(
+                      color: accent,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const Spacer(),
+              ...printer.toners.take(4).map((t) {
+                final pct = (t.percent ?? 0).clamp(0, 100) / 100.0;
+                final c = _tonerColor(t.color);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 5),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 52,
+                        child: Text(
+                          t.color,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.45),
+                            fontSize: 10,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: pct,
+                            minHeight: 7,
+                            backgroundColor:
+                                Colors.white.withValues(alpha: 0.08),
+                            color: c,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 34,
+                        child: Text(
+                          t.percent == null ? '—' : '${t.percent}%',
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.7),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RouterCard extends StatelessWidget {
+  const _RouterCard({required this.router});
+
+  final HaRouterStatus router;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = router.ok ? SalonTheme.on : SalonTheme.danger;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xCC1A242C), Color(0xAA12181E)],
+            ),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: accent.withValues(alpha: 0.28)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.router_rounded, color: accent, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      router.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: SalonTheme.text,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    router.wanConnected ? 'WAN OK' : 'WAN DOWN',
+                    style: TextStyle(
+                      color: accent,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const Spacer(),
+              Text(
+                router.externalIp == null || router.externalIp == '0.0.0.0'
+                    ? 'IP externe —'
+                    : 'IP ${router.externalIp}',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.55),
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '↓ ${router.downloadLabel ?? '—'}   ↑ ${router.uploadLabel ?? '—'}',
+                style: const TextStyle(
+                  color: SalonTheme.text,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Uptime ${router.uptimeLabel ?? '—'}',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.4),
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -135,6 +135,36 @@ def _get_state(entity: str) -> dict | None:
     return st if isinstance(st, dict) else None
 
 
+def _extrapolate_position_sec(attrs: dict, playing: bool) -> float | None:
+    """HA fige media_position ; on avance avec media_position_updated_at."""
+    position = attrs.get("media_position")
+    if not isinstance(position, (int, float)):
+        return None
+    pos = float(position)
+    if not playing:
+        return pos
+    updated = attrs.get("media_position_updated_at")
+    if not isinstance(updated, str) or not updated.strip():
+        return pos
+    try:
+        # 2024-01-01T12:00:00+00:00 / ...Z
+        raw = updated.strip().replace("Z", "+00:00")
+        from datetime import datetime, timezone
+
+        ts = datetime.fromisoformat(raw)
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        elapsed = (datetime.now(timezone.utc) - ts).total_seconds()
+        if elapsed > 0:
+            pos += elapsed
+        duration = attrs.get("media_duration")
+        if isinstance(duration, (int, float)) and duration > 0:
+            pos = min(pos, float(duration))
+    except Exception:
+        pass
+    return pos
+
+
 def _state_to_playback(st: dict) -> dict:
     attrs = st.get("attributes") or {}
     state = str(st.get("state") or "").lower()
@@ -149,7 +179,7 @@ def _state_to_playback(st: dict) -> dict:
     art = attrs.get("entity_picture") or attrs.get("entity_picture_local")
     vol = attrs.get("volume_level")
     duration = attrs.get("media_duration")
-    position = attrs.get("media_position")
+    position = _extrapolate_position_sec(attrs, playing)
     name = attrs.get("friendly_name") or "Salon"
     art_url = None
     if isinstance(art, str) and art.strip():
@@ -171,14 +201,13 @@ def _state_to_playback(st: dict) -> dict:
         "deviceName": name,
         "volume": float(vol) if isinstance(vol, (int, float)) else None,
         "albumArtUrl": art_url,
-        "progressMs": int(float(position) * 1000)
-        if isinstance(position, (int, float))
-        else None,
+        "progressMs": int(position * 1000) if position is not None else None,
         "durationMs": int(float(duration) * 1000)
         if isinstance(duration, (int, float))
         else None,
         "appName": attrs.get("app_name"),
         "onNest": state in ("playing", "paused", "buffering", "idle"),
+        "progressReliable": True,
     }
 
 

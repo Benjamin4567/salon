@@ -99,6 +99,17 @@ sudo chmod 600 /etc/salon/ha.env /var/lib/salon/ha.env
 
 Le mural utilise HA en priorité (commande vérifiée + retry), puis Cast en secours.
 
+## Page Services — Canon + Synology SRM
+
+Script `/opt/salon/ha_lan_devices.py` lit :
+
+| Appareil | Entités |
+|----------|---------|
+| Canon MF650C | `sensor.canon_mf650c_series` + toners black/cyan/magenta/yellow |
+| Synology SRM | WAN, IP externe, débit ↓/↑, uptime |
+
+Affiché en cartes en haut de la page **Services** du mural.
+
 ## API Salon utiles
 
 | Méthode | URL | Corps |

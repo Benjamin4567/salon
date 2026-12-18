@@ -536,14 +536,17 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
     }
 
     final delta = server - _localProgressMs;
+    // HA / Cast : media_position est souvent figé → un rewind artificiel
+    // recalerait les paroles en boucle. On ne suit que les avances.
+    final trustRewind = (p?.controlVia ?? 'spotify') == 'spotify';
     if (delta > 1200) {
       // Local en retard → rattrapage (seek avant / drift).
       _applyServerProgress(server, playing: playing, allowBackward: false);
-    } else if (delta < -4000) {
+    } else if (trustRewind && delta < -4000) {
       // Gros saut arrière = seek utilisateur (pas du lag poll ~0.5–2 s).
       _applyServerProgress(server, playing: playing, allowBackward: true);
     }
-    // Sinon : ignore le yoyo Spotify, l’horloge locale continue.
+    // Sinon : ignore le yoyo Spotify / position HA figée, horloge locale.
   }
 
   @override

@@ -11,6 +11,7 @@ import '../services/calendar_service.dart';
 import '../services/config_controller.dart';
 import '../services/espn_club_clock_service.dart';
 import '../services/hockey_service.dart';
+import '../services/ha_lan_devices.dart';
 import '../services/home_service.dart';
 import '../services/house_inventory.dart';
 import '../services/ls_match_service.dart';
@@ -94,6 +95,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Timer? _musicPoll;
   bool _serviceProbeBusy = false;
   final ServiceMonitor _services = ServiceMonitor.instance;
+  final HaLanDevicesService _haLan = HaLanDevicesService();
+  HaPrinterStatus? _haPrinter;
+  HaRouterStatus? _haRouter;
   /// Services déjà alertés ntfy tant qu’ils restent DOWN (évite le spam).
   final Set<String> _serviceDownAlerted = {};
   Timer? _bindWatchdog;
@@ -1112,10 +1116,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _services.updateConfig(_config);
       await _services.probeAll();
       _checkServiceDownAlerts();
+      final ha = await _haLan.fetch();
+      if (mounted && ha.hasData) {
+        setState(() {
+          _haPrinter = ha.printer;
+          _haRouter = ha.router;
+        });
+      }
     } catch (e) {
       debugPrint('Probe services: $e');
     } finally {
       _serviceProbeBusy = false;
+      if (mounted) setState(() {});
     }
   }
 
@@ -2508,6 +2520,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           statuses: _services.statuses,
           refreshing: _serviceProbeBusy,
           onRefresh: () => unawaited(_probeServices()),
+          printer: _haPrinter,
+          router: _haRouter,
         ),
     };
   }
