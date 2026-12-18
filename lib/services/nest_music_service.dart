@@ -20,6 +20,7 @@ class NestPlayback {
     this.progressMs,
     this.durationMs,
     this.onNest = false,
+    this.controlVia = 'spotify',
   });
 
   final bool playing;
@@ -43,7 +44,13 @@ class NestPlayback {
   /// True si l’appareil actif est une enceinte (Nest / Connect), pas le téléphone.
   final bool onNest;
 
+  /// Canal de contrôle : spotify | ha | cast.
+  final String controlVia;
+
   bool get hasTrack => (title ?? '').trim().isNotEmpty;
+
+  bool get usesExternalNestControl =>
+      controlVia == 'ha' || controlVia == 'cast';
 
   String get displayTitle {
     final t = (title ?? '').trim();
@@ -74,6 +81,7 @@ class NestPlayback {
     int? progressMs,
     int? durationMs,
     bool? onNest,
+    String? controlVia,
     bool clearError = false,
     bool clearTrack = false,
   }) {
@@ -90,6 +98,7 @@ class NestPlayback {
       progressMs: clearTrack ? null : (progressMs ?? this.progressMs),
       durationMs: clearTrack ? null : (durationMs ?? this.durationMs),
       onNest: onNest ?? this.onNest,
+      controlVia: controlVia ?? this.controlVia,
     );
   }
 }
@@ -277,22 +286,31 @@ class NestMusicService {
     String? deviceName,
     String? deviceId,
   }) async {
-    await _ensureToken();
-    final nest = await _findNestDeviceWithWake(
-      preferredName: deviceName,
-      preferredId: deviceId,
-    );
-    // Reprend la file en cours — ne pas re-transfer qui coupe la queue.
-    final res = await http
-        .put(
-          Uri.parse('https://api.spotify.com/v1/me/player/play').replace(
-            queryParameters: {'device_id': nest.id},
-          ),
-          headers: _authHeaders(),
-        )
-        .timeout(const Duration(seconds: 12));
-    if (res.statusCode >= 300 && res.statusCode != 204) {
-      await _transferTo(nest.id, play: true);
+    if (_preferExternalNestControl) {
+      final ok = await _controlExternalNest('play');
+      if (ok) return;
+    }
+    try {
+      await _ensureToken();
+      final nest = await _findNestDeviceWithWake(
+        preferredName: deviceName,
+        preferredId: deviceId,
+      );
+      // Reprend la file en cours — ne pas re-transfer qui coupe la queue.
+      final res = await http
+          .put(
+            Uri.parse('https://api.spotify.com/v1/me/player/play').replace(
+              queryParameters: {'device_id': nest.id},
+            ),
+            headers: _authHeaders(),
+          )
+          .timeout(const Duration(seconds: 12));
+      if (res.statusCode >= 300 && res.statusCode != 204) {
+        await _transferTo(nest.id, play: true);
+      }
+    } catch (_) {
+      final ok = await _controlExternalNest('play');
+      if (!ok) rethrow;
     }
   }
 
@@ -879,30 +897,39 @@ class NestMusicService {
   }
 
   Future<void> pause() async {
-    await _ensureToken();
-    Future<http.Response> put([String? deviceId]) {
-      final uri = Uri.parse('https://api.spotify.com/v1/me/player/pause');
-      return http
-          .put(
-            deviceId == null || deviceId.isEmpty
-                ? uri
-                : uri.replace(queryParameters: {'device_id': deviceId}),
-            headers: _authHeaders(),
-          )
-          .timeout(const Duration(seconds: 12));
+    if (_preferExternalNestControl) {
+      final ok = await _controlExternalNest('pause');
+      if (ok) return;
     }
-
-    // Cast téléphone → Nest : cible le Nest Salon, pas le smartphone.
     try {
-      await _ensureNestIsActiveTarget();
-    } catch (_) {}
-    final nestId = await _resolveDeviceId(preferActive: true);
-    var res = await put(nestId);
-    if (res.statusCode >= 300 && res.statusCode != 204) {
-      res = await put();
-    }
-    if (res.statusCode >= 300 && res.statusCode != 204) {
-      throw StateError(_spotifyErr(res));
+      await _ensureToken();
+      Future<http.Response> put([String? deviceId]) {
+        final uri = Uri.parse('https://api.spotify.com/v1/me/player/pause');
+        return http
+            .put(
+              deviceId == null || deviceId.isEmpty
+                  ? uri
+                  : uri.replace(queryParameters: {'device_id': deviceId}),
+              headers: _authHeaders(),
+            )
+            .timeout(const Duration(seconds: 12));
+      }
+
+      // Cast téléphone → Nest : cible le Nest Salon, pas le smartphone.
+      try {
+        await _ensureNestIsActiveTarget();
+      } catch (_) {}
+      final nestId = await _resolveDeviceId(preferActive: true);
+      var res = await put(nestId);
+      if (res.statusCode >= 300 && res.statusCode != 204) {
+        res = await put();
+      }
+      if (res.statusCode >= 300 && res.statusCode != 204) {
+        throw StateError(_spotifyErr(res));
+      }
+    } catch (_) {
+      final ok = await _controlExternalNest('pause');
+      if (!ok) rethrow;
     }
   }
 
@@ -924,32 +951,42 @@ class NestMusicService {
 
   /// [ratio] 0..1 — volume Spotify Connect sur l’enceinte active / Nest.
   Future<void> setVolume(double ratio) async {
-    await _ensureToken();
-    final percent = (ratio.clamp(0.0, 1.0) * 100).round();
-    Future<http.Response> put([String? deviceId]) {
-      final params = <String, String>{'volume_percent': '$percent'};
-      if (deviceId != null && deviceId.isNotEmpty) {
-        params['device_id'] = deviceId;
-      }
-      return http
-          .put(
-            Uri.parse('https://api.spotify.com/v1/me/player/volume')
-                .replace(queryParameters: params),
-            headers: _authHeaders(),
-          )
-          .timeout(const Duration(seconds: 12));
+    final level = ratio.clamp(0.0, 1.0);
+    if (_preferExternalNestControl) {
+      final ok = await _controlExternalNest('volume', volume: level);
+      if (ok) return;
     }
-
     try {
-      await _ensureNestIsActiveTarget();
-    } catch (_) {}
-    final nest = await _resolveDeviceId(preferActive: true);
-    var res = await put(nest);
-    if (res.statusCode >= 300 && res.statusCode != 204) {
-      res = await put();
-    }
-    if (res.statusCode >= 300 && res.statusCode != 204) {
-      throw StateError(_spotifyErr(res));
+      await _ensureToken();
+      final percent = (level * 100).round();
+      Future<http.Response> put([String? deviceId]) {
+        final params = <String, String>{'volume_percent': '$percent'};
+        if (deviceId != null && deviceId.isNotEmpty) {
+          params['device_id'] = deviceId;
+        }
+        return http
+            .put(
+              Uri.parse('https://api.spotify.com/v1/me/player/volume')
+                  .replace(queryParameters: params),
+              headers: _authHeaders(),
+            )
+            .timeout(const Duration(seconds: 12));
+      }
+
+      try {
+        await _ensureNestIsActiveTarget();
+      } catch (_) {}
+      final nest = await _resolveDeviceId(preferActive: true);
+      var res = await put(nest);
+      if (res.statusCode >= 300 && res.statusCode != 204) {
+        res = await put();
+      }
+      if (res.statusCode >= 300 && res.statusCode != 204) {
+        throw StateError(_spotifyErr(res));
+      }
+    } catch (_) {
+      final ok = await _controlExternalNest('volume', volume: level);
+      if (!ok) rethrow;
     }
   }
 
@@ -995,31 +1032,41 @@ class NestMusicService {
     }
   }
 
-  /// Skip sur le Nest Salon ; fallback lecture active.
+  /// Skip sur le Nest Salon ; fallback lecture active / HA / Cast.
   Future<void> _skip(String action) async {
-    await _ensureToken();
-    Future<http.Response> post([String? deviceId]) {
-      final uri = Uri.parse('https://api.spotify.com/v1/me/player/$action');
-      return http
-          .post(
-            deviceId == null || deviceId.isEmpty
-                ? uri
-                : uri.replace(queryParameters: {'device_id': deviceId}),
-            headers: _authHeaders(),
-          )
-          .timeout(const Duration(seconds: 12));
+    final extAction = action == 'next' ? 'next' : 'previous';
+    if (_preferExternalNestControl) {
+      final ok = await _controlExternalNest(extAction);
+      if (ok) return;
     }
-
     try {
-      await _ensureNestIsActiveTarget();
-    } catch (_) {}
-    final id = await _resolveDeviceId(preferActive: true);
-    var res = await post(id);
-    if (res.statusCode >= 300 && res.statusCode != 204) {
-      res = await post();
-    }
-    if (res.statusCode >= 300 && res.statusCode != 204) {
-      throw StateError(_spotifyErr(res));
+      await _ensureToken();
+      Future<http.Response> post([String? deviceId]) {
+        final uri = Uri.parse('https://api.spotify.com/v1/me/player/$action');
+        return http
+            .post(
+              deviceId == null || deviceId.isEmpty
+                  ? uri
+                  : uri.replace(queryParameters: {'device_id': deviceId}),
+              headers: _authHeaders(),
+            )
+            .timeout(const Duration(seconds: 12));
+      }
+
+      try {
+        await _ensureNestIsActiveTarget();
+      } catch (_) {}
+      final id = await _resolveDeviceId(preferActive: true);
+      var res = await post(id);
+      if (res.statusCode >= 300 && res.statusCode != 204) {
+        res = await post();
+      }
+      if (res.statusCode >= 300 && res.statusCode != 204) {
+        throw StateError(_spotifyErr(res));
+      }
+    } catch (_) {
+      final ok = await _controlExternalNest(extAction);
+      if (!ok) rethrow;
     }
   }
 
@@ -1088,114 +1135,41 @@ class NestMusicService {
   }
 
   Future<NestPlayback> status() async {
+    // Diffusion depuis un autre appareil → HA / Cast voient le Nest.
+    final external = await _statusExternalNest();
+    if (external != null &&
+        (external.playing || external.hasTrack || external.onNest)) {
+      // Spotify Connect sur Nest prime seulement s’il pilote vraiment l’enceinte.
+      NestPlayback? spotify;
+      if (isConfigured) {
+        try {
+          spotify = await _spotifyStatusOnly();
+        } catch (_) {}
+      }
+      if (spotify != null &&
+          spotify.onNest &&
+          _nameLooksLikeConfiguredNest(spotify.deviceName ?? '')) {
+        _lastOkPlayback = spotify;
+        return spotify;
+      }
+      _lastOkPlayback = external;
+      return external;
+    }
+
     if (!isConfigured) {
-      return const NestPlayback(
+      return NestPlayback(
         playing: false,
+        deviceName: deviceName,
         error: 'Connecte Spotify sur :8080 (Premium requis)',
       );
     }
     final limitedUntil = _rateLimitedUntil;
     if (limitedUntil != null && DateTime.now().isBefore(limitedUntil)) {
-      // Garde le dernier état connu — évite d’afficher 429 en boucle.
       return _lastOkPlayback ??
           NestPlayback(playing: false, deviceName: deviceName);
     }
     try {
-      await _ensureToken();
-      final res = await http
-          .get(
-            Uri.parse('https://api.spotify.com/v1/me/player'),
-            headers: _authHeaders(),
-          )
-          .timeout(const Duration(seconds: 12));
-      if (res.statusCode == 204 || res.body.trim().isEmpty) {
-        // Idle réel — pas de faux titre « En veille » (cassait la barre).
-        final idle = NestPlayback(
-          playing: false,
-          deviceName: deviceName,
-        );
-        _lastOkPlayback = idle;
-        _rateLimitBackoffSec = 8;
-        return idle;
-      }
-      if (res.statusCode == 429) {
-        final retryHdr = res.headers['retry-after'];
-        final retrySec = int.tryParse(retryHdr ?? '') ?? _rateLimitBackoffSec;
-        _rateLimitedUntil =
-            DateTime.now().add(Duration(seconds: retrySec.clamp(5, 180)));
-        _rateLimitBackoffSec = (_rateLimitBackoffSec * 2).clamp(8, 120);
-        // Garde la lecture affichée — pas d’écran rouge 429 en boucle.
-        final prev = _lastOkPlayback;
-        if (prev != null) return prev.copyWith(clearError: true);
-        return NestPlayback(
-          playing: false,
-          deviceName: deviceName,
-          error: 'Spotify temporairement limité — réessaie dans un instant',
-        );
-      }
-      if (res.statusCode >= 300) {
-        return NestPlayback(
-          playing: false,
-          deviceName: deviceName,
-          error: _spotifyErr(res),
-        );
-      }
-      _rateLimitBackoffSec = 8;
-      _rateLimitedUntil = null;
-      final map = jsonDecode(res.body) as Map<String, dynamic>;
-      final itemRaw = map['item'];
-      final item = itemRaw is Map
-          ? Map<String, dynamic>.from(itemRaw)
-          : null;
-      final artists = (item?['artists'] as List<dynamic>? ?? const [])
-          .whereType<Map>()
-          .map((a) => '${a['name'] ?? ''}')
-          .where((s) => s.isNotEmpty)
-          .join(', ');
-      final deviceRaw = map['device'];
-      final device = deviceRaw is Map
-          ? Map<String, dynamic>.from(deviceRaw)
-          : null;
-      final activeName = '${device?['name'] ?? ''}'.trim().isEmpty
-          ? deviceName
-          : '${device?['name']}';
-      final activeId = '${device?['id'] ?? ''}';
-      final activeType = '${device?['type'] ?? ''}';
-      // Enceinte Connect (Nest, etc.) = session contrôlable depuis le mur.
-      final onNest =
-          activeId.isNotEmpty && _isSpeakerType(activeType);
-      // Mémorise toute enceinte Connect (pas le téléphone) pour les prochains contrôles.
-      if (onNest) {
-        unawaited(_remember(activeId, nameHint: activeName));
-      }
-      final volPct = device?['volume_percent'];
-      final volume = volPct is num ? (volPct.toDouble() / 100.0) : null;
-      final album = item?['album'] as Map<String, dynamic>?;
-      final images = album?['images'] as List<dynamic>? ?? const [];
-      String? art;
-      if (images.isNotEmpty) {
-        // Prefère une taille moyenne si dispo.
-        final pick = images.length > 1 ? images[1] : images.first;
-        if (pick is Map) art = '${pick['url'] ?? ''}';
-        if (art != null && art.isEmpty) art = null;
-      }
-      final progress = map['progress_ms'];
-      final duration = item?['duration_ms'];
-      final albumName = '${album?['name'] ?? ''}'.trim();
-      final trackId = '${item?['id'] ?? ''}'.trim();
-      final ok = NestPlayback(
-        playing: map['is_playing'] == true,
-        title: item?['name'] as String?,
-        artist: artists.isEmpty ? null : artists,
-        album: albumName.isEmpty ? null : albumName,
-        trackId: trackId.isEmpty ? null : trackId,
-        deviceName: activeName,
-        volume: volume,
-        albumArtUrl: art,
-        progressMs: progress is num ? progress.toInt() : null,
-        durationMs: duration is num ? duration.toInt() : null,
-        onNest: onNest,
-      );
+      final ok = await _spotifyStatusOnly();
       _lastOkPlayback = ok;
       return ok;
     } catch (e) {
@@ -1205,6 +1179,89 @@ class NestMusicService {
         error: '$e'.replaceFirst('Bad state: ', ''),
       );
     }
+  }
+
+  /// Statut Spotify seul (sans fallback HA/Cast).
+  Future<NestPlayback> _spotifyStatusOnly() async {
+    await _ensureToken();
+    final res = await http
+        .get(
+          Uri.parse('https://api.spotify.com/v1/me/player'),
+          headers: _authHeaders(),
+        )
+        .timeout(const Duration(seconds: 12));
+    if (res.statusCode == 204 || res.body.trim().isEmpty) {
+      _rateLimitBackoffSec = 8;
+      return NestPlayback(playing: false, deviceName: deviceName);
+    }
+    if (res.statusCode == 429) {
+      final retryHdr = res.headers['retry-after'];
+      final retrySec = int.tryParse(retryHdr ?? '') ?? _rateLimitBackoffSec;
+      _rateLimitedUntil =
+          DateTime.now().add(Duration(seconds: retrySec.clamp(5, 180)));
+      _rateLimitBackoffSec = (_rateLimitBackoffSec * 2).clamp(8, 120);
+      final prev = _lastOkPlayback;
+      if (prev != null) return prev.copyWith(clearError: true);
+      return NestPlayback(
+        playing: false,
+        deviceName: deviceName,
+        error: 'Spotify temporairement limité — réessaie dans un instant',
+      );
+    }
+    if (res.statusCode >= 300) {
+      throw StateError(_spotifyErr(res));
+    }
+    _rateLimitBackoffSec = 8;
+    _rateLimitedUntil = null;
+    final map = jsonDecode(res.body) as Map<String, dynamic>;
+    final itemRaw = map['item'];
+    final item =
+        itemRaw is Map ? Map<String, dynamic>.from(itemRaw) : null;
+    final artists = (item?['artists'] as List<dynamic>? ?? const [])
+        .whereType<Map>()
+        .map((a) => '${a['name'] ?? ''}')
+        .where((s) => s.isNotEmpty)
+        .join(', ');
+    final deviceRaw = map['device'];
+    final device =
+        deviceRaw is Map ? Map<String, dynamic>.from(deviceRaw) : null;
+    final activeName = '${device?['name'] ?? ''}'.trim().isEmpty
+        ? deviceName
+        : '${device?['name']}';
+    final activeId = '${device?['id'] ?? ''}';
+    final activeType = '${device?['type'] ?? ''}';
+    final onNest = activeId.isNotEmpty && _isSpeakerType(activeType);
+    if (onNest) {
+      unawaited(_remember(activeId, nameHint: activeName));
+    }
+    final volPct = device?['volume_percent'];
+    final volume = volPct is num ? (volPct.toDouble() / 100.0) : null;
+    final album = item?['album'] as Map<String, dynamic>?;
+    final images = album?['images'] as List<dynamic>? ?? const [];
+    String? art;
+    if (images.isNotEmpty) {
+      final pick = images.length > 1 ? images[1] : images.first;
+      if (pick is Map) art = '${pick['url'] ?? ''}';
+      if (art != null && art.isEmpty) art = null;
+    }
+    final progress = map['progress_ms'];
+    final duration = item?['duration_ms'];
+    final albumName = '${album?['name'] ?? ''}'.trim();
+    final trackId = '${item?['id'] ?? ''}'.trim();
+    return NestPlayback(
+      playing: map['is_playing'] == true,
+      title: item?['name'] as String?,
+      artist: artists.isEmpty ? null : artists,
+      album: albumName.isEmpty ? null : albumName,
+      trackId: trackId.isEmpty ? null : trackId,
+      deviceName: activeName,
+      volume: volume,
+      albumArtUrl: art,
+      progressMs: progress is num ? progress.toInt() : null,
+      durationMs: duration is num ? duration.toInt() : null,
+      onNest: onNest,
+      controlVia: 'spotify',
+    );
   }
 
   Future<void> _ensureToken() async {
@@ -1337,6 +1394,163 @@ class NestMusicService {
         await cb(id, name: nameHint);
       } catch (_) {}
     }
+  }
+
+  bool get _preferExternalNestControl =>
+      _lastOkPlayback?.usesExternalNestControl == true;
+
+  /// HA (media_player.salon) puis Cast direct — session hors Spotify Connect.
+  Future<NestPlayback?> _statusExternalNest() async {
+    final ha = await _statusFromHa();
+    if (ha != null) return ha;
+    return _statusFromCast();
+  }
+
+  Future<NestPlayback?> _statusFromHa() async {
+    final parsed = await _runHaNestCtl(['status', deviceName]);
+    if (parsed == null || parsed['ok'] != true) return null;
+    final state = '${parsed['state'] ?? ''}'.toLowerCase();
+    if (state == 'off' || state == 'unavailable' || state == 'unknown') {
+      return null;
+    }
+    final playing = parsed['playing'] == true;
+    final title = '${parsed['title'] ?? ''}'.trim();
+    final artist = '${parsed['artist'] ?? ''}'.trim();
+    final onNest = parsed['onNest'] == true ||
+        playing ||
+        title.isNotEmpty ||
+        state == 'paused' ||
+        state == 'playing' ||
+        state == 'buffering';
+    if (!onNest) return null;
+    return NestPlayback(
+      playing: playing,
+      title: title.isEmpty ? null : title,
+      artist: artist.isEmpty ? null : artist,
+      album: '${parsed['album'] ?? ''}'.trim().isEmpty
+          ? null
+          : '${parsed['album']}'.trim(),
+      deviceName: '${parsed['deviceName'] ?? deviceName}'.trim().isEmpty
+          ? deviceName
+          : '${parsed['deviceName']}'.trim(),
+      volume: (parsed['volume'] is num)
+          ? (parsed['volume'] as num).toDouble()
+          : null,
+      albumArtUrl: '${parsed['albumArtUrl'] ?? ''}'.trim().isEmpty
+          ? null
+          : '${parsed['albumArtUrl']}'.trim(),
+      progressMs:
+          parsed['progressMs'] is num ? (parsed['progressMs'] as num).toInt() : null,
+      durationMs:
+          parsed['durationMs'] is num ? (parsed['durationMs'] as num).toInt() : null,
+      onNest: true,
+      controlVia: 'ha',
+    );
+  }
+
+  Future<NestPlayback?> _statusFromCast() async {
+    final parsed = await _runCastMedia(['status', deviceName]);
+    if (parsed == null || parsed['ok'] != true) return null;
+    final playing = parsed['playing'] == true;
+    final title = '${parsed['title'] ?? ''}'.trim();
+    final artist = '${parsed['artist'] ?? ''}'.trim();
+    final onNest = parsed['onNest'] == true || playing || title.isNotEmpty;
+    if (!onNest) return null;
+    return NestPlayback(
+      playing: playing,
+      title: title.isEmpty ? null : title,
+      artist: artist.isEmpty ? null : artist,
+      album: '${parsed['album'] ?? ''}'.trim().isEmpty
+          ? null
+          : '${parsed['album']}'.trim(),
+      deviceName: '${parsed['deviceName'] ?? deviceName}'.trim().isEmpty
+          ? deviceName
+          : '${parsed['deviceName']}'.trim(),
+      volume: (parsed['volume'] is num)
+          ? (parsed['volume'] as num).toDouble()
+          : null,
+      albumArtUrl: '${parsed['albumArtUrl'] ?? ''}'.trim().isEmpty
+          ? null
+          : '${parsed['albumArtUrl']}'.trim(),
+      progressMs:
+          parsed['progressMs'] is num ? (parsed['progressMs'] as num).toInt() : null,
+      durationMs:
+          parsed['durationMs'] is num ? (parsed['durationMs'] as num).toInt() : null,
+      onNest: true,
+      controlVia: 'cast',
+    );
+  }
+
+  Future<bool> _controlExternalNest(
+    String action, {
+    double? volume,
+  }) async {
+    // HA d’abord (comme vu dans l’UI), Cast en secours.
+    final haArgs = <String>[action, deviceName];
+    if (action == 'volume' && volume != null) {
+      haArgs.add(volume.toStringAsFixed(3));
+    }
+    final ha = await _runHaNestCtl(haArgs);
+    if (ha != null && ha['ok'] == true) return true;
+
+    final castArgs = <String>[action, deviceName];
+    if (action == 'volume' && volume != null) {
+      castArgs.add(volume.toStringAsFixed(3));
+    }
+    final cast = await _runCastMedia(castArgs);
+    return cast != null && cast['ok'] == true;
+  }
+
+  Future<Map<String, dynamic>?> _runHaNestCtl(List<String> args) async {
+    final script = await _haNestCtlPath();
+    if (script == null) return null;
+    try {
+      final r = await Process.run(
+        '/usr/bin/python3',
+        [script, ...args],
+      ).timeout(const Duration(seconds: 18));
+      return _parseJsonStdout('${r.stdout}');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>?> _runCastMedia(List<String> args) async {
+    final script = await _wakeScriptPath();
+    if (script == null) return null;
+    try {
+      final r = await Process.run(
+        '/usr/bin/python3',
+        [script, ...args],
+      ).timeout(const Duration(seconds: 25));
+      return _parseJsonStdout('${r.stdout}');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Map<String, dynamic>? _parseJsonStdout(String out) {
+    for (final line in out.trim().split('\n').reversed) {
+      final t = line.trim();
+      if (!t.startsWith('{')) continue;
+      try {
+        return jsonDecode(t) as Map<String, dynamic>;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  Future<String?> _haNestCtlPath() async {
+    final candidates = <String>[
+      '/opt/salon/ha_nest_ctl.py',
+      '${File(Platform.resolvedExecutable).parent.path}/ha_nest_ctl.py',
+      '${Directory.current.path}/ha_nest_ctl.py',
+      '${Directory.current.path}/pi/ha_nest_ctl.py',
+    ];
+    for (final p in candidates) {
+      if (await File(p).exists()) return p;
+    }
+    return null;
   }
 
   /// Réveille le Nest (ouvre l'app Spotify Cast + token compte).

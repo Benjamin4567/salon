@@ -74,6 +74,25 @@ L’annonce Nest Mini Google Home peut rester ; le bandeau Pi est un second cana
 
 Script source : `pi/ha_roomba_sync.py` (copié dans `/config` du conteneur et `/opt/salon`).
 
+## Nest Salon (contrôle mural hors Spotify Connect)
+
+Quand on diffuse vers le Nest **depuis un autre appareil**, Spotify Connect ne voit souvent rien — mais HA expose `media_player.salon`.
+
+| Élément | Valeur |
+|---------|--------|
+| Entité | `media_player.salon` |
+| Script | `/opt/salon/ha_nest_ctl.py` |
+| Token | `/etc/salon/ha.env` (`HA_URL`, `HA_TOKEN`, `HA_ENTITY`) |
+
+Créer le token (sur le Pi) :
+
+```bash
+sudo HA_USER=benjamin HA_PASSWORD='…' python3 /opt/salon/../scripts/setup-ha-salon-token.py
+# ou après push : sudo python3 /tmp/setup-ha-salon-token.py
+```
+
+Le mural utilise HA en priorité, puis le Cast direct (`wake_spotify_cast.py status|pause|…`) en secours.
+
 ## API Salon utiles
 
 | Méthode | URL | Corps |

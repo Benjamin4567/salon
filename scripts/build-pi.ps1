@@ -45,6 +45,8 @@ Copy-Item -Recurse -Force "$assets\*" $out
 # Nest Cast wake + mises à jour
 $extra = @(
     "pi\wake_spotify_cast.py",
+    "pi\ha_nest_ctl.py",
+    "scripts\setup-ha-salon-token.py",
     "pi\tuya_local.py",
     "pi\heating_report.py",
     "pi\install-heating-report.sh",
@@ -111,8 +113,8 @@ $applyBody = @(
     'sudo chmod 700 /etc/salon'
     'if [ -f "$SRC/systemd/salon.service" ]; then sudo cp "$SRC/systemd/salon.service" /etc/systemd/system/salon.service; sudo systemctl daemon-reload; fi'
     'if [ -f "$SRC/VERSION" ]; then sudo cp "$SRC/VERSION" /var/lib/salon/VERSION; sudo cp "$SRC/VERSION" /opt/salon/VERSION; fi'
-    'sudo chmod +x /opt/salon/wake_spotify_cast.py /opt/salon/heating_report.py /opt/salon/install-heating-report.sh /opt/salon/install-spotify-cast.sh /opt/salon/boot-update.sh /opt/salon/install-zigbee.sh /opt/salon/zigbee-wait-dongle.sh /opt/salon/zigbee-start.sh /opt/salon/zigbee-start-docker.sh /opt/salon/zigbee-update-port.py /opt/salon/zigbee_ctl.py 2>/dev/null || true'
-    'sudo sed -i "s/\r$//" /opt/salon/wake_spotify_cast.py /opt/salon/heating_report.py /opt/salon/install-heating-report.sh /opt/salon/install-spotify-cast.sh /opt/salon/boot-update.sh /opt/salon/install-zigbee.sh /opt/salon/zigbee-wait-dongle.sh /opt/salon/zigbee-start.sh /opt/salon/zigbee-start-docker.sh /opt/salon/zigbee-update-port.py /opt/salon/zigbee_ctl.py /opt/salon/zigbee-configuration.yaml /opt/salon/zigbee-docker-compose.yml /opt/salon/zigbee-mosquitto.conf 2>/dev/null || true'
+    'sudo chmod +x /opt/salon/wake_spotify_cast.py /opt/salon/ha_nest_ctl.py /opt/salon/heating_report.py /opt/salon/install-heating-report.sh /opt/salon/install-spotify-cast.sh /opt/salon/boot-update.sh /opt/salon/install-zigbee.sh /opt/salon/zigbee-wait-dongle.sh /opt/salon/zigbee-start.sh /opt/salon/zigbee-start-docker.sh /opt/salon/zigbee-update-port.py /opt/salon/zigbee_ctl.py 2>/dev/null || true'
+    'sudo sed -i "s/\r$//" /opt/salon/wake_spotify_cast.py /opt/salon/ha_nest_ctl.py /opt/salon/heating_report.py /opt/salon/install-heating-report.sh /opt/salon/install-spotify-cast.sh /opt/salon/boot-update.sh /opt/salon/install-zigbee.sh /opt/salon/zigbee-wait-dongle.sh /opt/salon/zigbee-start.sh /opt/salon/zigbee-start-docker.sh /opt/salon/zigbee-update-port.py /opt/salon/zigbee_ctl.py /opt/salon/zigbee-configuration.yaml /opt/salon/zigbee-docker-compose.yml /opt/salon/zigbee-mosquitto.conf 2>/dev/null || true'
     'bash /opt/salon/install-heating-report.sh >/tmp/salon-heating-install.log 2>&1 || true'
     'bash /opt/salon/install-zigbee.sh >/tmp/salon-zigbee-install.log 2>&1 || true'
     'sudo systemctl restart salon'

@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Réveil Spotify Cast sur Nest + injection token (Connect).
+"""Réveil Spotify Cast sur Nest + contrôle média Cast (toute source).
 
 Usage:
   python3 wake_spotify_cast.py --list
   python3 wake_spotify_cast.py "Salon Benjamin"
   python3 wake_spotify_cast.py "Salon Benjamin" --token ACCESS --expires 3600
+  python3 wake_spotify_cast.py status "Salon"
+  python3 wake_spotify_cast.py pause "Salon"
+  python3 wake_spotify_cast.py play_pause "Salon"
+  python3 wake_spotify_cast.py next "Salon"
+  python3 wake_spotify_cast.py volume "Salon" 0.4
 
-Stdout JSON: {"ok":true,"name":"...","spotifyDeviceId":"..."}
+Stdout JSON: {"ok":true,...}
 """
 from __future__ import annotations
 
@@ -251,13 +256,170 @@ def cmd_wake(name_arg: str, token: str | None, expires: int) -> int:
             pass
 
 
+def _with_cast(name_arg: str, fn):
+    try:
+        casts, browser, stop_discovery = _discover(timeout=12.0)
+    except ImportError:
+        _emit({"ok": False, "error": "INSTALL pychromecast"})
+        return 2
+    except Exception as e:
+        _emit({"ok": False, "error": f"DISCOVERY:{e}"})
+        return 1
+    try:
+        matches = _match(casts, name_arg)
+        if not matches:
+            names = sorted(
+                {(c.name or "").strip() for c in casts if (c.name or "").strip()}
+            )
+            _emit(
+                {
+                    "ok": False,
+                    "error": f"NOT_FOUND:{name_arg}",
+                    "available": names,
+                }
+            )
+            return 1
+        cast = matches[0]
+        cast.wait(timeout=15)
+        return fn(cast)
+    finally:
+        try:
+            stop_discovery(browser)
+        except Exception:
+            pass
+
+
+def cmd_status(name_arg: str) -> int:
+    def run(cast) -> int:
+        mc = cast.media_controller
+        try:
+            mc.update_status()
+            time.sleep(0.35)
+        except Exception:
+            pass
+        status = getattr(mc, "status", None)
+        friendly = cast.cast_info.friendly_name or cast.name or name_arg
+        player_state = (getattr(status, "player_state", None) or "").upper()
+        playing = player_state == "PLAYING"
+        title = getattr(status, "title", None) or getattr(status, "content_id", None)
+        artist = getattr(status, "artist", None) or getattr(status, "subtitle", None)
+        album = getattr(status, "album_name", None)
+        images = getattr(status, "images", None) or []
+        art = None
+        if images:
+            first = images[0]
+            art = getattr(first, "url", None) or (first if isinstance(first, str) else None)
+        duration = getattr(status, "duration", None)
+        current = getattr(status, "current_time", None)
+        vol = None
+        try:
+            vol = float(cast.status.volume_level) if cast.status else None
+        except Exception:
+            pass
+        app = getattr(cast, "app_display_name", None) or getattr(cast, "app_id", None)
+        active = player_state in ("PLAYING", "PAUSED", "BUFFERING") or bool(title)
+        _emit(
+            {
+                "ok": True,
+                "source": "cast",
+                "playing": playing,
+                "state": player_state.lower() or "unknown",
+                "title": title,
+                "artist": artist,
+                "album": album,
+                "deviceName": friendly,
+                "volume": vol,
+                "albumArtUrl": art,
+                "progressMs": int(float(current) * 1000)
+                if isinstance(current, (int, float))
+                else None,
+                "durationMs": int(float(duration) * 1000)
+                if isinstance(duration, (int, float))
+                else None,
+                "appName": app,
+                "onNest": active,
+            }
+        )
+        return 0
+
+    return _with_cast(name_arg, run)
+
+
+def cmd_media(action: str, name_arg: str, volume: float | None = None) -> int:
+    def run(cast) -> int:
+        mc = cast.media_controller
+        try:
+            mc.update_status()
+            time.sleep(0.2)
+        except Exception:
+            pass
+        try:
+            if action == "pause":
+                mc.pause()
+            elif action == "play":
+                mc.play()
+            elif action == "play_pause":
+                st = (getattr(mc.status, "player_state", None) or "").upper()
+                if st == "PLAYING":
+                    mc.pause()
+                else:
+                    mc.play()
+            elif action == "next":
+                mc.queue_next()
+            elif action == "previous":
+                mc.queue_prev()
+            elif action == "volume":
+                cast.set_volume(max(0.0, min(1.0, float(volume or 0))))
+            else:
+                _emit({"ok": False, "error": f"UNKNOWN_ACTION:{action}"})
+                return 2
+            _emit({"ok": True, "action": action, "source": "cast"})
+            return 0
+        except Exception as e:
+            _emit({"ok": False, "error": str(e), "action": action})
+            return 1
+
+    return _with_cast(name_arg, run)
+
+
 def _parse_args(argv: list[str]):
     args = list(argv)
     token = None
     expires = 3600
     name = "Salon Benjamin"
+    volume = None
     if args and args[0] in ("--list", "-l", "list"):
-        return ("list", None, None, expires)
+        return ("list", None, None, expires, None)
+    media_cmds = {
+        "--status",
+        "status",
+        "--pause",
+        "pause",
+        "--play",
+        "play",
+        "--play-pause",
+        "play_pause",
+        "--next",
+        "next",
+        "--previous",
+        "previous",
+        "--volume",
+        "volume",
+    }
+    if args and args[0] in media_cmds:
+        cmd = args[0].lstrip("-").replace("-", "_")
+        rest = args[1:]
+        if cmd == "volume":
+            # volume NAME 0.4  OR volume 0.4
+            if len(rest) >= 2:
+                name = rest[0]
+                volume = float(rest[1])
+            elif len(rest) == 1:
+                volume = float(rest[0])
+            return (cmd, name, None, expires, volume)
+        if rest:
+            name = rest[0].strip() or name
+        return (cmd, name, None, expires, None)
     # Flags anywhere.
     cleaned = []
     i = 0
@@ -283,13 +445,17 @@ def _parse_args(argv: list[str]):
         i += 1
     if cleaned:
         name = cleaned[0].strip() or name
-    return ("wake", name, token, expires)
+    return ("wake", name, token, expires, None)
 
 
 def main() -> int:
-    mode, name, token, expires = _parse_args(sys.argv[1:])
+    mode, name, token, expires, volume = _parse_args(sys.argv[1:])
     if mode == "list":
         return cmd_list()
+    if mode == "status":
+        return cmd_status(name or "Salon")
+    if mode in ("pause", "play", "play_pause", "next", "previous", "volume"):
+        return cmd_media(mode, name or "Salon", volume)
     return cmd_wake(name or "Salon Benjamin", token, expires)
 
 
