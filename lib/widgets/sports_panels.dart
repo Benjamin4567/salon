@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../models.dart';
 import '../services/ls_match_service.dart';
@@ -109,14 +108,28 @@ Widget _statusText(String text, {bool error = false}) {
   );
 }
 
-String _shortDate(DateTime d) {
-  final now = DateTime.now();
-  final today = DateTime(now.year, now.month, now.day);
-  final day = DateTime(d.year, d.month, d.day);
-  final diff = day.difference(today).inDays;
-  if (diff == 0) return 'Auj.';
-  if (diff == 1) return 'Dem.';
-  return DateFormat('d MMM', 'fr_FR').format(d);
+const double _dateColW = 78;
+
+String _sportsDate(DateTime d) {
+  return LsMatchService.formatShortDate(d).replaceFirst("Aujourd'hui", 'Auj.');
+}
+
+Widget _fitText(
+  String text, {
+  required TextStyle style,
+  TextAlign align = TextAlign.left,
+}) {
+  return FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment:
+        align == TextAlign.right ? Alignment.centerRight : Alignment.centerLeft,
+    child: Text(
+      text,
+      maxLines: 1,
+      textAlign: align,
+      style: style,
+    ),
+  );
 }
 
 /// Nombre de lignes qui tiennent dans [height] (au moins 1).
@@ -210,12 +223,9 @@ class _LsMatchRow extends StatelessWidget {
     final row = Row(
       children: [
         SizedBox(
-          width: 48,
-          child: Text(
-            LsMatchService.formatShortDate(match.date)
-                .replaceFirst("Aujourd'hui", 'Auj.'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          width: _dateColW,
+          child: _fitText(
+            _sportsDate(match.date),
             style: TextStyle(
               fontFamily: SalonTheme.uiFont,
               fontFamilyFallback: SalonTheme.fontFallbacks,
@@ -251,17 +261,13 @@ class _LsMatchRow extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              _fitText(
                 match.shortOpponent,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: _opponentNameStyle(emphasize: emphasize),
               ),
               if (comp.isNotEmpty)
-                Text(
+                _fitText(
                   comp,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: _opponentCompStyle(),
                 ),
             ],
@@ -468,11 +474,9 @@ class _HockeyRow extends StatelessWidget {
     final row = Row(
       children: [
         SizedBox(
-          width: 48,
-          child: Text(
-            _shortDate(match.date),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          width: _dateColW,
+          child: _fitText(
+            _sportsDate(match.date),
             style: TextStyle(
               fontFamily: SalonTheme.uiFont,
               fontFamilyFallback: SalonTheme.fontFallbacks,
@@ -508,18 +512,14 @@ class _HockeyRow extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              _fitText(
                 match.opponentName
                     .replaceFirst(RegExp(r'\s*\([A-Z]{3}\)$'), ''),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: _opponentNameStyle(emphasize: emphasize),
               ),
               if (comp.isNotEmpty)
-                Text(
+                _fitText(
                   comp,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: _opponentCompStyle(),
                 ),
             ],
@@ -772,10 +772,8 @@ class _StandingsRow extends StatelessWidget {
             child: Row(
               children: [
                 Flexible(
-                  child: Text(
-                    _label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  child: _fitText(
+                    row.name.trim().isEmpty ? _label : row.name,
                     style: _cellStyle(strong: hl, size: size, color: color),
                   ),
                 ),
@@ -871,11 +869,9 @@ class _AlpineSkiRow extends StatelessWidget {
     final row = Row(
       children: [
         SizedBox(
-          width: 48,
-          child: Text(
-            _shortDate(race.date),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          width: _dateColW,
+          child: _fitText(
+            _sportsDate(race.date),
             style: TextStyle(
               fontFamily: SalonTheme.uiFont,
               fontFamilyFallback: SalonTheme.fontFallbacks,
@@ -887,10 +883,8 @@ class _AlpineSkiRow extends StatelessWidget {
         ),
         SizedBox(
           width: 36,
-          child: Text(
+          child: _fitText(
             '${race.disciplineShort} ${race.genderShort}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontFamily: SalonTheme.uiFont,
               fontSize: 11,
@@ -900,10 +894,8 @@ class _AlpineSkiRow extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: Text(
+          child: _fitText(
             race.place,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: _opponentNameStyle(emphasize: emphasize || race.isLive),
           ),
         ),
@@ -913,12 +905,10 @@ class _AlpineSkiRow extends StatelessWidget {
             child: Icon(Icons.circle, size: 7, color: SalonTheme.on),
           ),
         SizedBox(
-          width: 108,
-          child: Text(
+          width: 118,
+          child: _fitText(
             race.statusLabel,
-            textAlign: TextAlign.right,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            align: TextAlign.right,
             style: TextStyle(
               fontFamily: SalonTheme.displayFont,
               fontSize: 11,

@@ -43,6 +43,7 @@ class TravelService {
     DateTime? leaveAt;
     Duration? duration = route?.duration;
     double? meters = route?.meters;
+    final points = route?.points ?? const <GeoPoint>[];
 
     // Même village / à pied : pas de route utile → départ = marge seule.
     final nearHome = _haversineMeters(homeLat, homeLon, dest.lat, dest.lon) < 350;
@@ -67,6 +68,7 @@ class TravelService {
       marginMinutes: marginMinutes,
       allDay: allDay,
       nearHome: nearHome,
+      routePoints: points,
     );
   }
 
@@ -240,7 +242,8 @@ class TravelService {
     }
   }
 
-  Future<({Duration duration, double meters})?> drivingRoute({
+  Future<({Duration duration, double meters, List<GeoPoint> points})?>
+      drivingRoute({
     required double fromLat,
     required double fromLon,
     required double toLat,
@@ -248,7 +251,8 @@ class TravelService {
   }) async {
     final path = '/route/v1/driving/$fromLon,$fromLat;$toLon,$toLat';
     final uri = Uri.https('router.project-osrm.org', path, {
-      'overview': 'false',
+      'overview': 'simplified',
+      'geometries': 'geojson',
       'steps': 'false',
     });
     try {
@@ -268,10 +272,26 @@ class TravelService {
       return (
         duration: Duration(seconds: seconds.round()),
         meters: meters,
+        points: _parseRoutePoints(r0['geometry']),
       );
     } catch (_) {
       return null;
     }
+  }
+
+  static List<GeoPoint> _parseRoutePoints(dynamic geometry) {
+    if (geometry is! Map) return const [];
+    final coords = geometry['coordinates'];
+    if (coords is! List) return const [];
+    final out = <GeoPoint>[];
+    for (final c in coords) {
+      if (c is! List || c.length < 2) continue;
+      final lon = (c[0] as num?)?.toDouble();
+      final lat = (c[1] as num?)?.toDouble();
+      if (lat == null || lon == null) continue;
+      out.add(GeoPoint(lat: lat, lon: lon, label: ''));
+    }
+    return out;
   }
 
   static double _haversineMeters(
@@ -316,6 +336,7 @@ class TravelPlan {
     required this.marginMinutes,
     required this.allDay,
     this.nearHome = false,
+    this.routePoints = const [],
   });
 
   final GeoPoint destination;
@@ -328,6 +349,7 @@ class TravelPlan {
   final int marginMinutes;
   final bool allDay;
   final bool nearHome;
+  final List<GeoPoint> routePoints;
 
   String get durationLabel {
     final d = duration;

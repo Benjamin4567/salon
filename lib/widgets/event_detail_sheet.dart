@@ -364,6 +364,7 @@ class _EventDetailBodyState extends State<_EventDetailBody> {
         lonA: plan.homeLon,
         latB: plan.destination.lat,
         lonB: plan.destination.lon,
+        route: plan.routePoints,
         labelA: plan.homeLabel,
         labelB: 'Destination',
         borderRadius: 14,

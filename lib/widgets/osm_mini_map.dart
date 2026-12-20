@@ -2,16 +2,18 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../services/travel_service.dart';
 import '../theme.dart';
 
-/// Petite carte OpenStreetMap (tuiles) avec 1–2 marqueurs — sans service staticmap.
-class OsmMiniMap extends StatelessWidget {
+/// Carte OpenStreetMap interactive : tuiles, itinéraire réel, pan / zoom.
+class OsmMiniMap extends StatefulWidget {
   const OsmMiniMap({
     super.key,
     required this.latA,
     required this.lonA,
     this.latB,
     this.lonB,
+    this.route = const [],
     this.labelA = 'Départ',
     this.labelB = 'Arrivée',
     this.borderRadius = 16,
@@ -21,9 +23,98 @@ class OsmMiniMap extends StatelessWidget {
   final double lonA;
   final double? latB;
   final double? lonB;
+  final List<GeoPoint> route;
   final String labelA;
   final String labelB;
   final double borderRadius;
+
+  @override
+  State<OsmMiniMap> createState() => _OsmMiniMapState();
+}
+
+class _OsmMiniMapState extends State<OsmMiniMap> {
+  double? _centerLat;
+  double? _centerLon;
+  int? _zoom;
+  Size? _fittedFor;
+  Offset _scaleOrigin = Offset.zero;
+  int _scaleStartZoom = 13;
+
+  List<GeoPoint> get _route {
+    if (widget.route.length >= 2) return widget.route;
+    final latB = widget.latB;
+    final lonB = widget.lonB;
+    if (latB == null || lonB == null) {
+      return [GeoPoint(lat: widget.latA, lon: widget.lonA, label: '')];
+    }
+    return [
+      GeoPoint(lat: widget.latA, lon: widget.lonA, label: ''),
+      GeoPoint(lat: latB, lon: lonB, label: ''),
+    ];
+  }
+
+  void _fit(Size size) {
+    final pts = _route;
+    var minLat = pts.first.lat;
+    var maxLat = pts.first.lat;
+    var minLon = pts.first.lon;
+    var maxLon = pts.first.lon;
+    for (final p in pts) {
+      minLat = math.min(minLat, p.lat);
+      maxLat = math.max(maxLat, p.lat);
+      minLon = math.min(minLon, p.lon);
+      maxLon = math.max(maxLon, p.lon);
+    }
+    _centerLat = (minLat + maxLat) / 2;
+    _centerLon = (minLon + maxLon) / 2;
+    _zoom = _MapPlan.fitZoom(
+      minLat: minLat,
+      maxLat: maxLat,
+      minLon: minLon,
+      maxLon: maxLon,
+      width: size.width,
+      height: size.height,
+    );
+    _fittedFor = size;
+  }
+
+  void _ensureFit(Size size) {
+    if (_centerLat == null ||
+        _zoom == null ||
+        _fittedFor == null ||
+        (_fittedFor!.width - size.width).abs() > 2 ||
+        (_fittedFor!.height - size.height).abs() > 2) {
+      _fit(size);
+    }
+  }
+
+  void _pan(Offset delta) {
+    final zoom = _zoom ?? 13;
+    final world = _MapPlan.latLonToPixel(_centerLat!, _centerLon!, zoom);
+    final next = _MapPlan.pixelToLatLon(world - delta, zoom);
+    setState(() {
+      _centerLat = next.dx;
+      _centerLon = next.dy;
+    });
+  }
+
+  void _setZoom(int zoom) {
+    setState(() => _zoom = zoom.clamp(6, 17));
+  }
+
+  @override
+  void didUpdateWidget(covariant OsmMiniMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.latA != widget.latA ||
+        oldWidget.lonA != widget.lonA ||
+        oldWidget.latB != widget.latB ||
+        oldWidget.lonB != widget.lonB ||
+        oldWidget.route.length != widget.route.length) {
+      _centerLat = null;
+      _zoom = null;
+      _fittedFor = null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,60 +123,84 @@ class OsmMiniMap extends StatelessWidget {
         final w = constraints.maxWidth;
         final h = constraints.maxHeight;
         if (w <= 0 || h <= 0) return const SizedBox.shrink();
+        final size = Size(w, h);
+        _ensureFit(size);
         final plan = _MapPlan.compute(
           width: w,
           height: h,
-          latA: latA,
-          lonA: lonA,
-          latB: latB,
-          lonB: lonB,
+          centerLat: _centerLat!,
+          centerLon: _centerLon!,
+          zoom: _zoom!,
+          latA: widget.latA,
+          lonA: widget.lonA,
+          latB: widget.latB,
+          lonB: widget.lonB,
+          route: widget.route,
         );
         return ClipRRect(
-          borderRadius: BorderRadius.circular(borderRadius),
+          borderRadius: BorderRadius.circular(widget.borderRadius),
           child: Stack(
             fit: StackFit.expand,
             children: [
               const ColoredBox(color: Color(0xFF1A2330)),
-              for (final t in plan.tiles)
-                Positioned(
-                  left: t.left,
-                  top: t.top,
-                  width: plan.tilePx,
-                  height: plan.tilePx,
-                  child: Image.network(
-                    t.url,
-                    fit: BoxFit.cover,
-                    headers: const {
-                      'User-Agent': 'SalonKiosk/1.0 (family mural; bercher-ch)',
-                    },
-                    errorBuilder: (_, __, ___) => const ColoredBox(
-                      color: Color(0xFF243044),
+              GestureDetector(
+                onScaleStart: (d) {
+                  _scaleOrigin = d.focalPoint;
+                  _scaleStartZoom = _zoom ?? 13;
+                },
+                onScaleUpdate: (d) {
+                  if (d.pointerCount >= 2) {
+                    final next = (_scaleStartZoom + math.log(d.scale) / math.ln2)
+                        .round();
+                    if (next != _zoom) _setZoom(next);
+                    return;
+                  }
+                  final delta = d.focalPoint - _scaleOrigin;
+                  _scaleOrigin = d.focalPoint;
+                  _pan(delta);
+                },
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    for (final t in plan.tiles)
+                      Positioned(
+                        left: t.left,
+                        top: t.top,
+                        width: plan.tilePx,
+                        height: plan.tilePx,
+                        child: Image.network(
+                          t.url,
+                          fit: BoxFit.cover,
+                          headers: const {
+                            'User-Agent':
+                                'SalonKiosk/1.0 (family mural; bercher-ch)',
+                          },
+                          errorBuilder: (_, __, ___) => const ColoredBox(
+                            color: Color(0xFF243044),
+                          ),
+                          loadingBuilder: (context, child, progress) {
+                            if (progress == null) return child;
+                            return const ColoredBox(color: Color(0xFF1E2A3C));
+                          },
+                        ),
+                      ),
+                    CustomPaint(
+                      painter: _RoutePainter(points: plan.routeScreen),
                     ),
-                    loadingBuilder: (context, child, progress) {
-                      if (progress == null) return child;
-                      return const ColoredBox(color: Color(0xFF1E2A3C));
-                    },
-                  ),
+                    _Marker(
+                      offset: plan.pointA,
+                      color: SalonTheme.accent,
+                      icon: Icons.home_rounded,
+                    ),
+                    if (plan.pointB != null)
+                      _Marker(
+                        offset: plan.pointB!,
+                        color: const Color(0xFFFF8FAB),
+                        icon: Icons.place_rounded,
+                      ),
+                  ],
                 ),
-              // Ligne départ → arrivée
-              if (plan.pointB != null)
-                CustomPaint(
-                  painter: _RoutePainter(
-                    a: plan.pointA,
-                    b: plan.pointB!,
-                  ),
-                ),
-              _Marker(
-                offset: plan.pointA,
-                color: SalonTheme.accent,
-                icon: Icons.home_rounded,
               ),
-              if (plan.pointB != null)
-                _Marker(
-                  offset: plan.pointB!,
-                  color: const Color(0xFFFF8FAB),
-                  icon: Icons.place_rounded,
-                ),
               Positioned(
                 left: 10,
                 bottom: 10,
@@ -97,7 +212,9 @@ class OsmMiniMap extends StatelessWidget {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    latB == null ? labelA : '$labelA → $labelB',
+                    widget.latB == null
+                        ? widget.labelA
+                        : '${widget.labelA} → ${widget.labelB}',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 11,
@@ -106,10 +223,68 @@ class OsmMiniMap extends StatelessWidget {
                   ),
                 ),
               ),
+              Positioned(
+                right: 8,
+                top: 8,
+                child: Column(
+                  children: [
+                    _ZoomBtn(
+                      icon: Icons.add,
+                      onTap: () => _setZoom((_zoom ?? 13) + 1),
+                    ),
+                    const SizedBox(height: 6),
+                    _ZoomBtn(
+                      icon: Icons.remove,
+                      onTap: () => _setZoom((_zoom ?? 13) - 1),
+                    ),
+                    const SizedBox(height: 6),
+                    _ZoomBtn(
+                      icon: Icons.zoom_out_map_rounded,
+                      onTap: () => setState(() => _fit(size)),
+                    ),
+                  ],
+                ),
+              ),
+              const Positioned(
+                right: 8,
+                bottom: 8,
+                child: Text(
+                  '© OpenStreetMap',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
             ],
           ),
         );
       },
+    );
+  }
+}
+
+class _ZoomBtn extends StatelessWidget {
+  const _ZoomBtn({required this.icon, required this.onTap});
+
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.black.withValues(alpha: 0.55),
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: SizedBox(
+          width: 34,
+          height: 34,
+          child: Icon(icon, color: Colors.white, size: 18),
+        ),
+      ),
     );
   }
 }
@@ -138,24 +313,35 @@ class _Marker extends StatelessWidget {
 }
 
 class _RoutePainter extends CustomPainter {
-  _RoutePainter({required this.a, required this.b});
+  _RoutePainter({required this.points});
 
-  final Offset a;
-  final Offset b;
+  final List<Offset> points;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = SalonTheme.accent.withValues(alpha: 0.75)
-      ..strokeWidth = 3
+    if (points.length < 2) return;
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (final p in points.skip(1)) {
+      path.lineTo(p.dx, p.dy);
+    }
+    final outline = Paint()
+      ..color = Colors.black.withValues(alpha: 0.45)
+      ..strokeWidth = 6
       ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(a, b, paint);
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final paint = Paint()
+      ..color = SalonTheme.accent.withValues(alpha: 0.92)
+      ..strokeWidth = 3.5
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(path, outline);
+    canvas.drawPath(path, paint);
   }
 
   @override
-  bool shouldRepaint(covariant _RoutePainter old) =>
-      old.a != a || old.b != b;
+  bool shouldRepaint(covariant _RoutePainter old) => old.points != points;
 }
 
 class _Tile {
@@ -175,45 +361,29 @@ class _MapPlan {
     required this.tilePx,
     required this.pointA,
     required this.pointB,
+    required this.routeScreen,
   });
 
   final List<_Tile> tiles;
   final double tilePx;
   final Offset pointA;
   final Offset? pointB;
+  final List<Offset> routeScreen;
 
   static _MapPlan compute({
     required double width,
     required double height,
+    required double centerLat,
+    required double centerLon,
+    required int zoom,
     required double latA,
     required double lonA,
     double? latB,
     double? lonB,
+    List<GeoPoint> route = const [],
   }) {
-    final destLat = latB;
-    final destLon = lonB;
-    final hasB = destLat != null && destLon != null;
-    final midLat = hasB ? (latA + destLat) / 2 : latA;
-    final midLon = hasB ? (lonA + destLon) / 2 : lonA;
-
-    var zoom = 15;
-    if (hasB) {
-      final meters = _haversine(latA, lonA, destLat, destLon);
-      if (meters < 250) {
-        zoom = 16;
-      } else if (meters < 1200) {
-        zoom = 15;
-      } else if (meters < 5000) {
-        zoom = 14;
-      } else if (meters < 20000) {
-        zoom = 12;
-      } else {
-        zoom = 10;
-      }
-    }
-
     const tileSize = 256.0;
-    final worldPx = _latLonToPixel(midLat, midLon, zoom);
+    final worldPx = latLonToPixel(centerLat, centerLon, zoom);
     final originX = worldPx.dx - width / 2;
     final originY = worldPx.dy - height / 2;
 
@@ -239,19 +409,48 @@ class _MapPlan {
     }
 
     Offset toScreen(double lat, double lon) {
-      final p = _latLonToPixel(lat, lon, zoom);
+      final p = latLonToPixel(lat, lon, zoom);
       return Offset(p.dx - originX, p.dy - originY);
     }
+
+    final hasB = latB != null && lonB != null;
+    final routePts = route.length >= 2
+        ? route
+        : [
+            GeoPoint(lat: latA, lon: lonA, label: ''),
+            if (hasB) GeoPoint(lat: latB, lon: lonB, label: ''),
+          ];
 
     return _MapPlan(
       tiles: tiles,
       tilePx: tileSize,
       pointA: toScreen(latA, lonA),
-      pointB: hasB ? toScreen(destLat, destLon) : null,
+      pointB: hasB ? toScreen(latB, lonB) : null,
+      routeScreen: [
+        for (final p in routePts) toScreen(p.lat, p.lon),
+      ],
     );
   }
 
-  static Offset _latLonToPixel(double lat, double lon, int zoom) {
+  static int fitZoom({
+    required double minLat,
+    required double maxLat,
+    required double minLon,
+    required double maxLon,
+    required double width,
+    required double height,
+  }) {
+    for (var zoom = 16; zoom >= 6; zoom--) {
+      final a = latLonToPixel(maxLat, minLon, zoom);
+      final b = latLonToPixel(minLat, maxLon, zoom);
+      final dx = (b.dx - a.dx).abs();
+      final dy = (b.dy - a.dy).abs();
+      if (dx <= width - 48 && dy <= height - 48) return zoom;
+    }
+    return 6;
+  }
+
+  static Offset latLonToPixel(double lat, double lon, int zoom) {
     final n = math.pow(2.0, zoom) * 256.0;
     final x = (lon + 180.0) / 360.0 * n;
     final latRad = lat * math.pi / 180.0;
@@ -262,14 +461,12 @@ class _MapPlan {
     return Offset(x, y);
   }
 
-  static double _haversine(double lat1, double lon1, double lat2, double lon2) {
-    const r = 6371000.0;
-    final p1 = lat1 * math.pi / 180;
-    final p2 = lat2 * math.pi / 180;
-    final dLat = (lat2 - lat1) * math.pi / 180;
-    final dLon = (lon2 - lon1) * math.pi / 180;
-    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
-        math.cos(p1) * math.cos(p2) * math.sin(dLon / 2) * math.sin(dLon / 2);
-    return 2 * r * math.asin(math.sqrt(a));
+  static Offset pixelToLatLon(Offset pixel, int zoom) {
+    final n = math.pow(2.0, zoom) * 256.0;
+    final lon = pixel.dx / n * 360.0 - 180.0;
+    final latRad = math.atan(_sinh(math.pi * (1 - 2 * pixel.dy / n)));
+    return Offset(latRad * 180.0 / math.pi, lon);
   }
+
+  static double _sinh(double x) => (math.exp(x) - math.exp(-x)) / 2;
 }
