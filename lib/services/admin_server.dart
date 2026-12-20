@@ -1261,6 +1261,20 @@ class AdminServer {
         _json(request, {'ok': true, 'kind': 'doorbell'});
         return;
       }
+      if (request.method == 'POST' && path == '/api/live-ticker/test') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = body.isEmpty
+            ? <String, dynamic>{}
+            : jsonDecode(body) as Map<String, dynamic>;
+        final team = (map['team'] as String? ?? 'ls').trim().toLowerCase();
+        if (team != 'ls' && team != 'fribourg' && team != 'fri') {
+          throw StateError('team invalide (ls | fribourg)');
+        }
+        final normalized = team == 'fri' ? 'fribourg' : team;
+        await runtime.triggerLiveTicker(normalized);
+        _json(request, {'ok': true, 'team': normalized});
+        return;
+      }
       if (request.method == 'POST' && path == '/api/swiss/test') {
         final body = await utf8.decoder.bind(request).join();
         final map = body.isEmpty

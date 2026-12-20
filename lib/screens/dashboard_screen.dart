@@ -37,6 +37,7 @@ import '../widgets/dashboard_chrome.dart';
 import '../widgets/agenda_month_page.dart';
 import '../widgets/dash_pages.dart';
 import '../widgets/doorbell_overlay.dart';
+import '../widgets/live_match_ticker.dart';
 import '../widgets/event_detail_sheet.dart';
 import '../widgets/goal_overlay.dart';
 import '../widgets/home_panel.dart';
@@ -104,6 +105,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Timer? _bindWatchdog;
   Timer? _sportsRefresh;
   Timer? _liveScorePoll;
+  Timer? _liveTickerPoll;
   Timer? _configDebounce;
 
   List<LsMatch> _lsMatches = const [];
@@ -173,6 +175,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// Pages déjà ouvertes — reste en mémoire pour éviter le saccadé au rail.
   final Set<DashPage> _visitedPages = {DashPage.home};
   bool _doorbellOverlay = false;
+  LiveTickerKind? _liveTickerKind;
+  String? _liveTickerLsId;
+  String? _liveTickerHockeyId;
+  bool _liveTickerDemo = false;
+  List<HockeyTickerEvent> _liveTickerHockeyEvents = const [];
+  bool _liveTickerLoading = false;
+  String? _liveTickerError;
+  LsMatch? _liveTickerDemoLs;
+  HockeyMatch? _liveTickerDemoHockey;
+
+  bool get _liveTickerOpen => _liveTickerKind != null;
   MorningBrief? _morningBrief;
   String? _cachedLeaveAt;
   double _topPull = 0;
@@ -522,6 +535,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
           throw StateError('Tableau en cours de rechargement');
         }
         _showDoorbellOverlay();
+      },
+      triggerLiveTicker: (team) async {
+        if (!mounted) {
+          throw StateError('Tableau en cours de rechargement');
+        }
+        _showLiveTickerFromPortal(team);
       },
       triggerMatchEvent: (kind) async {
         if (!mounted) {
@@ -1353,6 +1372,212 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _armIdle();
   }
 
+  void _ensureTickerScreenOn() {
+    if (_displayOff) {
+      _blackoutPeekTimer?.cancel();
+      _manualScreenOff = false;
+      _blackoutPeek = true;
+      unawaited(_backlight.setMax());
+    }
+    if (_lyricsFullscreen) {
+      _lyricsFullscreen = false;
+    }
+  }
+
+  void _openLiveLsTicker(LsMatch match) {
+    if (!mounted) return;
+    _ensureTickerScreenOn();
+    _liveTickerPoll?.cancel();
+    setState(() {
+      _liveTickerKind = LiveTickerKind.ls;
+      _liveTickerLsId = match.id;
+      _liveTickerHockeyId = null;
+      _liveTickerDemo = false;
+      _liveTickerDemoLs = match.id == null ? match : null;
+      _liveTickerDemoHockey = null;
+      _liveTickerHockeyEvents = const [];
+      _liveTickerLoading = false;
+      _liveTickerError = null;
+    });
+    _idle?.cancel();
+    unawaited(_pollLiveScores());
+  }
+
+  void _openLiveHockeyTicker(HockeyMatch match) {
+    if (!mounted) return;
+    _ensureTickerScreenOn();
+    setState(() {
+      _liveTickerKind = LiveTickerKind.hockey;
+      _liveTickerHockeyId = match.id;
+      _liveTickerLsId = null;
+      _liveTickerDemo = false;
+      _liveTickerDemoHockey = match.id == null ? match : null;
+      _liveTickerDemoLs = null;
+      _liveTickerHockeyEvents = const [];
+      _liveTickerLoading = true;
+      _liveTickerError = null;
+    });
+    _idle?.cancel();
+    unawaited(_refreshLiveHockeyTicker());
+    _liveTickerPoll?.cancel();
+    _liveTickerPoll = Timer.periodic(const Duration(seconds: 5), (_) {
+      unawaited(_refreshLiveHockeyTicker());
+      unawaited(_pollLiveScores());
+    });
+  }
+
+  void _openLiveSwissTicker() {
+    if (!mounted || _swissLive == null) return;
+    _ensureTickerScreenOn();
+    _liveTickerPoll?.cancel();
+    setState(() {
+      _liveTickerKind = LiveTickerKind.swiss;
+      _liveTickerLsId = null;
+      _liveTickerHockeyId = null;
+      _liveTickerDemo = false;
+      _liveTickerDemoLs = null;
+      _liveTickerDemoHockey = null;
+      _liveTickerHockeyEvents = const [];
+      _liveTickerLoading = false;
+      _liveTickerError = null;
+    });
+    _idle?.cancel();
+    unawaited(_pollLiveScores());
+  }
+
+  void _showLiveTickerFromPortal(String team) {
+    final t = team.trim().toLowerCase();
+    if (t == 'fribourg' || t == 'fri' || t == 'hockey') {
+      HockeyMatch? live;
+      for (final m in _hockeyMatches) {
+        if (m.isLive) {
+          live = m;
+          break;
+        }
+      }
+      if (live != null) {
+        _openLiveHockeyTicker(live);
+        return;
+      }
+      _ensureTickerScreenOn();
+      _liveTickerPoll?.cancel();
+      setState(() {
+        _liveTickerKind = LiveTickerKind.hockey;
+        _liveTickerDemo = true;
+        _liveTickerLsId = null;
+        _liveTickerHockeyId = 'demo-fri-live';
+        _liveTickerDemoHockey = demoLiveHockeyMatch();
+        _liveTickerDemoLs = null;
+        _liveTickerHockeyEvents = demoLiveHockeyTicker();
+        _liveTickerLoading = false;
+        _liveTickerError = null;
+      });
+      _idle?.cancel();
+      return;
+    }
+    LsMatch? live;
+    for (final m in _lsMatches) {
+      if (m.isLive) {
+        live = m;
+        break;
+      }
+    }
+    if (live != null) {
+      _openLiveLsTicker(live);
+      return;
+    }
+    _ensureTickerScreenOn();
+    _liveTickerPoll?.cancel();
+    setState(() {
+      _liveTickerKind = LiveTickerKind.ls;
+      _liveTickerDemo = true;
+      _liveTickerLsId = 'demo-ls-live';
+      _liveTickerHockeyId = null;
+      _liveTickerDemoLs = demoLiveLsMatch();
+      _liveTickerDemoHockey = null;
+      _liveTickerHockeyEvents = const [];
+      _liveTickerLoading = false;
+      _liveTickerError = null;
+    });
+    _idle?.cancel();
+  }
+
+  Future<void> _refreshLiveHockeyTicker() async {
+    if (_liveTickerDemo || _liveTickerKind != LiveTickerKind.hockey) return;
+    final id = (_liveTickerHockeyId ?? '').trim();
+    if (id.isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _liveTickerLoading = false;
+        _liveTickerError = 'Ticker hockey indisponible pour ce match.';
+      });
+      return;
+    }
+    try {
+      final events = await _hockeyService.fetchGameTicker(id);
+      if (!mounted || _liveTickerHockeyId != id) return;
+      setState(() {
+        _liveTickerHockeyEvents = events;
+        _liveTickerLoading = false;
+        _liveTickerError = null;
+      });
+    } catch (_) {
+      if (!mounted || _liveTickerHockeyId != id) return;
+      setState(() {
+        _liveTickerLoading = false;
+        if (_liveTickerHockeyEvents.isEmpty) {
+          _liveTickerError = 'Ticker hockey momentanément indisponible.';
+        }
+      });
+    }
+  }
+
+  void _closeLiveTicker() {
+    if (!mounted || !_liveTickerOpen) return;
+    _liveTickerPoll?.cancel();
+    _liveTickerPoll = null;
+    setState(() {
+      _liveTickerKind = null;
+      _liveTickerLsId = null;
+      _liveTickerHockeyId = null;
+      _liveTickerDemo = false;
+      _liveTickerDemoLs = null;
+      _liveTickerDemoHockey = null;
+      _liveTickerHockeyEvents = const [];
+      _liveTickerLoading = false;
+      _liveTickerError = null;
+    });
+    _armIdle();
+  }
+
+  LsMatch? get _resolvedTickerLs {
+    if (_liveTickerDemoLs != null) return _liveTickerDemoLs;
+    final id = _liveTickerLsId;
+    if (id != null) {
+      for (final m in _lsMatches) {
+        if (m.id == id) return m;
+      }
+    }
+    for (final m in _lsMatches) {
+      if (m.isLive) return m;
+    }
+    return null;
+  }
+
+  HockeyMatch? get _resolvedTickerHockey {
+    if (_liveTickerDemoHockey != null &&
+        (_liveTickerDemo || _liveTickerHockeyId == null)) {
+      return _liveTickerDemoHockey;
+    }
+    final id = _liveTickerHockeyId;
+    if (id != null) {
+      for (final m in _hockeyMatches) {
+        if (m.id == id) return m;
+      }
+    }
+    return _liveTickerDemoHockey;
+  }
+
   void _openMusicFromRest() => _openPageFromRest(DashPage.music);
 
   void _openNextEventFromRest() {
@@ -1650,9 +1875,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _idle?.cancel();
     // Paroles plein écran : pas de veille.
     if (_lyricsFullscreen) return;
+    if (_liveTickerOpen) return;
     _idle = Timer(Duration(seconds: _config.idleSeconds), () {
       if (!mounted) return;
       if (_lyricsFullscreen) return;
+      if (_liveTickerOpen) return;
       if (_displayOff) return;
       _goToRest();
       if (_blackout) {
@@ -1699,6 +1926,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final nav = Navigator.maybeOf(context, rootNavigator: true);
     if (nav != null && nav.canPop()) {
       nav.popUntil((route) => route.isFirst);
+    }
+    if (_liveTickerOpen) {
+      _liveTickerPoll?.cancel();
+      _liveTickerPoll = null;
+      _liveTickerKind = null;
+      _liveTickerLsId = null;
+      _liveTickerHockeyId = null;
+      _liveTickerDemo = false;
+      _liveTickerDemoLs = null;
+      _liveTickerDemoHockey = null;
+      _liveTickerHockeyEvents = const [];
+      _liveTickerLoading = false;
+      _liveTickerError = null;
     }
   }
 
@@ -1896,6 +2136,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _serviceProbe?.cancel();
     _sportsRefresh?.cancel();
     _liveScorePoll?.cancel();
+    _liveTickerPoll?.cancel();
     _climateSync?.cancel();
     _musicPoll?.cancel();
     _bindWatchdog?.cancel();
@@ -1910,14 +2151,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       onPointerDown: (event) {
         // Paroles plein écran : pas de veille idle, mais toujours
         // pouvoir rallumer si l’extinction a coupé le backlight.
-        if (_doorbellOverlay) {
+        if (_doorbellOverlay || _liveTickerOpen) {
           _idle?.cancel();
           if (_displayOff) {
             _blackoutPeekTimer?.cancel();
             setState(() {
               _manualScreenOff = false;
               _blackoutPeek = true;
-              _resting = false;
             });
             unawaited(_backlight.setMax());
           }
@@ -2027,6 +2267,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     onOpenWeather: () => _openPageFromRest(DashPage.weather),
                     onOpenAgenda: _openNextEventFromRest,
                     onOpenSports: () => _openPageFromRest(DashPage.sports),
+                    onOpenLiveLs: _openLiveLsTicker,
+                    onOpenLiveHockey: _openLiveHockeyTicker,
+                    onOpenLiveSwiss: _openLiveSwissTicker,
                     onOpenServices: () => _openPageFromRest(DashPage.services),
                     serviceAlert: _services.downSummary,
                     serviceDownNames: _services.downNames,
@@ -2041,6 +2284,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: DoorbellOverlay(
                 preview: true,
                 onClose: _closeDoorbellOverlay,
+              ),
+            ),
+          if (_liveTickerOpen && !_doorbellOverlay)
+            Positioned.fill(
+              child: LiveMatchTickerOverlay(
+                kind: _liveTickerKind!,
+                onClose: _closeLiveTicker,
+                ls: _liveTickerKind == LiveTickerKind.ls
+                    ? _resolvedTickerLs
+                    : null,
+                hockey: _liveTickerKind == LiveTickerKind.hockey
+                    ? _resolvedTickerHockey
+                    : null,
+                swiss: _liveTickerKind == LiveTickerKind.swiss
+                    ? _swissLive
+                    : null,
+                hockeyEvents: _liveTickerHockeyEvents,
+                loading: _liveTickerLoading,
+                error: _liveTickerError,
+                demo: _liveTickerDemo,
               ),
             ),
           if (_lyricsFullscreen)
@@ -2432,6 +2695,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   error: _lsError,
                   maxRows: 4,
                   onOpen: () => _openPage(DashPage.sports),
+                  onLiveMatch: _openLiveLsTicker,
                 ),
               ),
               const SizedBox(width: 12),
@@ -2451,6 +2715,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   error: _hockeyError,
                   maxRows: 4,
                   onOpen: () => _openPage(DashPage.sports),
+                  onLiveMatch: _openLiveHockeyTicker,
                 ),
               ),
             ],
@@ -2576,6 +2841,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           hockeyError: _hockeyError,
           nlStandings: _nlStandings,
           nlError: _nlError,
+          onLiveLs: _openLiveLsTicker,
+          onLiveHockey: _openLiveHockeyTicker,
         ),
       DashPage.nala => const NalaPage(),
       DashPage.announce => AnnouncePage(

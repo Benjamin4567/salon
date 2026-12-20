@@ -85,6 +85,7 @@ class RuntimeController extends ChangeNotifier {
   Future<void> Function(String sport)? _triggerSwissLive;
   Future<void> Function(String slot)? _triggerNalaFeed;
   Future<void> Function()? _triggerDoorbell;
+  Future<void> Function(String team)? _triggerLiveTicker;
   Future<void> Function({
     required String title,
     String body,
@@ -116,6 +117,7 @@ class RuntimeController extends ChangeNotifier {
     Future<void> Function(String sport)? triggerSwissLive,
     Future<void> Function(String slot)? triggerNalaFeed,
     Future<void> Function()? triggerDoorbell,
+    Future<void> Function(String team)? triggerLiveTicker,
     Future<void> Function({
       required String title,
       String body,
@@ -144,6 +146,7 @@ class RuntimeController extends ChangeNotifier {
     _triggerSwissLive = triggerSwissLive;
     _triggerNalaFeed = triggerNalaFeed;
     _triggerDoorbell = triggerDoorbell;
+    _triggerLiveTicker = triggerLiveTicker;
     _triggerNotify = triggerNotify;
     _updateRoombaStatus = updateRoombaStatus;
   }
@@ -171,6 +174,7 @@ class RuntimeController extends ChangeNotifier {
     _triggerSwissLive = null;
     _triggerNalaFeed = null;
     _triggerDoorbell = null;
+    _triggerLiveTicker = null;
     _triggerNotify = null;
     _updateRoombaStatus = null;
   }
@@ -412,6 +416,13 @@ class RuntimeController extends ChangeNotifier {
     final handler = _triggerDoorbell;
     if (handler == null) throw StateError('Tableau pas encore pret');
     await handler();
+  }
+
+  /// Popup ticker live. [team] = `ls` | `fribourg`.
+  Future<void> triggerLiveTicker(String team) async {
+    final handler = _triggerLiveTicker;
+    if (handler == null) throw StateError('Tableau pas encore pret');
+    await handler(team);
   }
 
   /// Bandeau notification (veille / mural). HA / scripts → `POST /api/notify`.

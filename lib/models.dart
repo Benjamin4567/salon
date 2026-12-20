@@ -1511,6 +1511,7 @@ class LsMatch {
     this.homeLogoUrl = '',
     this.awayLogoUrl = '',
     this.lastOwnScorer,
+    this.goalEvents = const [],
     this.cardEvents = const [],
     this.substitutionEvents = const [],
     this.firstHalfStartTime,
@@ -1537,6 +1538,7 @@ class LsMatch {
   final String awayLogoUrl;
   /// Dernier buteur LS (si goalEvents dispo dans l’API).
   final String? lastOwnScorer;
+  final List<LsGoalEvent> goalEvents;
   final List<LsCardEvent> cardEvents;
   final List<LsSubEvent> substitutionEvents;
   final DateTime? firstHalfStartTime;
@@ -1676,6 +1678,7 @@ class LsMatch {
     String? awayLogoUrl,
     String? lastOwnScorer,
     bool clearLastOwnScorer = false,
+    List<LsGoalEvent>? goalEvents,
     List<LsCardEvent>? cardEvents,
     List<LsSubEvent>? substitutionEvents,
     DateTime? firstHalfStartTime,
@@ -1706,6 +1709,7 @@ class LsMatch {
       awayLogoUrl: awayLogoUrl ?? this.awayLogoUrl,
       lastOwnScorer:
           clearLastOwnScorer ? null : (lastOwnScorer ?? this.lastOwnScorer),
+      goalEvents: goalEvents ?? this.goalEvents,
       cardEvents: cardEvents ?? this.cardEvents,
       substitutionEvents: substitutionEvents ?? this.substitutionEvents,
       firstHalfStartTime: clearFirstHalfStartTime
@@ -1722,6 +1726,40 @@ class LsMatch {
           : (secondHalfEndTime ?? this.secondHalfEndTime),
       officialClock: officialClock ?? this.officialClock,
     );
+  }
+}
+
+/// But LS (API Aico soccerMatchDetail.goalEvents).
+class LsGoalEvent {
+  const LsGoalEvent({
+    required this.id,
+    required this.minute,
+    required this.scorerName,
+    required this.teamName,
+    required this.isHomeClub,
+    this.type = 'G',
+    this.assistName = '',
+    this.homeScore,
+    this.awayScore,
+    this.isCancelled = false,
+  });
+
+  final String id;
+  final String minute;
+  final String scorerName;
+  final String teamName;
+  final bool isHomeClub;
+  final String type;
+  final String assistName;
+  final int? homeScore;
+  final int? awayScore;
+  final bool isCancelled;
+
+  bool get isOwnGoal => type.toUpperCase() == 'OG';
+  String get kindLabel => isOwnGoal ? 'CSC' : 'BUT';
+  String get scoreLabel {
+    if (homeScore == null || awayScore == null) return '';
+    return '$homeScore – $awayScore';
   }
 }
 
@@ -1782,6 +1820,50 @@ class LsSubEvent {
   final String reason;
 }
 
+
+/// Action ticker hockey (NL games/{id} → actions).
+class HockeyTickerEvent {
+  const HockeyTickerEvent({
+    required this.kind,
+    required this.timeSec,
+    required this.playerName,
+    required this.isHome,
+    this.period = 0,
+    this.foulMinutes = 0,
+    this.assistName = '',
+    this.homeScore,
+    this.awayScore,
+  });
+
+  /// `goal` | `foul` | `out`
+  final String kind;
+  final int timeSec;
+  final String playerName;
+  final bool isHome;
+  final int period;
+  final int foulMinutes;
+  final String assistName;
+  final int? homeScore;
+  final int? awayScore;
+
+  String get clockLabel {
+    final m = timeSec ~/ 60;
+    final s = timeSec % 60;
+    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+  }
+
+  String get kindLabel => switch (kind) {
+        'goal' => 'BUT',
+        'foul' => foulMinutes > 0 ? 'PENALITÉ ${foulMinutes}\'' : 'PENALITÉ',
+        'out' => 'SORTIE',
+        _ => kind.toUpperCase(),
+      };
+
+  String get scoreLabel {
+    if (homeScore == null || awayScore == null) return '';
+    return '$homeScore – $awayScore';
+  }
+}
 
 /// Match de hockey (National League / CHL) du HC Fribourg-Gottéron.
 class HockeyMatch {

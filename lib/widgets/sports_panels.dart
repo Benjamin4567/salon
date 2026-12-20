@@ -139,12 +139,14 @@ class LsFixturesPanel extends StatelessWidget {
     required this.error,
     this.maxRows = 6,
     this.onOpen,
+    this.onLiveMatch,
   });
 
   final List<LsMatch> matches;
   final String? error;
   final int maxRows;
   final VoidCallback? onOpen;
+  final ValueChanged<LsMatch>? onLiveMatch;
 
   @override
   Widget build(BuildContext context) {
@@ -172,6 +174,9 @@ class LsFixturesPanel extends StatelessWidget {
                               child: _LsMatchRow(
                                 match: shown[i],
                                 emphasize: i == 0,
+                                onTap: shown[i].isLive && onLiveMatch != null
+                                    ? () => onLiveMatch!(shown[i])
+                                    : null,
                               ),
                             ),
                         ],
@@ -184,10 +189,15 @@ class LsFixturesPanel extends StatelessWidget {
 }
 
 class _LsMatchRow extends StatelessWidget {
-  const _LsMatchRow({required this.match, this.emphasize = false});
+  const _LsMatchRow({
+    required this.match,
+    this.emphasize = false,
+    this.onTap,
+  });
 
   final LsMatch match;
   final bool emphasize;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -197,7 +207,7 @@ class _LsMatchRow extends StatelessWidget {
     // Score dès qu’il existe (live ou terminé) — évite « Coupe 20:30 » à la place.
     final showScore = match.hasScore;
 
-    return Row(
+    final row = Row(
       children: [
         SizedBox(
           width: 48,
@@ -272,6 +282,12 @@ class _LsMatchRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+    if (onTap == null) return row;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: row,
     );
   }
 }
@@ -363,12 +379,14 @@ class HockeyFixturesPanel extends StatelessWidget {
     required this.error,
     this.maxRows = 10,
     this.onOpen,
+    this.onLiveMatch,
   });
 
   final List<HockeyMatch> matches;
   final String? error;
   final int maxRows;
   final VoidCallback? onOpen;
+  final ValueChanged<HockeyMatch>? onLiveMatch;
 
   @override
   Widget build(BuildContext context) {
@@ -396,6 +414,9 @@ class HockeyFixturesPanel extends StatelessWidget {
                               child: _HockeyRow(
                                 match: shown[i],
                                 emphasize: i == 0,
+                                onTap: shown[i].isLive && onLiveMatch != null
+                                    ? () => onLiveMatch!(shown[i])
+                                    : null,
                               ),
                             ),
                         ],
@@ -408,10 +429,15 @@ class HockeyFixturesPanel extends StatelessWidget {
 }
 
 class _HockeyRow extends StatelessWidget {
-  const _HockeyRow({required this.match, this.emphasize = false});
+  const _HockeyRow({
+    required this.match,
+    this.emphasize = false,
+    this.onTap,
+  });
 
   final HockeyMatch match;
   final bool emphasize;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -439,7 +465,7 @@ class _HockeyRow extends StatelessWidget {
         match.awayShort.isNotEmpty ? match.awayShort : match.awayName;
     final comp = _shortHockeyCompetition(match.competition);
 
-    return Row(
+    final row = Row(
       children: [
         SizedBox(
           width: 48,
@@ -515,6 +541,12 @@ class _HockeyRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+    if (onTap == null) return row;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: row,
     );
   }
 }
@@ -778,6 +810,8 @@ class SportsPage extends StatelessWidget {
     required this.hockeyError,
     required this.nlStandings,
     required this.nlError,
+    this.onLiveLs,
+    this.onLiveHockey,
   });
 
   final List<LsMatch> lsMatches;
@@ -788,6 +822,8 @@ class SportsPage extends StatelessWidget {
   final String? hockeyError;
   final List<NlStandingRow> nlStandings;
   final String? nlError;
+  final ValueChanged<LsMatch>? onLiveLs;
+  final ValueChanged<HockeyMatch>? onLiveHockey;
 
   @override
   Widget build(BuildContext context) {
@@ -804,6 +840,7 @@ class SportsPage extends StatelessWidget {
                   matches: lsMatches,
                   error: lsError,
                   maxRows: 10,
+                  onLiveMatch: onLiveLs,
                 ),
               ),
               const SizedBox(height: 12),
@@ -828,6 +865,7 @@ class SportsPage extends StatelessWidget {
                   matches: hockeyMatches,
                   error: hockeyError,
                   maxRows: 12,
+                  onLiveMatch: onLiveHockey,
                 ),
               ),
               const SizedBox(height: 12),

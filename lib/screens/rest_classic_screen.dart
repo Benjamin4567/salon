@@ -52,6 +52,9 @@ class RestClassicScreen extends StatefulWidget {
     this.onOpenWeather,
     this.onOpenAgenda,
     this.onOpenSports,
+    this.onOpenLiveLs,
+    this.onOpenLiveHockey,
+    this.onOpenLiveSwiss,
     this.onOpenServices,
     this.serviceAlert,
     this.serviceDownNames = const [],
@@ -90,6 +93,9 @@ class RestClassicScreen extends StatefulWidget {
   final VoidCallback? onOpenWeather;
   final VoidCallback? onOpenAgenda;
   final VoidCallback? onOpenSports;
+  final ValueChanged<LsMatch>? onOpenLiveLs;
+  final ValueChanged<HockeyMatch>? onOpenLiveHockey;
+  final VoidCallback? onOpenLiveSwiss;
   final VoidCallback? onOpenServices;
   final String? serviceAlert;
   final List<String> serviceDownNames;
@@ -302,6 +308,9 @@ class _RestClassicScreenState extends State<RestClassicScreen>
                           onOpenWeather: widget.onOpenWeather,
                           onOpenAgenda: widget.onOpenAgenda,
                           onOpenSports: widget.onOpenSports,
+                          onOpenLiveLs: widget.onOpenLiveLs,
+                          onOpenLiveHockey: widget.onOpenLiveHockey,
+                          onOpenLiveSwiss: widget.onOpenLiveSwiss,
                         );
                       },
                     ),
@@ -568,6 +577,9 @@ class _BottomDock extends StatelessWidget {
     this.onOpenWeather,
     this.onOpenAgenda,
     this.onOpenSports,
+    this.onOpenLiveLs,
+    this.onOpenLiveHockey,
+    this.onOpenLiveSwiss,
   });
 
   final WeatherSnapshot? weather;
@@ -581,6 +593,9 @@ class _BottomDock extends StatelessWidget {
   final VoidCallback? onOpenWeather;
   final VoidCallback? onOpenAgenda;
   final VoidCallback? onOpenSports;
+  final ValueChanged<LsMatch>? onOpenLiveLs;
+  final ValueChanged<HockeyMatch>? onOpenLiveHockey;
+  final VoidCallback? onOpenLiveSwiss;
 
   /// Jour J = match du jour (même terminé). Le lendemain = prochain à venir.
   LsMatch? get _nextLs {
@@ -658,13 +673,26 @@ class _BottomDock extends StatelessWidget {
     final matches = <Widget>[];
     final swiss = swissLive;
     if (swiss != null) {
-      matches.add(_DockMatchLine.swiss(swiss, onTap: onOpenSports));
+      matches.add(_DockMatchLine.swiss(
+        swiss,
+        onTap: onOpenLiveSwiss ?? onOpenSports,
+      ));
     } else {
       if (ls != null) {
-        matches.add(_DockMatchLine.ls(ls, onTap: onOpenSports));
+        matches.add(_DockMatchLine.ls(
+          ls,
+          onTap: ls.isLive && onOpenLiveLs != null
+              ? () => onOpenLiveLs!(ls)
+              : onOpenSports,
+        ));
       }
       if (hk != null) {
-        matches.add(_DockMatchLine.hockey(hk, onTap: onOpenSports));
+        matches.add(_DockMatchLine.hockey(
+          hk,
+          onTap: hk.isLive && onOpenLiveHockey != null
+              ? () => onOpenLiveHockey!(hk)
+              : onOpenSports,
+        ));
       }
     }
 

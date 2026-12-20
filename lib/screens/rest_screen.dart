@@ -42,6 +42,9 @@ class RestScreen extends StatelessWidget {
     this.onOpenWeather,
     this.onOpenAgenda,
     this.onOpenSports,
+    this.onOpenLiveLs,
+    this.onOpenLiveHockey,
+    this.onOpenLiveSwiss,
     this.onOpenServices,
     this.serviceAlert,
     this.serviceDownNames = const [],
@@ -80,6 +83,9 @@ class RestScreen extends StatelessWidget {
   final VoidCallback? onOpenWeather;
   final VoidCallback? onOpenAgenda;
   final VoidCallback? onOpenSports;
+  final ValueChanged<LsMatch>? onOpenLiveLs;
+  final ValueChanged<HockeyMatch>? onOpenLiveHockey;
+  final VoidCallback? onOpenLiveSwiss;
   final VoidCallback? onOpenServices;
   final String? serviceAlert;
   final List<String> serviceDownNames;
@@ -122,6 +128,9 @@ class RestScreen extends StatelessWidget {
         onOpenWeather: onOpenWeather,
         onOpenAgenda: onOpenAgenda,
         onOpenSports: onOpenSports,
+        onOpenLiveLs: onOpenLiveLs,
+        onOpenLiveHockey: onOpenLiveHockey,
+        onOpenLiveSwiss: onOpenLiveSwiss,
         onOpenServices: onOpenServices,
         serviceAlert: serviceAlert,
         serviceDownNames: serviceDownNames,

@@ -185,6 +185,7 @@ class LsMatchService {
       homeLogoUrl: _clubLogo(m['homeClub']),
       awayLogoUrl: _clubLogo(m['guestClub']),
       lastOwnScorer: _lastOwnScorer(m, isHomeLs: isHomeLs),
+      goalEvents: _parseGoals(m),
       cardEvents: _parseCards(m),
       substitutionEvents: _parseSubs(m),
       firstHalfStartTime: _parseApiDate(m['firstHalfStartTime']?.toString() ?? ''),
@@ -193,6 +194,35 @@ class LsMatchService {
           _parseApiDate(m['secondHalfStartTime']?.toString() ?? ''),
       secondHalfEndTime: _parseApiDate(m['secondHalfEndTime']?.toString() ?? ''),
     );
+  }
+
+  static List<LsGoalEvent> _parseGoals(Map<String, dynamic> m) {
+    final detail = m['soccerMatchDetail'];
+    if (detail is! Map) return const [];
+    final raw = detail['goalEvents'];
+    if (raw is! List) return const [];
+    final out = <LsGoalEvent>[];
+    for (final e in raw) {
+      if (e is! Map) continue;
+      if (e['isCancelled'] == true) continue;
+      final id = e['id']?.toString() ?? '';
+      final scorer = (e['scorerName']?.toString() ?? '').trim();
+      if (id.isEmpty || scorer.isEmpty) continue;
+      out.add(
+        LsGoalEvent(
+          id: id,
+          minute: (e['goalTimeMin']?.toString() ?? '').trim(),
+          scorerName: scorer,
+          teamName: (e['contestantName']?.toString() ?? '').trim(),
+          isHomeClub: e['isHomeClub'] == true,
+          type: (e['type']?.toString() ?? 'G').trim(),
+          assistName: (e['assistPlayerName']?.toString() ?? '').trim(),
+          homeScore: _score(e['homeScore']),
+          awayScore: _score(e['guestScore']),
+        ),
+      );
+    }
+    return out;
   }
 
   static List<LsCardEvent> _parseCards(Map<String, dynamic> m) {

@@ -759,6 +759,16 @@
             <button type="button" class="btn-ghost" id="phaseFullTime">Fin du match</button>
             <button type="button" class="btn-ghost ro-ok" id="liveRefresh">Rafraîchir</button>
           </div>
+          <h2 style="margin-top:18px">Test live ticker</h2>
+          <p class="lead" style="margin-top:4px">
+            Ouvre la fenêtre popup du match en direct (score + actions).
+            S’il n’y a pas de match live, une démo LS ou Fribourg s’affiche sur le mural.
+          </p>
+          <p id="liveTickerTestStatus" class="hint"></p>
+          <div class="actions" style="margin-top:10px;flex-wrap:wrap">
+            <button type="button" class="btn" id="liveTickerTestLs">Ticker LS</button>
+            <button type="button" class="btn-ghost" id="liveTickerTestFri">Ticker Fribourg</button>
+          </div>
           <h2 style="margin-top:18px">Test Nati / Suisse (veille)</h2>
           <p class="lead" style="margin-top:4px">
             Simule un match en direct de la Nati (foot) ou de l’équipe de Suisse (hockey) :
@@ -847,6 +857,7 @@
             <li>Carton jaune / Carton rouge / Changement</li>
             <li>Coup d’envoi / Mi-temps / Reprise / Fin du match</li>
             <li>Nati live (foot) / Suisse hockey live / Arrêter test Nati</li>
+            <li>Ticker LS / Ticker Fribourg (popup live)</li>
           </ul>
           <p class="hint">Les animations GOAL « parfaites » v1 sont archivées dans le code : <code>lib/widgets/_archives/goal_overlay_v1_2026-11-27.dart</code>.</p>
 
@@ -3189,6 +3200,24 @@ async function testSwissLive(sport) {
     el.textContent = 'Erreur : ' + (e.message || e);
   }
 }
+async function testLiveTicker(team) {
+  const el = $('liveTickerTestStatus');
+  el.textContent = 'Envoi…';
+  try {
+    const res = await fetch('/api/live-ticker/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ team }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || data.message || ('HTTP ' + res.status));
+    el.textContent = 'Ticker ouvert (' + (data.team || team) + ') — regarde le mural.';
+  } catch (e) {
+    el.textContent = 'Erreur : ' + (e.message || e);
+  }
+}
+if ($('liveTickerTestLs')) $('liveTickerTestLs').onclick = () => testLiveTicker('ls');
+if ($('liveTickerTestFri')) $('liveTickerTestFri').onclick = () => testLiveTicker('fribourg');
 $('swissTestNati').onclick = () => testSwissLive('football');
 $('swissTestHockey').onclick = () => testSwissLive('hockey');
 $('swissTestClear').onclick = () => testSwissLive('clear');

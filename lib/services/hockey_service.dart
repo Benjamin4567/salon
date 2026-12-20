@@ -169,6 +169,56 @@ class HockeyService {
     );
   }
 
+  /// Ticker réel (buts / pénalités) depuis `/games/{id}`.
+  Future<List<HockeyTickerEvent>> fetchGameTicker(String gameId) async {
+    final id = gameId.trim();
+    if (id.isEmpty) return const [];
+    final uri = Uri.parse('$base/games/$id');
+    final res =
+        await http.get(uri, headers: _headers).timeout(const Duration(seconds: 10));
+    if (res.statusCode != 200) return const [];
+    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    if (decoded is! Map) return const [];
+    return parseGameTicker(Map<String, dynamic>.from(decoded));
+  }
+
+  static List<HockeyTickerEvent> parseGameTicker(Map<String, dynamic> decoded) {
+    final out = <HockeyTickerEvent>[];
+    final periods = decoded['actions'];
+    if (periods is List) {
+      for (final p in periods) {
+        if (p is! Map) continue;
+        final raw = p['actions'];
+        if (raw is! List) continue;
+        for (final e in raw) {
+          if (e is! Map) continue;
+          final kind = (e['action']?.toString() ?? '').trim().toLowerCase();
+          if (kind != 'goal' && kind != 'foul' && kind != 'out') continue;
+          final first = (e['playerFirstName']?.toString() ?? '').trim();
+          final last = (e['playerLastName']?.toString() ?? '').trim();
+          final name = '$first $last'.trim();
+          final a1 = (e['assist1LastName']?.toString() ?? '').trim();
+          final time = int.tryParse('${e['time'] ?? ''}') ?? 0;
+          out.add(
+            HockeyTickerEvent(
+              kind: kind,
+              timeSec: time,
+              playerName: name.isEmpty ? '—' : name,
+              isHome: e['homeTeam'] == true,
+              period: _int(e['third']) ?? 0,
+              foulMinutes: _int(e['foulMinutes']) ?? 0,
+              assistName: a1,
+              homeScore: _int(e['homeTeamResult']),
+              awayScore: _int(e['awayTeamResult']),
+            ),
+          );
+        }
+      }
+    }
+    out.sort((a, b) => a.timeSec.compareTo(b.timeSec));
+    return out;
+  }
+
   static String _periodFromGameTime(int? gt, {bool ot = false}) {
     if (gt == null) return '';
     if (ot || gt > 60) return 'PR';
