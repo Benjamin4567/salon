@@ -2122,3 +2122,184 @@ class NlStandingRow {
   /// Équipe à mettre en avant dans le tableau (Gottéron ou Lausanne).
   bool get isHighlight => isFribourg || isLausanne;
 }
+
+/// Résultat / dossard d’une course de ski alpin.
+class AlpineSkiResult {
+  const AlpineSkiResult({
+    required this.rank,
+    required this.name,
+    required this.nation,
+    this.time = '',
+    this.gap = '',
+  });
+
+  final int rank;
+  final String name;
+  final String nation;
+  final String time;
+  final String gap;
+}
+
+/// Course de ski alpin (Coupe du monde FIS).
+class AlpineSkiRace {
+  const AlpineSkiRace({
+    required this.raceId,
+    required this.eventId,
+    required this.date,
+    required this.place,
+    required this.nation,
+    required this.discipline,
+    required this.gender,
+    required this.category,
+    this.startTime = '',
+    this.status = '',
+    this.runLabel = '',
+    this.isLive = false,
+    this.isCancelled = false,
+    this.isFinished = false,
+    this.results = const [],
+    this.startUtc,
+    this.endUtc,
+    this.run2Time = '',
+  });
+
+  final String raceId;
+  final String eventId;
+  final DateTime date;
+  final String place;
+  final String nation;
+  final String discipline;
+  final String gender;
+  final String category;
+  final String startTime;
+  final String status;
+  final String runLabel;
+  final bool isLive;
+  final bool isCancelled;
+  final bool isFinished;
+  final List<AlpineSkiResult> results;
+  final DateTime? startUtc;
+  final DateTime? endUtc;
+  final String run2Time;
+
+  bool get isToday {
+    final now = DateTime.now();
+    return date.year == now.year &&
+        date.month == now.month &&
+        date.day == now.day;
+  }
+
+  String get genderShort {
+    final g = gender.toUpperCase();
+    if (g.startsWith('W') || g == 'F' || g.contains('WOMEN') || g.contains('DAME')) {
+      return 'F';
+    }
+    return 'H';
+  }
+
+  String get disciplineShort {
+    final d = discipline.toLowerCase();
+    if (d.contains('giant') || d == 'gs') return 'GS';
+    if (d.contains('super')) return 'SG';
+    if (d.contains('downhill') || d == 'dh') return 'DH';
+    if (d.contains('parallel')) return 'PAR';
+    if (d.contains('combin')) return 'AC';
+    if (d.contains('slalom') || d == 'sl') return 'SL';
+    return discipline;
+  }
+
+  String get disciplineLabel {
+    switch (disciplineShort) {
+      case 'DH':
+        return 'Descente';
+      case 'SG':
+        return 'Super-G';
+      case 'GS':
+        return 'Géant';
+      case 'SL':
+        return 'Slalom';
+      case 'AC':
+        return 'Combiné';
+      case 'PAR':
+        return 'Parallèle';
+      default:
+        return discipline;
+    }
+  }
+
+  String get titleLabel => '$place · $disciplineShort $genderShort';
+
+  String get statusLabel {
+    if (isCancelled) return 'ANNULÉ';
+    if (isLive) {
+      final run = runLabel.trim();
+      return run.isEmpty ? 'EN COURS' : 'EN COURS · $run';
+    }
+    if (isFinished) {
+      if (results.isNotEmpty) {
+        final w = results.first;
+        return '1. ${w.name}';
+      }
+      return 'TERMINÉ';
+    }
+    return startTime.isEmpty ? 'À VENIR' : startTime;
+  }
+
+  AlpineSkiRace copyWith({
+    String? status,
+    String? runLabel,
+    bool? isLive,
+    bool? isCancelled,
+    bool? isFinished,
+    List<AlpineSkiResult>? results,
+    String? startTime,
+    DateTime? startUtc,
+    DateTime? endUtc,
+    String? run2Time,
+  }) {
+    return AlpineSkiRace(
+      raceId: raceId,
+      eventId: eventId,
+      date: date,
+      place: place,
+      nation: nation,
+      discipline: discipline,
+      gender: gender,
+      category: category,
+      startTime: startTime ?? this.startTime,
+      status: status ?? this.status,
+      runLabel: runLabel ?? this.runLabel,
+      isLive: isLive ?? this.isLive,
+      isCancelled: isCancelled ?? this.isCancelled,
+      isFinished: isFinished ?? this.isFinished,
+      results: results ?? this.results,
+      startUtc: startUtc ?? this.startUtc,
+      endUtc: endUtc ?? this.endUtc,
+      run2Time: run2Time ?? this.run2Time,
+    );
+  }
+
+  factory AlpineSkiRace.demoLive() {
+    final now = DateTime.now();
+    return AlpineSkiRace(
+      raceId: 'demo-ski-live',
+      eventId: 'demo',
+      date: DateTime(now.year, now.month, now.day),
+      place: 'Alta Badia',
+      nation: 'ITA',
+      discipline: 'Giant Slalom',
+      gender: 'M',
+      category: 'WC',
+      startTime: '10:30',
+      run2Time: '14:00',
+      status: 'live',
+      runLabel: '2e manche',
+      isLive: true,
+      results: const [
+        AlpineSkiResult(rank: 1, name: 'Loïc MEILLARD', nation: 'SUI', time: '1:48.21'),
+        AlpineSkiResult(rank: 2, name: 'Marco ODERMATT', nation: 'SUI', gap: '+0.18'),
+        AlpineSkiResult(rank: 3, name: 'Lucas PINHEIRO', nation: 'NOR', gap: '+0.31'),
+      ],
+    );
+  }
+}

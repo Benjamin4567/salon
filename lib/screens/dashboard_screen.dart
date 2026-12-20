@@ -26,6 +26,7 @@ import '../services/runtime_controller.dart';
 import '../services/salon_notify.dart';
 import '../services/system_health.dart';
 import '../services/super_league_service.dart';
+import '../services/alpine_ski_service.dart';
 import '../services/swiss_national_service.dart';
 import '../services/system_service.dart';
 import '../services/weather_service.dart';
@@ -35,6 +36,7 @@ import '../widgets/calendar_panel.dart';
 import '../widgets/chrome.dart';
 import '../widgets/dashboard_chrome.dart';
 import '../widgets/agenda_month_page.dart';
+import '../widgets/alpine_ski_overlay.dart';
 import '../widgets/dash_pages.dart';
 import '../widgets/doorbell_overlay.dart';
 import '../widgets/live_match_ticker.dart';
@@ -82,6 +84,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final _sslService = SuperLeagueService();
   final _espnClock = EspnClubClockService();
   final _swissNational = SwissNationalService();
+  final _skiService = AlpineSkiService();
   late NestMusicService _music;
   late NtfyAnnounceService _ntfy;
   late NtfyInboxService _ntfyInbox;
@@ -119,6 +122,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   SwissNationalLiveMatch? _swissLive;
   /// Démo portail Nati/Suisse — ignore le fetch live tant que forcé.
   bool _swissLiveForced = false;
+  List<AlpineSkiRace> _skiRaces = const [];
+  String? _skiError;
+  bool _skiLiveForced = false;
+  AlpineSkiRace? _skiOverlay;
+  bool _skiOverlayDemo = false;
   DateTime? _sportsFetchedAt;
   bool _sportsLoading = false;
 
@@ -186,6 +194,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   HockeyMatch? _liveTickerDemoHockey;
 
   bool get _liveTickerOpen => _liveTickerKind != null;
+  bool get _skiOverlayOpen => _skiOverlay != null;
+  List<AlpineSkiRace> get _skiLiveRaces =>
+      _skiRaces.where((r) => r.isLive && !r.isCancelled).toList();
   MorningBrief? _morningBrief;
   String? _cachedLeaveAt;
   double _topPull = 0;
@@ -501,6 +512,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final next = RoombaStatus.fromJson(json);
         setState(() => _roomba = next);
         unawaited(RoombaCache.save(next));
+      },
+      triggerSkiLive: (mode) async {
+        if (!mounted) {
+          throw StateError('Tableau en cours de rechargement');
+        }
+        final m = mode.trim().toLowerCase();
+        if (m == 'clear') {
+          setState(() {
+            _skiLiveForced = false;
+            _skiOverlay = null;
+            _skiOverlayDemo = false;
+          });
+          unawaited(_refreshSki(force: true));
+          return;
+        }
+        final live = _skiLiveRaces;
+        setState(() {
+          _skiLiveForced = live.isEmpty;
+          if (live.isEmpty) {
+            _skiRaces = [AlpineSkiRace.demoLive()];
+          }
+        });
+        _goToRest();
       },
       triggerSwissLive: (sport) async {
         if (!mounted) {
@@ -998,6 +1032,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final todayLs = results[0] as LsMatch?;
       final games = results[1] as List<HockeyMatch>;
       final swiss = results[2] as SwissNationalLiveMatch?;
+      List<AlpineSkiRace>? ski;
+      try {
+        ski = await _skiService.fetchLiveSnapshot();
+      } catch (e) {
+        debugPrint('Ski live: $e');
+      }
 
       var lsToday = todayLs;
       if (lsToday != null && lsToday.isLive) {
@@ -1035,6 +1075,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _hockeyMatches = hkList;
         if (!_swissLiveForced) {
           _swissLive = swiss;
+        }
+        if (!_skiLiveForced && ski != null) {
+          _skiRaces = ski;
+          _skiError = null;
+        }
+        if (_skiOverlay != null && !_skiOverlayDemo) {
+          final id = _skiOverlay!.raceId;
+          for (final r in _skiRaces) {
+            if (r.raceId == id) {
+              _skiOverlay = r;
+              break;
+            }
+          }
         }
       });
     } catch (e) {
@@ -1426,6 +1479,39 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
+  Future<void> _refreshSki({bool force = false}) async {
+    try {
+      final races = await _skiService.fetchWorldCup(force: force);
+      if (!mounted || _skiLiveForced) return;
+      setState(() {
+        _skiRaces = races;
+        _skiError = null;
+      });
+    } catch (e) {
+      debugPrint('Ski alpin: $e');
+    }
+  }
+
+  void _openSkiOverlay(AlpineSkiRace race, {bool demo = false}) {
+    if (!mounted) return;
+    _ensureTickerScreenOn();
+    setState(() {
+      _skiOverlay = race;
+      _skiOverlayDemo = demo;
+    });
+    _idle?.cancel();
+    if (!demo) unawaited(_pollLiveScores());
+  }
+
+  void _closeSkiOverlay() {
+    if (!mounted || !_skiOverlayOpen) return;
+    setState(() {
+      _skiOverlay = null;
+      _skiOverlayDemo = false;
+    });
+    _armIdle();
+  }
+
   void _openLiveSwissTicker() {
     if (!mounted || _swissLive == null) return;
     _ensureTickerScreenOn();
@@ -1649,7 +1735,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final hasData = _lsMatches.isNotEmpty &&
         _hockeyMatches.isNotEmpty &&
         _nlStandings.isNotEmpty &&
-        _sslStandings.isNotEmpty;
+        _sslStandings.isNotEmpty &&
+        _skiRaces.isNotEmpty;
     if (!force &&
         hasData &&
         last != null &&
@@ -1740,6 +1827,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 () => _sslError = _friendlyUiError(
                   error,
                   fallback: 'Classement indisponible',
+                ),
+              );
+            }
+          }
+        }(),
+        () async {
+          try {
+            final races = await _skiService.fetchWorldCup(force: true);
+            if (mounted && !_skiLiveForced) {
+              setState(() {
+                _skiRaces = races;
+                _skiError = null;
+              });
+            }
+          } catch (error) {
+            debugPrint('Ski alpin: $error');
+            if (mounted) {
+              setState(
+                () => _skiError = _friendlyUiError(
+                  error,
+                  fallback: 'Courses indisponibles',
                 ),
               );
             }
@@ -1876,10 +1984,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     // Paroles plein écran : pas de veille.
     if (_lyricsFullscreen) return;
     if (_liveTickerOpen) return;
+    if (_skiOverlayOpen) return;
     _idle = Timer(Duration(seconds: _config.idleSeconds), () {
       if (!mounted) return;
       if (_lyricsFullscreen) return;
       if (_liveTickerOpen) return;
+      if (_skiOverlayOpen) return;
       if (_displayOff) return;
       _goToRest();
       if (_blackout) {
@@ -1939,6 +2049,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _liveTickerHockeyEvents = const [];
       _liveTickerLoading = false;
       _liveTickerError = null;
+    }
+    if (_skiOverlayOpen) {
+      _skiOverlay = null;
+      _skiOverlayDemo = false;
     }
   }
 
@@ -2151,7 +2265,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       onPointerDown: (event) {
         // Paroles plein écran : pas de veille idle, mais toujours
         // pouvoir rallumer si l’extinction a coupé le backlight.
-        if (_doorbellOverlay || _liveTickerOpen) {
+        if (_doorbellOverlay || _liveTickerOpen || _skiOverlayOpen) {
           _idle?.cancel();
           if (_displayOff) {
             _blackoutPeekTimer?.cancel();
@@ -2233,6 +2347,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     lsMatches: _lsMatches,
                     hockeyMatches: _hockeyMatches,
                     swissLive: _swissLive,
+                    skiLive: _skiLiveRaces,
                     onExit: _wake,
                     onMusicPlayPause: () {
                       final wasPlaying = _playback?.playing == true;
@@ -2270,6 +2385,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     onOpenLiveLs: _openLiveLsTicker,
                     onOpenLiveHockey: _openLiveHockeyTicker,
                     onOpenLiveSwiss: _openLiveSwissTicker,
+                    onOpenLiveSki: _openSkiOverlay,
                     onOpenServices: () => _openPageFromRest(DashPage.services),
                     serviceAlert: _services.downSummary,
                     serviceDownNames: _services.downNames,
@@ -2286,7 +2402,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 onClose: _closeDoorbellOverlay,
               ),
             ),
-          if (_liveTickerOpen && !_doorbellOverlay)
+          if (_skiOverlayOpen && !_doorbellOverlay)
+            Positioned.fill(
+              child: AlpineSkiOverlay(
+                race: _skiOverlay!,
+                demo: _skiOverlayDemo,
+                onClose: _closeSkiOverlay,
+              ),
+            ),
+          if (_liveTickerOpen && !_doorbellOverlay && !_skiOverlayOpen)
             Positioned.fill(
               child: LiveMatchTickerOverlay(
                 kind: _liveTickerKind!,
@@ -2841,8 +2965,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           hockeyError: _hockeyError,
           nlStandings: _nlStandings,
           nlError: _nlError,
+          skiRaces: _skiRaces,
+          skiError: _skiError,
           onLiveLs: _openLiveLsTicker,
           onLiveHockey: _openLiveHockeyTicker,
+          onLiveSki: _openSkiOverlay,
         ),
       DashPage.nala => const NalaPage(),
       DashPage.announce => AnnouncePage(

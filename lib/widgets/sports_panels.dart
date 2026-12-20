@@ -798,6 +798,146 @@ class _StandingsRow extends StatelessWidget {
   }
 }
 
+/// Coupe du monde de ski alpin.
+class AlpineSkiPanel extends StatelessWidget {
+  const AlpineSkiPanel({
+    super.key,
+    required this.races,
+    required this.error,
+    this.maxRows = 14,
+    this.onLiveRace,
+  });
+
+  final List<AlpineSkiRace> races;
+  final String? error;
+  final int maxRows;
+  final ValueChanged<AlpineSkiRace>? onLiveRace;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasError = error != null && races.isEmpty;
+    return _SportsCard(
+      title: 'SKI ALPIN',
+      icon: Icons.downhill_skiing,
+      hasError: hasError,
+      body: hasError
+          ? _statusText('Courses indisponibles', error: true)
+          : races.isEmpty
+              ? _statusText('Aucune course')
+              : LayoutBuilder(
+                  builder: (context, c) {
+                    final count = _fit(c.maxHeight, races.length, max: maxRows);
+                    final shown = races.take(count).toList();
+                    return ClipRect(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (var i = 0; i < shown.length; i++)
+                            SizedBox(
+                              height: _rowH,
+                              child: _AlpineSkiRow(
+                                race: shown[i],
+                                emphasize: i == 0,
+                                onTap: shown[i].isLive && onLiveRace != null
+                                    ? () => onLiveRace!(shown[i])
+                                    : null,
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+    );
+  }
+}
+
+class _AlpineSkiRow extends StatelessWidget {
+  const _AlpineSkiRow({
+    required this.race,
+    this.emphasize = false,
+    this.onTap,
+  });
+
+  final AlpineSkiRace race;
+  final bool emphasize;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = race.isToday || race.isLive || emphasize
+        ? SalonTheme.sand
+        : SalonTheme.muted;
+    final row = Row(
+      children: [
+        SizedBox(
+          width: 48,
+          child: Text(
+            _shortDate(race.date),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: SalonTheme.uiFont,
+              fontFamilyFallback: SalonTheme.fontFallbacks,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: accent,
+            ),
+          ),
+        ),
+        SizedBox(
+          width: 36,
+          child: Text(
+            '${race.disciplineShort} ${race.genderShort}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: SalonTheme.uiFont,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: race.isLive ? SalonTheme.on : accent,
+            ),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            race.place,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: _opponentNameStyle(emphasize: emphasize || race.isLive),
+          ),
+        ),
+        if (race.isLive)
+          const Padding(
+            padding: EdgeInsets.only(right: 5),
+            child: Icon(Icons.circle, size: 7, color: SalonTheme.on),
+          ),
+        SizedBox(
+          width: 108,
+          child: Text(
+            race.statusLabel,
+            textAlign: TextAlign.right,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: SalonTheme.displayFont,
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+              color: race.isLive ? SalonTheme.on : accent,
+            ),
+          ),
+        ),
+      ],
+    );
+    if (onTap == null) return row;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: row,
+    );
+  }
+}
+
 /// Page dédiée Sports — tout le contenu sportif en grand.
 class SportsPage extends StatelessWidget {
   const SportsPage({
@@ -810,8 +950,11 @@ class SportsPage extends StatelessWidget {
     required this.hockeyError,
     required this.nlStandings,
     required this.nlError,
+    this.skiRaces = const [],
+    this.skiError,
     this.onLiveLs,
     this.onLiveHockey,
+    this.onLiveSki,
   });
 
   final List<LsMatch> lsMatches;
@@ -822,8 +965,11 @@ class SportsPage extends StatelessWidget {
   final String? hockeyError;
   final List<NlStandingRow> nlStandings;
   final String? nlError;
+  final List<AlpineSkiRace> skiRaces;
+  final String? skiError;
   final ValueChanged<LsMatch>? onLiveLs;
   final ValueChanged<HockeyMatch>? onLiveHockey;
+  final ValueChanged<AlpineSkiRace>? onLiveSki;
 
   @override
   Widget build(BuildContext context) {
@@ -877,6 +1023,15 @@ class SportsPage extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: AlpineSkiPanel(
+            races: skiRaces,
+            error: skiError,
+            maxRows: 16,
+            onLiveRace: onLiveSki,
           ),
         ),
       ],

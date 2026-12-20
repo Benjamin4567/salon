@@ -26,7 +26,7 @@ Salon est une app **Flutter** qui tourne en kiosque sur le Pi via **flutter-pi**
 | `widgets/roomba_detail_sheet.dart` | Fiche détail paysage |
 | `widgets/house_control_sheet.dart` | Long-clic lumière → popup tous appareils |
 | `widgets/notify_overlay.dart` | Bandeau notif 10 s |
-| `services/hockey_service.dart` / `ls_match_service.dart` | Sports |
+| `services/hockey_service.dart` / `ls_match_service.dart` / `alpine_ski_service.dart` | Sports (LS, Fribourg, ski alpin) |
 
 ## Accueil (layout)
 

@@ -43,6 +43,7 @@ class RestClassicScreen extends StatefulWidget {
     this.lsMatches = const [],
     this.hockeyMatches = const [],
     this.swissLive,
+    this.skiLive = const [],
     this.onMusicPlayPause,
     this.onMusicPrevious,
     this.onMusicNext,
@@ -55,6 +56,7 @@ class RestClassicScreen extends StatefulWidget {
     this.onOpenLiveLs,
     this.onOpenLiveHockey,
     this.onOpenLiveSwiss,
+    this.onOpenLiveSki,
     this.onOpenServices,
     this.serviceAlert,
     this.serviceDownNames = const [],
@@ -84,6 +86,8 @@ class RestClassicScreen extends StatefulWidget {
   final List<HockeyMatch> hockeyMatches;
   /// Nati / Suisse en direct → remplace les 2 prochains matchs.
   final SwissNationalLiveMatch? swissLive;
+  /// Courses de ski alpin en cours → remplacent les prochains matchs.
+  final List<AlpineSkiRace> skiLive;
   final VoidCallback? onMusicPlayPause;
   final VoidCallback? onMusicPrevious;
   final VoidCallback? onMusicNext;
@@ -96,6 +100,7 @@ class RestClassicScreen extends StatefulWidget {
   final ValueChanged<LsMatch>? onOpenLiveLs;
   final ValueChanged<HockeyMatch>? onOpenLiveHockey;
   final VoidCallback? onOpenLiveSwiss;
+  final ValueChanged<AlpineSkiRace>? onOpenLiveSki;
   final VoidCallback? onOpenServices;
   final String? serviceAlert;
   final List<String> serviceDownNames;
@@ -305,12 +310,14 @@ class _RestClassicScreenState extends State<RestClassicScreen>
                           lsMatches: widget.lsMatches,
                           hockeyMatches: widget.hockeyMatches,
                           swissLive: widget.swissLive,
+                          skiLive: widget.skiLive,
                           onOpenWeather: widget.onOpenWeather,
                           onOpenAgenda: widget.onOpenAgenda,
                           onOpenSports: widget.onOpenSports,
                           onOpenLiveLs: widget.onOpenLiveLs,
                           onOpenLiveHockey: widget.onOpenLiveHockey,
                           onOpenLiveSwiss: widget.onOpenLiveSwiss,
+                          onOpenLiveSki: widget.onOpenLiveSki,
                         );
                       },
                     ),
@@ -574,12 +581,14 @@ class _BottomDock extends StatelessWidget {
     this.lsMatches = const [],
     this.hockeyMatches = const [],
     this.swissLive,
+    this.skiLive = const [],
     this.onOpenWeather,
     this.onOpenAgenda,
     this.onOpenSports,
     this.onOpenLiveLs,
     this.onOpenLiveHockey,
     this.onOpenLiveSwiss,
+    this.onOpenLiveSki,
   });
 
   final WeatherSnapshot? weather;
@@ -590,12 +599,14 @@ class _BottomDock extends StatelessWidget {
   final List<LsMatch> lsMatches;
   final List<HockeyMatch> hockeyMatches;
   final SwissNationalLiveMatch? swissLive;
+  final List<AlpineSkiRace> skiLive;
   final VoidCallback? onOpenWeather;
   final VoidCallback? onOpenAgenda;
   final VoidCallback? onOpenSports;
   final ValueChanged<LsMatch>? onOpenLiveLs;
   final ValueChanged<HockeyMatch>? onOpenLiveHockey;
   final VoidCallback? onOpenLiveSwiss;
+  final ValueChanged<AlpineSkiRace>? onOpenLiveSki;
 
   /// Jour J = match du jour (même terminé). Le lendemain = prochain à venir.
   LsMatch? get _nextLs {
@@ -672,11 +683,22 @@ class _BottomDock extends StatelessWidget {
 
     final matches = <Widget>[];
     final swiss = swissLive;
-    if (swiss != null) {
-      matches.add(_DockMatchLine.swiss(
-        swiss,
-        onTap: onOpenLiveSwiss ?? onOpenSports,
-      ));
+    final ski = skiLive.where((r) => r.isLive).take(2).toList();
+    if (swiss != null || ski.isNotEmpty) {
+      if (swiss != null) {
+        matches.add(_DockMatchLine.swiss(
+          swiss,
+          onTap: onOpenLiveSwiss ?? onOpenSports,
+        ));
+      }
+      for (final race in ski) {
+        matches.add(_DockSkiLine(
+          race: race,
+          onTap: onOpenLiveSki != null
+              ? () => onOpenLiveSki!(race)
+              : onOpenSports,
+        ));
+      }
     } else {
       if (ls != null) {
         matches.add(_DockMatchLine.ls(
@@ -1068,6 +1090,73 @@ class _DockMatchLine extends StatelessWidget {
           color: featured
               ? SalonTheme.accent
               : SalonTheme.sand.withValues(alpha: 0.6),
+        ),
+      ],
+    );
+    if (onTap == null) return row;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: row,
+    );
+  }
+}
+
+class _DockSkiLine extends StatelessWidget {
+  const _DockSkiLine({required this.race, this.onTap});
+
+  final AlpineSkiRace race;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final leader = race.results.isEmpty ? '' : race.results.first.name;
+    final subtitle = [
+      'EN COURS',
+      '${race.disciplineShort} ${race.genderShort}',
+      if (race.runLabel.isNotEmpty) race.runLabel,
+      if (leader.isNotEmpty) leader,
+    ].join(' · ');
+    final row = Row(
+      children: [
+        const Icon(
+          Icons.downhill_skiing,
+          size: 28,
+          color: SalonTheme.sand,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                race.place,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: SalonTheme.uiFont,
+                  fontFamilyFallback: SalonTheme.fontFallbacks,
+                  color: SalonTheme.sand,
+                  fontSize: 24,
+                  fontWeight: FontWeight.w600,
+                  height: 1.15,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: SalonTheme.uiFont,
+                  color: SalonTheme.on,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  height: 1.15,
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );

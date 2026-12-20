@@ -1307,6 +1307,19 @@ class AdminServer {
         _json(request, {'ok': true, 'sport': normalized});
         return;
       }
+      if (request.method == 'POST' && path == '/api/ski/test') {
+        final body = await utf8.decoder.bind(request).join();
+        final map = body.isEmpty
+            ? <String, dynamic>{}
+            : jsonDecode(body) as Map<String, dynamic>;
+        final mode = (map['mode'] as String? ?? 'live').trim().toLowerCase();
+        final normalized = (mode == 'clear' || mode == 'stop' || mode == 'off')
+            ? 'clear'
+            : 'live';
+        await runtime.triggerSkiLive(normalized);
+        _json(request, {'ok': true, 'mode': normalized});
+        return;
+      }
       if (request.method == 'POST' && path == '/api/screen/dnd') {
         final body = await utf8.decoder.bind(request).join();
         final map = body.isEmpty

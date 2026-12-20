@@ -83,6 +83,7 @@ class RuntimeController extends ChangeNotifier {
   Future<void> Function(String team)? _triggerGoal;
   Future<void> Function(String kind)? _triggerMatchEvent;
   Future<void> Function(String sport)? _triggerSwissLive;
+  Future<void> Function(String mode)? _triggerSkiLive;
   Future<void> Function(String slot)? _triggerNalaFeed;
   Future<void> Function()? _triggerDoorbell;
   Future<void> Function(String team)? _triggerLiveTicker;
@@ -115,6 +116,7 @@ class RuntimeController extends ChangeNotifier {
     Future<void> Function(String team)? triggerGoal,
     Future<void> Function(String kind)? triggerMatchEvent,
     Future<void> Function(String sport)? triggerSwissLive,
+    Future<void> Function(String mode)? triggerSkiLive,
     Future<void> Function(String slot)? triggerNalaFeed,
     Future<void> Function()? triggerDoorbell,
     Future<void> Function(String team)? triggerLiveTicker,
@@ -144,6 +146,7 @@ class RuntimeController extends ChangeNotifier {
     _triggerGoal = triggerGoal;
     _triggerMatchEvent = triggerMatchEvent;
     _triggerSwissLive = triggerSwissLive;
+    _triggerSkiLive = triggerSkiLive;
     _triggerNalaFeed = triggerNalaFeed;
     _triggerDoorbell = triggerDoorbell;
     _triggerLiveTicker = triggerLiveTicker;
@@ -172,6 +175,7 @@ class RuntimeController extends ChangeNotifier {
     _triggerGoal = null;
     _triggerMatchEvent = null;
     _triggerSwissLive = null;
+    _triggerSkiLive = null;
     _triggerNalaFeed = null;
     _triggerDoorbell = null;
     _triggerLiveTicker = null;
@@ -402,6 +406,13 @@ class RuntimeController extends ChangeNotifier {
     final handler = _triggerSwissLive;
     if (handler == null) throw StateError('Tableau pas encore pret');
     await handler(sport);
+  }
+
+  /// Démo ski alpin live sur la veille. [mode] = `live` | `clear`.
+  Future<void> triggerSkiLive(String mode) async {
+    final handler = _triggerSkiLive;
+    if (handler == null) throw StateError('Tableau pas encore pret');
+    await handler(mode);
   }
 
   /// Notif repas Nala. [slot] = `morning` | `evening`.

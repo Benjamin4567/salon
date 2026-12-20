@@ -780,6 +780,16 @@
             <button type="button" class="btn-ghost" id="swissTestHockey">Suisse hockey live</button>
             <button type="button" class="btn-ghost" id="swissTestClear">Arrêter test Nati</button>
           </div>
+          <h2 style="margin-top:18px">Test ski alpin (veille)</h2>
+          <p class="lead" style="margin-top:4px">
+            Simule une course de Coupe du monde en cours : remplace les prochains matchs
+            sur le bandeau de veille. S’il y a déjà une course live, elle est utilisée.
+          </p>
+          <p id="skiTestStatus" class="hint"></p>
+          <div class="actions" style="margin-top:10px;flex-wrap:wrap">
+            <button type="button" class="btn" id="skiTestLive">Ski alpin live</button>
+            <button type="button" class="btn-ghost" id="skiTestClear">Arrêter test ski</button>
+          </div>
           <h2 style="margin-top:18px">Test Nala (repas)</h2>
           <p class="lead" style="margin-top:4px">
             Affiche la notif veille avec bouton <strong>Fait</strong> (coche les cases du planning).
@@ -821,6 +831,14 @@
           </ul>
           <p class="hint">Sources match : cartons, buts et changements viennent de <code>soccerMatchDetail</code> (goalEvents, cardEvents, substitutionEvents).</p>
 
+          <h3 style="margin:18px 0 8px;font-size:15px;color:var(--sand)">Sport — Ski alpin (Coupe du monde)</h3>
+          <ul style="margin:0 0 8px 1.1em;padding:0;color:var(--text);font-size:13.5px;line-height:1.55">
+            <li>Calendrier Coupe du monde sur la page Sports (lieu, discipline, horaire, statut)</li>
+            <li>Si une course est en cours : elle remplace les prochains matchs sur la veille, comme la Nati</li>
+            <li>Clic sur une course live : popup avec le statut et le haut du classement si publié</li>
+            <li>Source : FIS</li>
+          </ul>
+
           <h3 style="margin:18px 0 8px;font-size:15px;color:var(--sand)">Sport — Fribourg-Gottéron (hockey)</h3>
           <ul style="margin:0 0 8px 1.1em;padding:0;color:var(--text);font-size:13.5px;line-height:1.55">
             <li>Prochains matchs National League + Champions Hockey League (CHL)</li>
@@ -836,6 +854,7 @@
             <li>Mode classique uniquement (horloge cinéma)</li>
             <li>Fond d’écran : choisi depuis ce portail (galerie + uploads)</li>
             <li>Barre du bas : météo du jour + prochain événement agenda + prochains matchs LS &amp; Fribourg</li>
+            <li>Nati / ski alpin en direct : remplace les prochains matchs sur le bandeau</li>
             <li>Bulle musique (contrôles Nest) si une piste joue</li>
             <li>Tap sur le fond pour réveiller</li>
           </ul>
@@ -857,6 +876,7 @@
             <li>Carton jaune / Carton rouge / Changement</li>
             <li>Coup d’envoi / Mi-temps / Reprise / Fin du match</li>
             <li>Nati live (foot) / Suisse hockey live / Arrêter test Nati</li>
+            <li>Ski alpin live / Arrêter test ski</li>
             <li>Ticker LS / Ticker Fribourg (popup live)</li>
           </ul>
           <p class="hint">Les animations GOAL « parfaites » v1 sont archivées dans le code : <code>lib/widgets/_archives/goal_overlay_v1_2026-11-27.dart</code>.</p>
@@ -3221,6 +3241,28 @@ if ($('liveTickerTestFri')) $('liveTickerTestFri').onclick = () => testLiveTicke
 $('swissTestNati').onclick = () => testSwissLive('football');
 $('swissTestHockey').onclick = () => testSwissLive('hockey');
 $('swissTestClear').onclick = () => testSwissLive('clear');
+async function testSkiLive(mode) {
+  const el = $('skiTestStatus');
+  el.textContent = 'Envoi…';
+  try {
+    const res = await fetch('/api/ski/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || data.message || ('HTTP ' + res.status));
+    if ((data.mode || mode) === 'clear') {
+      el.textContent = 'Test ski arrêté — bandeau remis aux prochains matchs.';
+    } else {
+      el.textContent = 'Ski live affiché — regarde la veille.';
+    }
+  } catch (e) {
+    el.textContent = 'Erreur : ' + (e.message || e);
+  }
+}
+if ($('skiTestLive')) $('skiTestLive').onclick = () => testSkiLive('live');
+if ($('skiTestClear')) $('skiTestClear').onclick = () => testSkiLive('clear');
 async function testNalaFeed(slot) {
   const el = $('nalaTestStatus');
   el.textContent = 'Envoi…';

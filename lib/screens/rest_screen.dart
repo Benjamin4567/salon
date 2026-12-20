@@ -32,6 +32,7 @@ class RestScreen extends StatelessWidget {
     this.lsMatches = const [],
     this.hockeyMatches = const [],
     this.swissLive,
+    this.skiLive = const [],
     this.onExit,
     this.onMusicPlayPause,
     this.onMusicPrevious,
@@ -45,6 +46,7 @@ class RestScreen extends StatelessWidget {
     this.onOpenLiveLs,
     this.onOpenLiveHockey,
     this.onOpenLiveSwiss,
+    this.onOpenLiveSki,
     this.onOpenServices,
     this.serviceAlert,
     this.serviceDownNames = const [],
@@ -73,6 +75,7 @@ class RestScreen extends StatelessWidget {
   final List<LsMatch> lsMatches;
   final List<HockeyMatch> hockeyMatches;
   final SwissNationalLiveMatch? swissLive;
+  final List<AlpineSkiRace> skiLive;
   final VoidCallback? onExit;
   final VoidCallback? onMusicPlayPause;
   final VoidCallback? onMusicPrevious;
@@ -86,6 +89,7 @@ class RestScreen extends StatelessWidget {
   final ValueChanged<LsMatch>? onOpenLiveLs;
   final ValueChanged<HockeyMatch>? onOpenLiveHockey;
   final VoidCallback? onOpenLiveSwiss;
+  final ValueChanged<AlpineSkiRace>? onOpenLiveSki;
   final VoidCallback? onOpenServices;
   final String? serviceAlert;
   final List<String> serviceDownNames;
@@ -119,6 +123,7 @@ class RestScreen extends StatelessWidget {
         lsMatches: lsMatches,
         hockeyMatches: hockeyMatches,
         swissLive: swissLive,
+        skiLive: skiLive,
         onMusicPlayPause: onMusicPlayPause,
         onMusicPrevious: onMusicPrevious,
         onMusicNext: onMusicNext,
@@ -131,6 +136,7 @@ class RestScreen extends StatelessWidget {
         onOpenLiveLs: onOpenLiveLs,
         onOpenLiveHockey: onOpenLiveHockey,
         onOpenLiveSwiss: onOpenLiveSwiss,
+        onOpenLiveSki: onOpenLiveSki,
         onOpenServices: onOpenServices,
         serviceAlert: serviceAlert,
         serviceDownNames: serviceDownNames,
