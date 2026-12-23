@@ -45,7 +45,7 @@ class CalendarService {
 
     all.sort((a, b) => a.start.compareTo(b.start));
     return CalendarFetchResult(
-      events: all.take(80).toList(),
+      events: all.take(400).toList(),
       errors: errors,
     );
   }
@@ -165,7 +165,8 @@ class CalendarService {
     final unfolded = raw.replaceAll(RegExp(r'\r?\n[ \t]'), '');
     final blocks = unfolded.split('BEGIN:VEVENT');
     final events = <CalendarEvent>[];
-    final horizon = now.add(const Duration(days: 7));
+    final horizon = now.add(const Duration(days: 400));
+    final rangeStart = DateTime(now.year, 1, 1);
 
     for (final block in blocks.skip(1)) {
       final body = block.split('END:VEVENT').first;
@@ -201,10 +202,8 @@ class CalendarService {
           ),
         );
       } else {
-        // Garde la semaine courante (événements déjà passés inclus).
-        final weekStart = DateTime(now.year, now.month, now.day)
-            .subtract(Duration(days: (now.weekday + 6) % 7));
-        if (end.isBefore(weekStart) || parsed.start.isAfter(horizon)) {
+        // Garde l’année en cours (vues mois / année) + horizon proche.
+        if (end.isBefore(rangeStart) || parsed.start.isAfter(horizon)) {
           continue;
         }
         events.add(
@@ -356,19 +355,19 @@ class CalendarService {
     );
     if (cursor.isAfter(now.add(const Duration(days: 1)))) {
       // Seed futur hors horizon proche : on part du seed.
-    } else if (cursor.isBefore(now.subtract(const Duration(days: 14)))) {
+    } else if (cursor.isBefore(DateTime(now.year, 1, 1))) {
       cursor = DateTime(
         now.year,
-        now.month,
-        now.day,
+        1,
+        1,
         allDay ? 0 : seed.hour,
         allDay ? 0 : seed.minute,
         allDay ? 0 : seed.second,
-      ).subtract(Duration(days: freq == 'WEEKLY' ? 7 : interval));
+      );
     }
 
     // Limite de sécurité.
-    for (var i = 0; i < 400 && emitted < (count ?? 40); i++) {
+    for (var i = 0; i < 800 && emitted < (count ?? 120); i++) {
       if (until != null && cursor.isAfter(until)) break;
       if (cursor.isAfter(horizon)) break;
 
@@ -376,9 +375,8 @@ class CalendarService {
           freq == 'DAILY' || weekdays.contains(cursor.weekday);
       if (matchesDay) {
         final end = cursor.add(duration);
-        final weekStart = DateTime(now.year, now.month, now.day)
-            .subtract(Duration(days: (now.weekday + 6) % 7));
-        if (!end.isBefore(weekStart) && !cursor.isAfter(horizon)) {
+        final rangeStart = DateTime(now.year, 1, 1);
+        if (!end.isBefore(rangeStart) && !cursor.isAfter(horizon)) {
           out.add(
             CalendarEvent(
               start: cursor,

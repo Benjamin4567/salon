@@ -9,7 +9,7 @@ import '../theme.dart';
 import 'chrome.dart';
 import 'event_detail_sheet.dart';
 
-enum _AgendaMode { week, upcoming }
+enum _AgendaMode { day, week, month, year, upcoming }
 
 /// Pastille match (LS / Fribourg) sur un jour — pas un événement agenda.
 class AgendaSportMarker {
@@ -36,6 +36,7 @@ class AgendaPage extends StatefulWidget {
     this.errors = const [],
     this.onRefresh,
     this.sportMarkers = const [],
+    this.onOpenSports,
     this.homeLat = 46.6921,
     this.homeLon = 6.7085,
     this.homeLabel = 'Bercher',
@@ -47,6 +48,7 @@ class AgendaPage extends StatefulWidget {
   final List<String> errors;
   final VoidCallback? onRefresh;
   final List<AgendaSportMarker> sportMarkers;
+  final VoidCallback? onOpenSports;
   final double homeLat;
   final double homeLon;
   final String homeLabel;
@@ -59,12 +61,14 @@ class _AgendaPageState extends State<AgendaPage> {
   _AgendaMode _mode = _AgendaMode.week;
   String? _calendarFilter;
   late DateTime _now;
+  late DateTime _cursor;
   Timer? _tick;
 
   @override
   void initState() {
     super.initState();
     _now = widget.now;
+    _cursor = DateTime(_now.year, _now.month, _now.day);
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       setState(() => _now = DateTime.now());
@@ -102,9 +106,11 @@ class _AgendaPageState extends State<AgendaPage> {
         .toList();
   }
 
+  DateTime get _cursorDay => DateTime(_cursor.year, _cursor.month, _cursor.day);
+
   DateTime get _weekStart {
-    final d = DateTime(_now.year, _now.month, _now.day);
-    return d.subtract(Duration(days: (_now.weekday + 6) % 7));
+    final d = _cursorDay;
+    return d.subtract(Duration(days: (d.weekday + 6) % 7));
   }
 
   List<DateTime> get _weekDays =>
@@ -115,14 +121,12 @@ class _AgendaPageState extends State<AgendaPage> {
       AgendaHelpers.upcomingEvents(_filtered, _now);
 
   static const _palette = <Color>[
-    Color(0xFFD50000),
-    Color(0xFF1A73E8),
-    Color(0xFF0B8043),
-    Color(0xFF8E24AA),
-    Color(0xFFE67C73),
-    Color(0xFF039BE5),
-    Color(0xFFF4511E),
-    Color(0xFF616161),
+    SalonTheme.accent,
+    Color(0xFF7EB6FF),
+    Color(0xFF8FD694),
+    Color(0xFFE8B86D),
+    Color(0xFFD99BE0),
+    Color(0xFF7AD6D0),
   ];
 
   Color _calendarColor(String name) {
@@ -136,8 +140,15 @@ class _AgendaPageState extends State<AgendaPage> {
   @override
   Widget build(BuildContext context) {
     final today = DateTime(_now.year, _now.month, _now.day);
-    final weekLabel =
-        'Semaine du ${DateFormat('d MMM', 'fr_FR').format(_weekStart)}';
+    final periodLabel = switch (_mode) {
+      _AgendaMode.day =>
+        DateFormat('EEEE d MMMM y', 'fr_FR').format(_cursorDay),
+      _AgendaMode.week =>
+        'Semaine du ${DateFormat('d MMM', 'fr_FR').format(_weekStart)}',
+      _AgendaMode.month => DateFormat('MMMM y', 'fr_FR').format(_cursorDay),
+      _AgendaMode.year => '${_cursor.year}',
+      _AgendaMode.upcoming => '',
+    };
 
     return GlassCard(
       glow: true,
@@ -158,9 +169,27 @@ class _AgendaPageState extends State<AgendaPage> {
               ),
               const SizedBox(width: 14),
               _ModeChip(
+                label: 'Jour',
+                selected: _mode == _AgendaMode.day,
+                onTap: () => setState(() => _mode = _AgendaMode.day),
+              ),
+              const SizedBox(width: 8),
+              _ModeChip(
                 label: 'Semaine',
                 selected: _mode == _AgendaMode.week,
                 onTap: () => setState(() => _mode = _AgendaMode.week),
+              ),
+              const SizedBox(width: 8),
+              _ModeChip(
+                label: 'Mois',
+                selected: _mode == _AgendaMode.month,
+                onTap: () => setState(() => _mode = _AgendaMode.month),
+              ),
+              const SizedBox(width: 8),
+              _ModeChip(
+                label: 'Année',
+                selected: _mode == _AgendaMode.year,
+                onTap: () => setState(() => _mode = _AgendaMode.year),
               ),
               const SizedBox(width: 8),
               _ModeChip(
@@ -169,15 +198,34 @@ class _AgendaPageState extends State<AgendaPage> {
                 onTap: () => setState(() => _mode = _AgendaMode.upcoming),
               ),
               const Spacer(),
-              if (_mode == _AgendaMode.week)
+              if (_mode != _AgendaMode.upcoming) ...[
+                IconButton(
+                  onPressed: _shiftPeriod(-1),
+                  icon: const Icon(Icons.chevron_left_rounded, size: 22),
+                  color: SalonTheme.muted,
+                  visualDensity: VisualDensity.compact,
+                ),
                 Text(
-                  weekLabel,
+                  periodLabel,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.55),
+                    color: Colors.white.withValues(alpha: 0.7),
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+                IconButton(
+                  onPressed: _shiftPeriod(1),
+                  icon: const Icon(Icons.chevron_right_rounded, size: 22),
+                  color: SalonTheme.muted,
+                  visualDensity: VisualDensity.compact,
+                ),
+                TextButton(
+                  onPressed: () => setState(() {
+                    _cursor = DateTime(_now.year, _now.month, _now.day);
+                  }),
+                  child: const Text('Aujourd’hui'),
+                ),
+              ],
               if (widget.usingDemo)
                 const Padding(
                   padding: EdgeInsets.only(left: 10),
@@ -262,26 +310,72 @@ class _AgendaPageState extends State<AgendaPage> {
           ),
           const SizedBox(height: 10),
           Expanded(
-            child: _mode == _AgendaMode.week
-                ? _WeekView(
-                    days: _weekDays,
-                    today: today,
-                    now: _now,
-                    events: _filtered,
-                    markers: widget.sportMarkers,
-                    colorOf: _calendarColor,
-                    onEventTap: _showEvent,
-                  )
-                : _UpcomingList(
-                    events: _upcoming,
-                    now: _now,
-                    colorOf: _calendarColor,
-                    onEventTap: _showEvent,
-                  ),
+            child: switch (_mode) {
+              _AgendaMode.day => _WeekView(
+                  days: [_cursorDay],
+                  today: today,
+                  now: _now,
+                  events: _filtered,
+                  markers: widget.sportMarkers,
+                  colorOf: _calendarColor,
+                  onEventTap: _showEvent,
+                  onMatchTap: widget.onOpenSports,
+                ),
+              _AgendaMode.week => _WeekView(
+                  days: _weekDays,
+                  today: today,
+                  now: _now,
+                  events: _filtered,
+                  markers: widget.sportMarkers,
+                  colorOf: _calendarColor,
+                  onEventTap: _showEvent,
+                  onMatchTap: widget.onOpenSports,
+                ),
+              _AgendaMode.month => _MonthView(
+                  month: DateTime(_cursor.year, _cursor.month, 1),
+                  today: today,
+                  events: _filtered,
+                  markers: widget.sportMarkers,
+                  colorOf: _calendarColor,
+                  onEventTap: _showEvent,
+                  onMatchTap: widget.onOpenSports,
+                  onDayTap: (d) => setState(() {
+                    _cursor = d;
+                    _mode = _AgendaMode.day;
+                  }),
+                ),
+              _AgendaMode.year => _YearView(
+                  year: _cursor.year,
+                  today: today,
+                  events: _filtered,
+                  onMonthTap: (m) => setState(() {
+                    _cursor = DateTime(_cursor.year, m, 1);
+                    _mode = _AgendaMode.month;
+                  }),
+                ),
+              _AgendaMode.upcoming => _UpcomingList(
+                  events: _upcoming,
+                  now: _now,
+                  colorOf: _calendarColor,
+                  onEventTap: _showEvent,
+                ),
+            },
           ),
         ],
       ),
     );
+  }
+
+  VoidCallback _shiftPeriod(int dir) {
+    return () => setState(() {
+          _cursor = switch (_mode) {
+            _AgendaMode.day => _cursorDay.add(Duration(days: dir)),
+            _AgendaMode.week => _cursorDay.add(Duration(days: 7 * dir)),
+            _AgendaMode.month => DateTime(_cursor.year, _cursor.month + dir, 1),
+            _AgendaMode.year => DateTime(_cursor.year + dir, _cursor.month, 1),
+            _AgendaMode.upcoming => _cursorDay,
+          };
+        });
   }
 
   void _showEvent(CalendarEvent e) {
@@ -306,6 +400,7 @@ class _WeekView extends StatefulWidget {
     required this.markers,
     required this.colorOf,
     required this.onEventTap,
+    this.onMatchTap,
   });
 
   final List<DateTime> days;
@@ -315,6 +410,7 @@ class _WeekView extends StatefulWidget {
   final List<AgendaSportMarker> markers;
   final Color Function(String) colorOf;
   final ValueChanged<CalendarEvent> onEventTap;
+  final VoidCallback? onMatchTap;
 
   @override
   State<_WeekView> createState() => _WeekViewState();
@@ -335,6 +431,8 @@ class _WeekViewState extends State<_WeekView> {
     'DIM.'
   ];
 
+  String _labelFor(DateTime day) => _labels[(day.weekday + 6) % 7];
+
   final _scroll = ScrollController();
   bool _didJump = false;
 
@@ -343,8 +441,6 @@ class _WeekViewState extends State<_WeekView> {
     _scroll.dispose();
     super.dispose();
   }
-
-  DateTime get _weekStart => widget.days.first;
 
   List<CalendarEvent> get _timed =>
       widget.events.where((e) => !e.allDay).toList();
@@ -397,7 +493,11 @@ class _WeekViewState extends State<_WeekView> {
     final startH = hours.$1;
     final endH = hours.$2;
     final hourCount = endH - startH;
-    final packed = AgendaHelpers.packAllDayWeek(widget.events, _weekStart);
+    final packed = AgendaHelpers.packAllDayRange(
+      widget.events,
+      widget.days.first,
+      widget.days.length,
+    );
     final lanes = packed.isEmpty
         ? 0
         : packed.map((s) => s.lane).reduce((a, b) => a > b ? a : b) + 1;
@@ -407,8 +507,9 @@ class _WeekViewState extends State<_WeekView> {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0xFFF7F8FA),
+        color: Colors.white.withValues(alpha: 0.03),
         borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
@@ -419,10 +520,10 @@ class _WeekViewState extends State<_WeekView> {
               child: Row(
                 children: [
                   const SizedBox(width: _gutter),
-                  for (var i = 0; i < 7; i++)
+                  for (var i = 0; i < widget.days.length; i++)
                     Expanded(
                       child: _DayHeader(
-                        label: _labels[i],
+                        label: _labelFor(widget.days[i]),
                         day: widget.days[i],
                         isToday: widget.days[i] == widget.today,
                       ),
@@ -442,7 +543,11 @@ class _WeekViewState extends State<_WeekView> {
                 onEventTap: widget.onEventTap,
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: Color(0xFFDADCE0)),
+            Divider(
+              height: 1,
+              thickness: 1,
+              color: Colors.white.withValues(alpha: 0.08),
+            ),
             Expanded(
               child: SingleChildScrollView(
                 controller: _scroll,
@@ -459,7 +564,7 @@ class _WeekViewState extends State<_WeekView> {
                           hourH: _hourH,
                         ),
                       ),
-                      for (var i = 0; i < 7; i++)
+                      for (var i = 0; i < widget.days.length; i++)
                         Expanded(
                           child: _DayTimeColumn(
                             day: widget.days[i],
@@ -472,6 +577,7 @@ class _WeekViewState extends State<_WeekView> {
                             markers: widget.markers,
                             colorOf: widget.colorOf,
                             onEventTap: widget.onEventTap,
+                            onMatchTap: widget.onMatchTap,
                             parseHm: _parseHm,
                           ),
                         ),
@@ -506,7 +612,9 @@ class _DayHeader extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            color: isToday ? const Color(0xFF1A73E8) : const Color(0xFF70757A),
+            color: isToday
+                ? SalonTheme.accent
+                : Colors.white.withValues(alpha: 0.45),
             fontSize: 10,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.4,
@@ -519,14 +627,15 @@ class _DayHeader extends StatelessWidget {
           alignment: Alignment.center,
           decoration: isToday
               ? const BoxDecoration(
-                  color: Color(0xFF1A73E8),
+                  color: SalonTheme.accent,
                   shape: BoxShape.circle,
                 )
               : null,
           child: Text(
             '${day.day}',
             style: TextStyle(
-              color: isToday ? Colors.white : const Color(0xFF3C4043),
+              color:
+                  isToday ? Colors.white : Colors.white.withValues(alpha: 0.88),
               fontSize: 15,
               fontWeight: FontWeight.w700,
             ),
@@ -565,14 +674,14 @@ class _AllDayBand extends StatelessWidget {
           width: gutter,
           child: spans.isEmpty
               ? const SizedBox.shrink()
-              : const Align(
+              : Align(
                   alignment: Alignment.topCenter,
                   child: Padding(
-                    padding: EdgeInsets.only(top: 6),
+                    padding: const EdgeInsets.only(top: 6),
                     child: Text(
                       'JOURNÉE',
                       style: TextStyle(
-                        color: Color(0xFF70757A),
+                        color: Colors.white.withValues(alpha: 0.4),
                         fontSize: 8,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.2,
@@ -584,23 +693,23 @@ class _AllDayBand extends StatelessWidget {
         Expanded(
           child: LayoutBuilder(
             builder: (context, c) {
-              final colW = c.maxWidth / 7;
+              final colW = c.maxWidth / days.length;
               return Stack(
                 children: [
                   Row(
                     children: [
-                      for (var i = 0; i < 7; i++)
+                      for (var i = 0; i < days.length; i++)
                         Expanded(
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               color: days[i] == today
-                                  ? const Color(0x141A73E8)
+                                  ? SalonTheme.accent.withValues(alpha: 0.08)
                                   : Colors.transparent,
                               border: Border(
                                 left: BorderSide(
                                   color: i == 0
                                       ? Colors.transparent
-                                      : const Color(0xFFDADCE0),
+                                      : Colors.white.withValues(alpha: 0.08),
                                 ),
                               ),
                             ),
@@ -706,8 +815,8 @@ class _HourGutter extends StatelessWidget {
             child: Text(
               h == 0 ? '' : '$h h',
               textAlign: TextAlign.right,
-              style: const TextStyle(
-                color: Color(0xFF70757A),
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.45),
                 fontSize: 10,
                 fontWeight: FontWeight.w600,
               ),
@@ -746,6 +855,7 @@ class _DayTimeColumn extends StatelessWidget {
     required this.markers,
     required this.colorOf,
     required this.onEventTap,
+    this.onMatchTap,
     required this.parseHm,
   });
 
@@ -759,6 +869,7 @@ class _DayTimeColumn extends StatelessWidget {
   final List<AgendaSportMarker> markers;
   final Color Function(String) colorOf;
   final ValueChanged<CalendarEvent> onEventTap;
+  final VoidCallback? onMatchTap;
   final (int, int)? Function(String) parseHm;
 
   List<_TimedPlace> _places() {
@@ -833,9 +944,11 @@ class _DayTimeColumn extends StatelessWidget {
       builder: (context, c) {
         return DecoratedBox(
           decoration: BoxDecoration(
-            color: isToday ? const Color(0x0F1A73E8) : Colors.white,
-            border: const Border(
-              left: BorderSide(color: Color(0xFFDADCE0)),
+            color: isToday
+                ? SalonTheme.accent.withValues(alpha: 0.08)
+                : Colors.white.withValues(alpha: 0.02),
+            border: Border(
+              left: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
             ),
           ),
           child: Stack(
@@ -845,10 +958,10 @@ class _DayTimeColumn extends StatelessWidget {
                   top: (h - startH) * hourH,
                   left: 0,
                   right: 0,
-                  child: const Divider(
+                  child: Divider(
                     height: 1,
                     thickness: 1,
-                    color: Color(0xFFE8EAED),
+                    color: Colors.white.withValues(alpha: 0.08),
                   ),
                 ),
               for (final p in places)
@@ -875,7 +988,10 @@ class _DayTimeColumn extends StatelessWidget {
                       left: 2,
                       right: 2,
                       height: hourH * 1.4,
-                      child: _SportBlock(marker: m),
+                      child: _SportBlock(
+                        marker: m,
+                        onTap: onMatchTap,
+                      ),
                     );
                   },
                 ),
@@ -954,28 +1070,33 @@ class _TimedBlock extends StatelessWidget {
 }
 
 class _SportBlock extends StatelessWidget {
-  const _SportBlock({required this.marker});
+  const _SportBlock({required this.marker, this.onTap});
 
   final AgendaSportMarker marker;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final color =
-        marker.hockey ? const Color(0xFF00897B) : const Color(0xFF1A73E8);
+        marker.hockey ? const Color(0xFF7AD6D0) : const Color(0xFF7EB6FF);
     return Material(
-      color: color,
+      color: color.withValues(alpha: 0.85),
       borderRadius: BorderRadius.circular(6),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(5, 3, 4, 3),
-        child: Text(
-          '${marker.time}  ${marker.label}',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            height: 1.15,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(5, 3, 4, 3),
+          child: Text(
+            '${marker.time}  ${marker.label}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              height: 1.15,
+            ),
           ),
         ),
       ),
@@ -1006,6 +1127,453 @@ class _NowLine extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _MonthView extends StatelessWidget {
+  const _MonthView({
+    required this.month,
+    required this.today,
+    required this.events,
+    required this.markers,
+    required this.colorOf,
+    required this.onEventTap,
+    required this.onDayTap,
+    this.onMatchTap,
+  });
+
+  final DateTime month;
+  final DateTime today;
+  final List<CalendarEvent> events;
+  final List<AgendaSportMarker> markers;
+  final Color Function(String) colorOf;
+  final ValueChanged<CalendarEvent> onEventTap;
+  final ValueChanged<DateTime> onDayTap;
+  final VoidCallback? onMatchTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = DateTime(month.year, month.month, 1);
+    final gridStart = first.subtract(Duration(days: (first.weekday + 6) % 7));
+    const labels = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+    return Column(
+      children: [
+        Row(
+          children: [
+            for (final l in labels)
+              Expanded(
+                child: Text(
+                  l,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.45),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Expanded(
+          child: Column(
+            children: [
+              for (var w = 0; w < 6; w++)
+                Expanded(
+                  child: _MonthWeekRow(
+                    weekStart: gridStart.add(Duration(days: w * 7)),
+                    month: month.month,
+                    today: today,
+                    events: events,
+                    markers: markers,
+                    colorOf: colorOf,
+                    onEventTap: onEventTap,
+                    onMatchTap: onMatchTap,
+                    onDayTap: onDayTap,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MonthWeekRow extends StatelessWidget {
+  const _MonthWeekRow({
+    required this.weekStart,
+    required this.month,
+    required this.today,
+    required this.events,
+    required this.markers,
+    required this.colorOf,
+    required this.onEventTap,
+    required this.onDayTap,
+    this.onMatchTap,
+  });
+
+  final DateTime weekStart;
+  final int month;
+  final DateTime today;
+  final List<CalendarEvent> events;
+  final List<AgendaSportMarker> markers;
+  final Color Function(String) colorOf;
+  final ValueChanged<CalendarEvent> onEventTap;
+  final ValueChanged<DateTime> onDayTap;
+  final VoidCallback? onMatchTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final days = List.generate(7, (i) => weekStart.add(Duration(days: i)));
+    final packed = AgendaHelpers.packAllDayWeek(events, weekStart);
+    final lanes = packed.isEmpty
+        ? 0
+        : packed.map((s) => s.lane).reduce((a, b) => a > b ? a : b) + 1;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              for (final d in days)
+                Expanded(
+                  child: InkWell(
+                    onTap: () => onDayTap(d),
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Center(
+                        child: Container(
+                          width: 22,
+                          height: 22,
+                          alignment: Alignment.center,
+                          decoration: d == today
+                              ? const BoxDecoration(
+                                  color: SalonTheme.accent,
+                                  shape: BoxShape.circle,
+                                )
+                              : null,
+                          child: Text(
+                            '${d.day}',
+                            style: TextStyle(
+                              color: d.month == month
+                                  ? (d == today
+                                      ? Colors.white
+                                      : Colors.white.withValues(alpha: 0.88))
+                                  : Colors.white.withValues(alpha: 0.28),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          if (lanes > 0)
+            SizedBox(
+              height: lanes * 16.0,
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  final colW = c.maxWidth / 7;
+                  return Stack(
+                    children: [
+                      for (final s in packed.take(14))
+                        if (s.lane < 2)
+                          Positioned(
+                            left: s.startCol * colW + 1,
+                            width: (s.endCol - s.startCol + 1) * colW - 2,
+                            top: s.lane * 16.0,
+                            height: 14,
+                            child: _AllDayBar(
+                              event: s.event,
+                              color:
+                                  colorOf(AgendaHelpers.calendarName(s.event)),
+                              continuesLeft:
+                                  AgendaHelpers.dayOnly(s.event.start)
+                                      .isBefore(weekStart),
+                              continuesRight:
+                                  AgendaHelpers.lastInclusiveDay(s.event)
+                                      .isAfter(days.last),
+                              onTap: () => onEventTap(s.event),
+                            ),
+                          ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final d in days)
+                  Expanded(
+                    child: _MonthDayExtras(
+                      day: d,
+                      inMonth: d.month == month,
+                      events: events,
+                      markers: markers,
+                      colorOf: colorOf,
+                      onEventTap: onEventTap,
+                      onMatchTap: onMatchTap,
+                      onDayTap: onDayTap,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MonthDayExtras extends StatelessWidget {
+  const _MonthDayExtras({
+    required this.day,
+    required this.inMonth,
+    required this.events,
+    required this.markers,
+    required this.colorOf,
+    required this.onEventTap,
+    required this.onDayTap,
+    this.onMatchTap,
+  });
+
+  final DateTime day;
+  final bool inMonth;
+  final List<CalendarEvent> events;
+  final List<AgendaSportMarker> markers;
+  final Color Function(String) colorOf;
+  final ValueChanged<CalendarEvent> onEventTap;
+  final ValueChanged<DateTime> onDayTap;
+  final VoidCallback? onMatchTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final timed = events
+        .where((e) => !e.allDay && AgendaHelpers.occursOn(e, day))
+        .toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
+    final day0 = DateTime(day.year, day.month, day.day);
+    final dayMarkers = markers.where((m) {
+      final s = DateTime(m.date.year, m.date.month, m.date.day);
+      return s == day0;
+    }).toList();
+    final chips = <Widget>[
+      for (final m in dayMarkers.take(1))
+        _MonthChip(
+          label: m.label,
+          color: m.hockey ? const Color(0xFF7AD6D0) : const Color(0xFF7EB6FF),
+          onTap: onMatchTap ?? () => onDayTap(day),
+        ),
+      for (final e in timed.take(2))
+        _MonthChip(
+          label: e.title,
+          color: colorOf(AgendaHelpers.calendarName(e)),
+          onTap: () => onEventTap(e),
+        ),
+    ];
+    return Opacity(
+      opacity: inMonth ? 1 : 0.4,
+      child: InkWell(
+        onTap: () => onDayTap(day),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: chips.take(3).toList(),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MonthChip extends StatelessWidget {
+  const _MonthChip({
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Material(
+        color: color.withValues(alpha: 0.8),
+        borderRadius: BorderRadius.circular(4),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(4),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 9,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _YearView extends StatelessWidget {
+  const _YearView({
+    required this.year,
+    required this.today,
+    required this.events,
+    required this.onMonthTap,
+  });
+
+  final int year;
+  final DateTime today;
+  final List<CalendarEvent> events;
+  final ValueChanged<int> onMonthTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+        childAspectRatio: 1.15,
+      ),
+      itemCount: 12,
+      itemBuilder: (context, i) {
+        final month = i + 1;
+        return _YearMonthCard(
+          year: year,
+          month: month,
+          today: today,
+          events: events,
+          onTap: () => onMonthTap(month),
+        );
+      },
+    );
+  }
+}
+
+class _YearMonthCard extends StatelessWidget {
+  const _YearMonthCard({
+    required this.year,
+    required this.month,
+    required this.today,
+    required this.events,
+    required this.onTap,
+  });
+
+  final int year;
+  final int month;
+  final DateTime today;
+  final List<CalendarEvent> events;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = DateTime(year, month, 1);
+    final gridStart = first.subtract(Duration(days: (first.weekday + 6) % 7));
+    final title = DateFormat('MMMM', 'fr_FR').format(first);
+    return Material(
+      color: Colors.white.withValues(alpha: 0.04),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                title[0].toUpperCase() + title.substring(1),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Expanded(
+                child: Column(
+                  children: [
+                    for (var w = 0; w < 6; w++)
+                      Expanded(
+                        child: Row(
+                          children: [
+                            for (var d = 0; d < 7; d++)
+                              Expanded(
+                                child: Builder(
+                                  builder: (context) {
+                                    final day = gridStart
+                                        .add(Duration(days: w * 7 + d));
+                                    final inMonth = day.month == month;
+                                    final has = inMonth &&
+                                        events.any((e) =>
+                                            AgendaHelpers.occursOn(e, day));
+                                    final isToday = day == today;
+                                    return Center(
+                                      child: Container(
+                                        width: 14,
+                                        height: 14,
+                                        alignment: Alignment.center,
+                                        decoration: isToday
+                                            ? const BoxDecoration(
+                                                color: SalonTheme.accent,
+                                                shape: BoxShape.circle,
+                                              )
+                                            : has
+                                                ? BoxDecoration(
+                                                    color: SalonTheme.accent
+                                                        .withValues(
+                                                            alpha: 0.28),
+                                                    shape: BoxShape.circle,
+                                                  )
+                                                : null,
+                                        child: Text(
+                                          inMonth ? '${day.day}' : '',
+                                          style: TextStyle(
+                                            color: isToday
+                                                ? Colors.white
+                                                : Colors.white.withValues(
+                                                    alpha: inMonth ? 0.75 : 0,
+                                                  ),
+                                            fontSize: 8,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

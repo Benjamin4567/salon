@@ -4,7 +4,7 @@
 
 ![Flutter](https://img.shields.io/badge/Flutter-3.47-02569B?logo=flutter&logoColor=white)
 ![Raspberry Pi](https://img.shields.io/badge/Raspberry%20Pi-5-C51A4A?logo=raspberrypi&logoColor=white)
-![Version](https://img.shields.io/badge/Version-0.4.57-0A7A3E)
+![Version](https://img.shields.io/badge/Version-0.4.58-0A7A3E)
 ![Licence](https://img.shields.io/badge/Licence-MIT-green)
 
 **Salon**, c’est un tableau tactile mural : heure, météo, agenda, lumières, musique Nest, sports, Nala, services maison, et veille photo.  
@@ -12,7 +12,7 @@ Pilotage depuis le **mur**, le **téléphone**, ou le **navigateur**.
 
 Dépôt public : [github.com/Benjamin4567/salon](https://github.com/Benjamin4567/salon)
 
-Version actuelle du dépôt : **0.4.57** (mural Pi aligné).
+Version actuelle du dépôt : **0.4.58** (mural Pi aligné).
 
 ---
 

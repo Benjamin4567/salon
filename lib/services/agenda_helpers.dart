@@ -96,28 +96,42 @@ class AgendaHelpers {
   static bool isMultiDay(CalendarEvent e) =>
       lastInclusiveDay(e).isAfter(dayOnly(e.start));
 
+  /// Colonnes d’un événement journée sur une plage de jours.
+  static ({int startCol, int endCol})? allDayRangeSpan(
+    CalendarEvent e,
+    DateTime rangeStart,
+    int dayCount,
+  ) {
+    if (!e.allDay || dayCount <= 0) return null;
+    final start0 = dayOnly(rangeStart);
+    final end0 = start0.add(Duration(days: dayCount - 1));
+    final start = dayOnly(e.start);
+    final last = lastInclusiveDay(e);
+    if (last.isBefore(start0) || start.isAfter(end0)) return null;
+    final startCol =
+        start.isBefore(start0) ? 0 : start.difference(start0).inDays;
+    final endCol =
+        last.isAfter(end0) ? dayCount - 1 : last.difference(start0).inDays;
+    return (startCol: startCol, endCol: endCol);
+  }
+
   /// Colonnes 0–6 d’un événement journée sur la semaine affichée.
   static ({int startCol, int endCol})? allDayWeekSpan(
     CalendarEvent e,
     DateTime weekStart,
-  ) {
-    if (!e.allDay) return null;
-    final week0 = dayOnly(weekStart);
-    final week6 = week0.add(const Duration(days: 6));
-    final start = dayOnly(e.start);
-    final last = lastInclusiveDay(e);
-    if (last.isBefore(week0) || start.isAfter(week6)) return null;
-    final startCol = start.isBefore(week0) ? 0 : start.difference(week0).inDays;
-    final endCol = last.isAfter(week6) ? 6 : last.difference(week0).inDays;
-    return (startCol: startCol, endCol: endCol);
-  }
+  ) =>
+      allDayRangeSpan(e, weekStart, 7);
 
   /// Place les barres journée sur des lignes sans chevauchement.
   static List<({CalendarEvent event, int startCol, int endCol, int lane})>
-      packAllDayWeek(List<CalendarEvent> events, DateTime weekStart) {
+      packAllDayRange(
+    List<CalendarEvent> events,
+    DateTime rangeStart,
+    int dayCount,
+  ) {
     final spans = <({CalendarEvent event, int startCol, int endCol})>[];
     for (final e in events) {
-      final span = allDayWeekSpan(e, weekStart);
+      final span = allDayRangeSpan(e, rangeStart, dayCount);
       if (span == null) continue;
       spans.add((event: e, startCol: span.startCol, endCol: span.endCol));
     }
@@ -149,6 +163,10 @@ class AgendaHelpers {
     }
     return out;
   }
+
+  static List<({CalendarEvent event, int startCol, int endCol, int lane})>
+      packAllDayWeek(List<CalendarEvent> events, DateTime weekStart) =>
+          packAllDayRange(events, weekStart, 7);
 
   static CalendarEvent? nextEvent(List<CalendarEvent> events, DateTime now) {
     CalendarEvent? best;

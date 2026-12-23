@@ -1317,48 +1317,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// Pastilles match (LS / Fribourg) pour la grille semaine agenda.
   List<AgendaSportMarker> _agendaSportMarkers() {
-    final now = DateTime.now();
     final out = <AgendaSportMarker>[];
-    LsMatch? nextLs;
     for (final m in _lsMatches) {
       if (m.isFinished) continue;
-      if (m.date.isBefore(now.subtract(const Duration(hours: 3))) && !m.isLive) {
-        continue;
-      }
-      nextLs = m;
-      break;
-    }
-    if (nextLs != null) {
       out.add(
         AgendaSportMarker(
-          date: nextLs.date,
-          label: '${nextLs.homeLabel} · ${nextLs.awayLabel}',
-          time: nextLs.kickoff,
+          date: m.date,
+          label: '${m.homeLabel} · ${m.awayLabel}',
+          time: m.kickoff,
           hockey: false,
         ),
       );
     }
-    HockeyMatch? nextHk;
     for (final m in _hockeyMatches) {
       if (m.isFinished) continue;
-      if (m.date.isBefore(now.subtract(const Duration(hours: 3))) && !m.isLive) {
-        continue;
-      }
-      nextHk = m;
-      break;
-    }
-    if (nextHk != null) {
-      final home = nextHk.homeShort.isNotEmpty
-          ? nextHk.homeShort
-          : nextHk.homeName;
-      final away = nextHk.awayShort.isNotEmpty
-          ? nextHk.awayShort
-          : nextHk.awayName;
+      final home = m.homeShort.isNotEmpty ? m.homeShort : m.homeName;
+      final away = m.awayShort.isNotEmpty ? m.awayShort : m.awayName;
       out.add(
         AgendaSportMarker(
-          date: nextHk.date,
+          date: m.date,
           label: '$home · $away',
-          time: nextHk.kickoff,
+          time: m.kickoff,
           hockey: true,
         ),
       );
@@ -2856,6 +2835,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           errors: _calendarErrors,
           onRefresh: () => unawaited(_reload()),
           sportMarkers: _agendaSportMarkers(),
+          onOpenSports: () => _openPage(DashPage.sports),
           homeLat: _config.latitude,
           homeLon: _config.longitude,
           homeLabel: _config.homeLabel.trim().isEmpty
