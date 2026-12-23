@@ -96,6 +96,60 @@ class AgendaHelpers {
   static bool isMultiDay(CalendarEvent e) =>
       lastInclusiveDay(e).isAfter(dayOnly(e.start));
 
+  /// Colonnes 0–6 d’un événement journée sur la semaine affichée.
+  static ({int startCol, int endCol})? allDayWeekSpan(
+    CalendarEvent e,
+    DateTime weekStart,
+  ) {
+    if (!e.allDay) return null;
+    final week0 = dayOnly(weekStart);
+    final week6 = week0.add(const Duration(days: 6));
+    final start = dayOnly(e.start);
+    final last = lastInclusiveDay(e);
+    if (last.isBefore(week0) || start.isAfter(week6)) return null;
+    final startCol = start.isBefore(week0) ? 0 : start.difference(week0).inDays;
+    final endCol = last.isAfter(week6) ? 6 : last.difference(week0).inDays;
+    return (startCol: startCol, endCol: endCol);
+  }
+
+  /// Place les barres journée sur des lignes sans chevauchement.
+  static List<({CalendarEvent event, int startCol, int endCol, int lane})>
+      packAllDayWeek(List<CalendarEvent> events, DateTime weekStart) {
+    final spans = <({CalendarEvent event, int startCol, int endCol})>[];
+    for (final e in events) {
+      final span = allDayWeekSpan(e, weekStart);
+      if (span == null) continue;
+      spans.add((event: e, startCol: span.startCol, endCol: span.endCol));
+    }
+    spans.sort((a, b) {
+      final byStart = a.startCol.compareTo(b.startCol);
+      if (byStart != 0) return byStart;
+      final aLen = a.endCol - a.startCol;
+      final bLen = b.endCol - b.startCol;
+      return bLen.compareTo(aLen);
+    });
+    final laneEnds = <int>[];
+    final out = <({CalendarEvent event, int startCol, int endCol, int lane})>[];
+    for (final s in spans) {
+      var lane = 0;
+      while (lane < laneEnds.length && laneEnds[lane] >= s.startCol) {
+        lane++;
+      }
+      if (lane == laneEnds.length) {
+        laneEnds.add(s.endCol);
+      } else {
+        laneEnds[lane] = s.endCol;
+      }
+      out.add((
+        event: s.event,
+        startCol: s.startCol,
+        endCol: s.endCol,
+        lane: lane,
+      ));
+    }
+    return out;
+  }
+
   static CalendarEvent? nextEvent(List<CalendarEvent> events, DateTime now) {
     CalendarEvent? best;
     for (final e in upcomingEvents(events, now)) {

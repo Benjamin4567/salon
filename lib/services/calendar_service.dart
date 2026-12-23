@@ -45,7 +45,7 @@ class CalendarService {
 
     all.sort((a, b) => a.start.compareTo(b.start));
     return CalendarFetchResult(
-      events: all.take(24).toList(),
+      events: all.take(80).toList(),
       errors: errors,
     );
   }

@@ -87,4 +87,19 @@ END:VCALENDAR
     expect(AgendaHelpers.nextEvent([e], DateTime(2026, 12, 27, 18))?.title,
         'Chalet Chippis');
   });
+
+  test('un séjour journée forme une barre continue sur la semaine', () {
+    final e = CalendarEvent(
+      start: DateTime(2026, 12, 23),
+      end: DateTime(2026, 12, 28),
+      title: 'Vacances scolaires',
+      allDay: true,
+    );
+    final weekStart = DateTime(2026, 12, 21);
+    final packed = AgendaHelpers.packAllDayWeek([e], weekStart);
+    expect(packed, hasLength(1));
+    expect(packed.single.startCol, 2); // mercredi
+    expect(packed.single.endCol, 6); // dimanche
+    expect(packed.single.lane, 0);
+  });
 }
