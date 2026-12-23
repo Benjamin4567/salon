@@ -8,6 +8,10 @@
 build/
 coverage/
 
+# Python
+__pycache__/
+*.py[cod]
+
 # IDE
 .idea/
 .vscode/
@@ -33,9 +37,13 @@ scripts/package-lock.json
 scripts/_wait-*.log
 scripts/_wait-*.err
 scripts/_tmp-*
+scripts/tmp-*
+scripts/_probe_*
 scripts/.push-pi-stamp
 scripts/ssh-askpass.cmd
 scripts/ssh-askpass.sh
+.tmp-*
+.tmp-playlists.json
 
 # Secrets / local env
 .env

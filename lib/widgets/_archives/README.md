@@ -6,13 +6,13 @@ Overlays avant staging 3 temps / caméra / phases logos face-à-face :
 
 ```powershell
 Copy-Item `
-  "C:\src\salon-app\lib\widgets\_archives\goal_overlay_v2_2026-12-01.dart" `
-  "C:\src\salon-app\lib\widgets\goal_overlay.dart" `
+  "lib\widgets\_archives\goal_overlay_v2_2026-12-01.dart" `
+  "lib\widgets\goal_overlay.dart" `
   -Force
 
 Copy-Item `
-  "C:\src\salon-app\lib\widgets\_archives\match_event_overlay_v1_2026-12-01.dart" `
-  "C:\src\salon-app\lib\widgets\match_event_overlay.dart" `
+  "lib\widgets\_archives\match_event_overlay_v1_2026-12-01.dart" `
+  "lib\widgets\match_event_overlay.dart" `
   -Force
 ```
 
@@ -22,8 +22,8 @@ Animation « parfaite » avant logos / dragon / buteur :
 
 ```powershell
 Copy-Item `
-  "C:\src\salon-app\lib\widgets\_archives\goal_overlay_v1_2026-11-27.dart" `
-  "C:\src\salon-app\lib\widgets\goal_overlay.dart" `
+  "lib\widgets\_archives\goal_overlay_v1_2026-11-27.dart" `
+  "lib\widgets\goal_overlay.dart" `
   -Force
 ```
 

@@ -4,10 +4,13 @@
 
 ![Flutter](https://img.shields.io/badge/Flutter-3.47-02569B?logo=flutter&logoColor=white)
 ![Raspberry Pi](https://img.shields.io/badge/Raspberry%20Pi-5-C51A4A?logo=raspberrypi&logoColor=white)
+![Version](https://img.shields.io/badge/Version-0.4.55-0A7A3E)
 ![Licence](https://img.shields.io/badge/Licence-MIT-green)
 
-**Salon**, c’est un tableau tactile mural : heure, météo, agenda, température, lumières, musique Nest, et veille photo façon Frameo.  
+**Salon**, c’est un tableau tactile mural : heure, météo, agenda, lumières, musique Nest, sports, Nala, services maison, et veille photo.  
 Pilotage depuis le **mur**, le **téléphone**, ou le **navigateur**.
+
+Version actuelle du dépôt : **0.4.55** (mural Pi aligné).
 
 ---
 
@@ -15,12 +18,17 @@ Pilotage depuis le **mur**, le **téléphone**, ou le **navigateur**.
 
 | Zone | Ce que ça fait |
 |------|----------------|
-| **Dashboard** | Horloge, météo (4 j), agenda, lumières, musique, sports, Roomba |
+| **Accueil** | Horloge, météo (4 j), agenda, lumières, musique, prochains matchs LS / Fribourg, carte Roomba |
+| **Pages** | Accueil, Agenda, Météo, Musique, Sports, Nala, Annonces, Services, Veille |
 | **Maison** | Long-clic lumière → commander les appareils Smart Life |
-| **Roomba** | Statut HA sur l’accueil + fiche détail + notifs (fin, pause, bac, charge…) |
-| **Veille** | Horloge / météo / agenda ; menus fermés ; réveil → accueil |
-| **Portail web** | Réglages, photos, chauffage, explorateur |
-| **Intégrations** | Tuya, Spotify → Nest, iCal, Home Assistant, ntfy |
+| **Sports** | LS (Super League), Fribourg (NL / CHL), ski alpin, Nati en direct, ticker live, overlays GOAL |
+| **Nala** | Planning repas (eau / croquettes / pâtée) + rappels 8h / 18h |
+| **Services** | Moniteur LAN, Canon, Synology SRM, Roomba |
+| **Veille** | Horloge / météo / agenda / matchs ; menus fermés ; réveil → accueil |
+| **Sonnette** | Overlay aperçu live (test portail, Reolink ensuite) |
+| **Agenda** | Fiche événement avec itinéraire routier, carte déplaçable et zoomable |
+| **Portail web** | Réglages AD, photos, chauffage, explorateur, tests live |
+| **Intégrations** | Tuya, Spotify → Nest (HA + Cast), iCal, Home Assistant, ntfy, Zigbee |
 
 ---
 
@@ -34,7 +42,7 @@ Pilotage depuis le **mur**, le **téléphone**, ou le **navigateur**.
                                    │  │ Écran tactile 10"  │  │
 ┌─────────────────┐                │  └────────────────────┘  │
 │  Navigateur     │ ◄────────────► │  Photos, config, histo   │
-│  (portail)      │                └──────────────────────────┘
+│  (portail AD)   │                └──────────────────────────┘
 └─────────────────┘
 ```
 
@@ -42,7 +50,7 @@ Pilotage depuis le **mur**, le **téléphone**, ou le **navigateur**.
 |---------|------|
 | `lib/` | Application Flutter (mur) |
 | `assets/` | Fonts, wallpaper, portail HTML |
-| `pi/` | Scripts système (Wi‑Fi, Tuya, PDF…) |
+| `pi/` | Scripts système (Wi‑Fi, Tuya, HA, Zigbee, PDF…) |
 | `scripts/` | Build & déploiement depuis Windows |
 | `docs/` | Documentation détaillée |
 | `image/` | Build image SD complète (pi-gen) |
@@ -54,6 +62,7 @@ Pilotage depuis le **mur**, le **téléphone**, ou le **navigateur**.
 - **Raspberry Pi 5** + écran DSI (ex. Waveshare 10.1")
 - **PC Windows** avec Flutter **3.47.x** (voir `.flutter-version`), OpenSSH, PowerShell
 - Même réseau Wi‑Fi pour le Pi, le PC et le téléphone
+- Compte **Active Directory** du groupe `salon` pour le portail
 
 ---
 
@@ -73,12 +82,11 @@ copy scripts\ssh-askpass.cmd.example scripts\ssh-askpass.cmd
 # Édite le fichier avec le mot de passe SSH du Pi
 ```
 
-Sur le Pi (recommandé) :
+Sur le Pi :
 
 ```bash
-export SALON_ADMIN_USER=admin
-export SALON_ADMIN_PASS=ton_mot_de_passe
-export SALON_SUDO_PASS=ton_mot_de_passe_sudo
+# LDAP / portail : /etc/salon/ldap.env
+# Token HA Nest : /etc/salon/ha.env
 ```
 
 ### 3. Déployer l’app murale
@@ -87,7 +95,7 @@ export SALON_SUDO_PASS=ton_mot_de_passe_sudo
 powershell -ExecutionPolicy Bypass -File .\scripts\push-pi.ps1 <ip-ou-hostname-du-pi> -Force
 ```
 
-Portail : `http://<ton-pi>:8080`
+Portail : `http://<ton-pi>:8080` (login Active Directory)
 
 ---
 
@@ -98,7 +106,7 @@ Portail : `http://<ton-pi>:8080`
 | [docs/SETUP.md](docs/SETUP.md) | Installation complète (Pi, Flutter) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture technique |
 | [docs/PORTAIL.md](docs/PORTAIL.md) | Guide du portail web |
-| [docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md) | HA Docker, Roomba, notifs mural |
+| [docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md) | HA Docker, Roomba, Nest, Canon / SRM |
 | [SECURITY.md](SECURITY.md) | Secrets & bonnes pratiques |
 | [FLASH.md](FLASH.md) | Image SD complète (pi-gen) |
 
@@ -106,8 +114,8 @@ Portail : `http://<ton-pi>:8080`
 
 ## Identifiants
 
-Par défaut dans le code : placeholders `admin` / `changeme`.  
-**Remplace-les** via les variables d’environnement ci-dessus avant utilisation réelle.
+Le portail se connecte via **Active Directory** (`sora.local`, groupe `salon`).  
+Les secrets (SSH, tokens, Wi‑Fi, Spotify) restent **hors git**.
 
 ---
 

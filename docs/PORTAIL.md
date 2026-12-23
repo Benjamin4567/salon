@@ -15,6 +15,8 @@ Groupe créé sur le DS216 (Directory Server) :
 
 Config Pi : `/etc/salon/ldap.env` + script `/opt/salon/ldap_auth.py`
 
+Le MFA du portail est celui du **compte AD** (Authenticator). L’onglet **Sécurité** affiche le compte connecté.
+
 ## Apparence
 
 Header rouge, navigation horizontale, cartes claires — aligné sur Scan to mail.
@@ -23,18 +25,30 @@ Header rouge, navigation horizontale, cartes claires — aligné sur Scan to mai
 
 | Onglet | Utilité |
 |--------|---------|
-| **Live** | État du tableau en temps réel |
+| **Live** | État du tableau + boutons de test (GOAL, ticker, Nati, ski, Nala, sonnette) |
 | **Wi‑Fi** | Connexion réseau |
 | **Calendriers** | URLs iCal |
 | **Spotify / Nest** | OAuth + enceinte |
 | **Lumières Tuya** | Cloud + clés LAN |
 | **Appareils** | Mapping écran / capteurs |
 | **Annonces** | Presets Nest |
-| **Services** | Moniteur LAN |
-| **Fond d’écran** | Galerie photos |
+| **Services** | Moniteur LAN (URLs sondées par le mural) |
+| **Fond d’écran** | Galerie photos / uploads |
 | **Écran & lieu** | GPS météo, luminosité, blackout |
-| **Affichage** | Blocs visibles + veille |
+| **Affichage** | Pages visibles + veille |
+| **Ce que fait le Pi** | Résumé mural + détail sports |
+| **Sécurité** | Compte AD connecté + MFA du compte |
 | **Mise à jour** | Upload `salon-update.zip` |
-| **Explorateur** | Disque Pi |
+| **Explorateur** | Disque Pi (admin) |
 
 Les réglages s’**enregistrent automatiquement** (admins uniquement).
+
+## Tests Live utiles
+
+- GOAL LS / GOAL Fribourg
+- Carton jaune / rouge / changement / phases de match
+- Ticker LS / Ticker Fribourg
+- Nati live (foot) / Suisse hockey live
+- Ski alpin live
+- Notif Nala 8h / 18h
+- Simuler sonnette

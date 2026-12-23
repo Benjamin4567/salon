@@ -70,6 +70,7 @@ L’annonce Nest Mini Google Home peut rester ; le bandeau Pi est un second cana
 2. **Timer** : `salon-roomba-sync.timer` (chaque minute) + automation HA (changement d’état / 1 min).
 3. **UI mural** :
    - Carte **ROOMBA** entre Lausanne-Sport et Fribourg-Gottéron  
+   - Même carte aussi en haut de la page **Services**  
    - Clic → fiche **paysage** (contrôles / capteurs / diagnostic à gauche, activité à droite)
 
 Script source : `pi/ha_roomba_sync.py` (copié dans `/config` du conteneur et `/opt/salon`).

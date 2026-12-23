@@ -13,7 +13,8 @@ Dossiers utiles sur le Pi (créés au déploiement) :
 - `/var/lib/salon` — data (config **chiffrée**, photos, rapports)
 - `/etc/salon/master.key` — clé AES-256 (hors backups data)
 - `/var/lib/salon/config.enc` — config AES-GCM
-- `/var/lib/salon/security.enc` — hash mdp admin + secret TOTP
+- `/etc/salon/ldap.env` — login portail Active Directory
+- `/etc/salon/ha.env` — token Home Assistant (Nest)
 
 ## 2. PC de développement (Windows)
 
@@ -33,28 +34,23 @@ $env:SALON_SUDO_PASS = "ton_mdp_sudo"
 powershell -ExecutionPolicy Bypass -File .\scripts\push-pi.ps1 192.168.x.x -Force
 ```
 
-Ouvre `http://192.168.x.x:8080` → **setup sécurité** (mdp ≥12 + QR MFA Authenticator) → portail.
+Ouvre `http://192.168.x.x:8080` → login **Active Directory** (groupe `salon`).  
+Voir [PORTAIL.md](PORTAIL.md).
 
-Optionnel (migration initiale seulement) : `SALON_ADMIN_USER` / `SALON_ADMIN_PASS` dans `/etc/salon/admin.env` si tu veux pré-hasher un mdp avant le setup MFA.
+## 4. Photos / fond d’écran
 
-### Reset MFA / mot de passe
+- Portail → **Fond d’écran** (galerie + uploads)
 
-1. Portail → **Sécurité** → réinitialiser MFA (mdp + code actuel), puis `/setup`.
-2. Ou SSH : supprimer `/var/lib/salon/security.enc` puis redémarrer `salon` (re-setup).
-3. Rotation clé : supprimer `/etc/salon/master.key` **et** `config.enc` / `security.enc` (perte des secrets stockés — à reconfigurer).
-
-## 4. Photos Frameo
-
-- Portail → **Photos Frameo** (glisser-déposer)
-
-## 5. Home Assistant + Roomba
+## 5. Home Assistant + Roomba + Nest
 
 Sur le même Pi (Docker) : voir [HOME-ASSISTANT.md](HOME-ASSISTANT.md).
 
 - HA `:8123` — Salon local `:18080` pour `POST /api/notify` et `/api/roomba/status`
 - Sync Roomba : `pi/ha_roomba_sync.py` + timer `salon-roomba-sync.timer`
-- Carte Roomba sur l’accueil (entre LS et Fribourg) ; long-clic lumière → popup Maison
+- Carte Roomba sur l’accueil (entre LS et Fribourg) ; aussi sur la page **Services**
+- Nest hors Spotify Connect : token HA dans `/etc/salon/ha.env` (`media_player.salon`)
+- Page **Services** : Canon MF650C + Synology SRM
 
 ## 6. Chauffage / PDF
 
-Le déploiement peut installer `python3-matplotlib` pour des PDF soignés (`pi/install-heating-report.sh`).  
+Le déploiement peut installer `python3-matplotlib` pour des PDF soignés (`pi/install-heating-report.sh`).
