@@ -2836,6 +2836,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           onRefresh: () => unawaited(_reload()),
           sportMarkers: _agendaSportMarkers(),
           onOpenSports: () => _openPage(DashPage.sports),
+          calendarNames: [
+            for (final c in _config.effectiveCalendars)
+              if (c.name.trim().isNotEmpty) c.name.trim(),
+          ],
           homeLat: _config.latitude,
           homeLon: _config.longitude,
           homeLabel: _config.homeLabel.trim().isEmpty

@@ -9,7 +9,7 @@ Salon est une app **Flutter** qui tourne en kiosque sur le Pi via **flutter-pi**
 
 À côté : **Home Assistant** Docker (`:8123`) pour Roomba, Nest, Canon, SRM et automations maison. Zigbee2MQTT + Mosquitto tournent aussi en Docker.
 
-Version actuelle : **0.4.58**.
+Version actuelle : **0.4.59**.
 
 ## Couches principales (`lib/`)
 
@@ -20,7 +20,7 @@ Version actuelle : **0.4.58**.
 | `widgets/dash_pages.dart` | Pages Accueil, Agenda, Météo, Musique, Sports, Nala, Annonces, Services |
 | `services/home_service.dart` | Lumières Tuya LAN |
 | `services/nest_music_service.dart` | Spotify Connect + Nest (HA d’abord, Cast en secours) |
-| `services/calendar_service.dart` | Agendas iCal |
+| `services/calendar_service.dart` | Agendas iCal (année en cours + horizon, sans couper les rendez-vous actuels) |
 | `services/travel_service.dart` | Itinéraire routier d’un événement agenda |
 | `services/admin_server.dart` | HTTP API + portail |
 | `services/ldap_auth_service.dart` | Login portail Active Directory |

@@ -88,6 +88,57 @@ END:VCALENDAR
         'Chalet Chippis');
   });
 
+  test('le plafond garde décembre même avec plus de 400 événements de l’année', () {
+    final now = DateTime(2026, 12, 23, 12);
+    final events = <CalendarEvent>[
+      for (var i = 0; i < 450; i++)
+        CalendarEvent(
+          start: DateTime(2026, 1, 2).add(Duration(days: i % 300, hours: 9)),
+          title: 'Ancien $i',
+          calendarName: i.isEven ? 'Agenda Team Papa' : 'Agenda Team Maman',
+        ),
+      CalendarEvent(
+        start: DateTime(2026, 12, 26),
+        end: DateTime(2026, 12, 30),
+        title: 'Chalet Chippis',
+        allDay: true,
+        calendarName: 'Agenda Team Papa',
+      ),
+      CalendarEvent(
+        start: DateTime(2026, 12, 23, 18),
+        title: 'Ce soir',
+        calendarName: 'Agenda Team Maman',
+      ),
+    ];
+    final kept = CalendarService.capEvents(events, now: now);
+    expect(kept.length, events.length);
+    expect(kept.any((e) => e.title == 'Chalet Chippis'), isTrue);
+    expect(kept.any((e) => e.title == 'Ce soir'), isTrue);
+    expect(
+      kept.map((e) => e.calendarName).toSet(),
+      containsAll(['Agenda Team Papa', 'Agenda Team Maman']),
+    );
+  });
+
+  test('si le plafond est dépassé, les événements en cours restent', () {
+    final now = DateTime(2026, 12, 23, 12);
+    final events = <CalendarEvent>[
+      for (var i = 0; i < 50; i++)
+        CalendarEvent(
+          start: DateTime(2026, 1, 2).add(Duration(days: i)),
+          title: 'Passé $i',
+        ),
+      CalendarEvent(
+        start: DateTime(2026, 12, 23, 18),
+        title: 'Maintenant',
+      ),
+    ];
+    final kept = CalendarService.capEvents(events, now: now, max: 10);
+    expect(kept, hasLength(10));
+    expect(kept.any((e) => e.title == 'Maintenant'), isTrue);
+    expect(kept.first.title, 'Passé 41');
+  });
+
   test('un séjour journée forme une barre continue sur la semaine', () {
     final e = CalendarEvent(
       start: DateTime(2026, 12, 23),

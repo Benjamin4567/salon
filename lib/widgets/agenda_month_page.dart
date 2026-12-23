@@ -37,6 +37,7 @@ class AgendaPage extends StatefulWidget {
     this.onRefresh,
     this.sportMarkers = const [],
     this.onOpenSports,
+    this.calendarNames = const [],
     this.homeLat = 46.6921,
     this.homeLon = 6.7085,
     this.homeLabel = 'Bercher',
@@ -49,6 +50,7 @@ class AgendaPage extends StatefulWidget {
   final VoidCallback? onRefresh;
   final List<AgendaSportMarker> sportMarkers;
   final VoidCallback? onOpenSports;
+  final List<String> calendarNames;
   final double homeLat;
   final double homeLon;
   final String homeLabel;
@@ -90,7 +92,10 @@ class _AgendaPageState extends State<AgendaPage> {
   }
 
   List<String> get _calendars {
-    final set = <String>{};
+    final set = <String>{
+      for (final name in widget.calendarNames)
+        if (name.trim().isNotEmpty) name.trim(),
+    };
     for (final e in widget.events) {
       set.addAll(AgendaHelpers.calendarNames(e));
     }

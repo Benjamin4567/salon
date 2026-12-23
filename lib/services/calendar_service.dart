@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../models.dart';
+import 'agenda_helpers.dart';
 
 class CalendarFetchResult {
   const CalendarFetchResult({
@@ -43,11 +44,44 @@ class CalendarService {
         if (p.error != null) p.error!,
     ];
 
-    all.sort((a, b) => a.start.compareTo(b.start));
     return CalendarFetchResult(
-      events: all.take(400).toList(),
+      events: capEvents(all, now: now),
       errors: errors,
     );
+  }
+
+  /// Plafond de sécurité. L’ancien `take(400)` après un tri croissant
+  /// gardait janvier–novembre et coupait les rendez-vous en cours.
+  static const maxDisplayedEvents = 12000;
+
+  static List<CalendarEvent> capEvents(
+    List<CalendarEvent> events, {
+    required DateTime now,
+    int max = maxDisplayedEvents,
+  }) {
+    final sorted = [...events]..sort((a, b) => a.start.compareTo(b.start));
+    if (sorted.length <= max) return sorted;
+
+    final today = DateTime(now.year, now.month, now.day);
+    final current = <CalendarEvent>[];
+    final past = <CalendarEvent>[];
+    for (final e in sorted) {
+      if (!AgendaHelpers.lastInclusiveDay(e).isBefore(today)) {
+        current.add(e);
+      } else {
+        past.add(e);
+      }
+    }
+    if (current.length >= max) {
+      return current.take(max).toList();
+    }
+    final keepPastCount = max - current.length;
+    final keepPast = past.length <= keepPastCount
+        ? past
+        : past.sublist(past.length - keepPastCount);
+    final out = [...keepPast, ...current]
+      ..sort((a, b) => a.start.compareTo(b.start));
+    return out;
   }
 
   Future<({List<CalendarEvent> events, String? error})> _fetchOne(
