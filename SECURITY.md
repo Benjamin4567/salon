@@ -1,6 +1,7 @@
 # Sécurité
 
-Ce dépôt ne doit contenir **aucun** mot de passe réel, token, ni IP secrète de compte.
+Le dépôt GitHub est **public** : n’importe qui avec le lien peut le lire.
+Il ne doit contenir **aucun** mot de passe réel, token, ni secret de compte.
 
 ## Configuration (à faire chez soi, pas dans git)
 

@@ -10,6 +10,8 @@
 **Salon**, c’est un tableau tactile mural : heure, météo, agenda, lumières, musique Nest, sports, Nala, services maison, et veille photo.  
 Pilotage depuis le **mur**, le **téléphone**, ou le **navigateur**.
 
+Dépôt public : [github.com/Benjamin4567/salon](https://github.com/Benjamin4567/salon)
+
 Version actuelle du dépôt : **0.4.55** (mural Pi aligné).
 
 ---

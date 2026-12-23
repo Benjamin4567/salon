@@ -17,14 +17,14 @@ $env:SSH_ASKPASS = ".\scripts\ssh-askpass.cmd"
 $env:SSH_ASKPASS_REQUIRE = "force"
 $env:DISPLAY = "1"
 scp -o PreferredAuthentications=password -o PubkeyAuthentication=no .\scripts\install-homeassistant-pi.sh salon@192.168.0.17:/tmp/
-ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no salon@192.168.0.17 "echo salon | sudo -S bash /tmp/install-homeassistant-pi.sh"
+ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no salon@192.168.0.17 "echo `"$env:SALON_SUDO_PASS`" | sudo -S bash /tmp/install-homeassistant-pi.sh"
 ```
 
 Après une maj des YAML du repo :
 
 ```powershell
 scp .\pi\homeassistant\*.yaml .\pi\ha_roomba_sync.py salon@192.168.0.17:/tmp/
-ssh salon@192.168.0.17 "echo salon | sudo -S cp /tmp/configuration.yaml /tmp/automations.yaml /var/lib/homeassistant/; echo salon | sudo -S cp /tmp/ha_roomba_sync.py /var/lib/homeassistant/; echo salon | sudo -S docker restart homeassistant"
+ssh salon@192.168.0.17 "echo `"$env:SALON_SUDO_PASS`" | sudo -S cp /tmp/configuration.yaml /tmp/automations.yaml /var/lib/homeassistant/; echo `"$env:SALON_SUDO_PASS`" | sudo -S cp /tmp/ha_roomba_sync.py /var/lib/homeassistant/; echo `"$env:SALON_SUDO_PASS`" | sudo -S docker restart homeassistant"
 ```
 
 ## Roomba (intégration iRobot)
