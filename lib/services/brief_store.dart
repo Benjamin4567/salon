@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../models.dart';
+import 'agenda_helpers.dart';
 import 'commute_service.dart';
 
 /// Brief du matin poussé par un script externe (ou généré localement en fallback).
@@ -214,10 +215,8 @@ class BriefStore {
   }) {
     final n = now ?? DateTime.now();
     final today = DateTime(n.year, n.month, n.day);
-    final todays = events.where((e) {
-      final d = DateTime(e.start.year, e.start.month, e.start.day);
-      return d == today || (e.allDay && !e.start.isBefore(today));
-    }).toList()
+    final todays =
+        events.where((e) => AgendaHelpers.occursOn(e, today)).toList()
       ..sort((a, b) => a.start.compareTo(b.start));
 
     final context = config.contextForDate(n);

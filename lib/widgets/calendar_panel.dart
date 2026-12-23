@@ -454,11 +454,9 @@ class _EventRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sameDay = event.start.year == now.year &&
-        event.start.month == now.month &&
-        event.start.day == now.day;
+    final sameDay = AgendaHelpers.occursOn(event, now);
     final when = event.allDay
-        ? 'Journée'
+        ? (AgendaHelpers.isMultiDay(event) ? 'Plusieurs jours' : 'Journée')
         : DateFormat('HH:mm').format(event.start);
     final day = sameDay
         ? 'aujourd’hui'

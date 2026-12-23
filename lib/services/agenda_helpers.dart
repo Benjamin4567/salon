@@ -70,6 +70,32 @@ class AgendaHelpers {
     return 'timed|$day|$hm|$title';
   }
 
+  static DateTime dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  /// Dernier jour inclus. DTEND iCal (journée) est exclusif à minuit.
+  static DateTime lastInclusiveDay(CalendarEvent e) {
+    final startDay = dayOnly(e.start);
+    final end = e.end;
+    if (end == null) return startDay;
+    var last = dayOnly(end);
+    final endsAtMidnight = end.hour == 0 &&
+        end.minute == 0 &&
+        end.second == 0 &&
+        end.millisecond == 0;
+    if (endsAtMidnight && end.isAfter(e.start)) {
+      last = last.subtract(const Duration(days: 1));
+    }
+    return last.isBefore(startDay) ? startDay : last;
+  }
+
+  static bool occursOn(CalendarEvent e, DateTime day) {
+    final d = dayOnly(day);
+    return !d.isBefore(dayOnly(e.start)) && !d.isAfter(lastInclusiveDay(e));
+  }
+
+  static bool isMultiDay(CalendarEvent e) =>
+      lastInclusiveDay(e).isAfter(dayOnly(e.start));
+
   static CalendarEvent? nextEvent(List<CalendarEvent> events, DateTime now) {
     CalendarEvent? best;
     for (final e in upcomingEvents(events, now)) {
@@ -88,11 +114,10 @@ class AgendaHelpers {
     final today = DateTime(now.year, now.month, now.day);
     final list = events.where((e) {
       if (e.allDay) {
-        final day = DateTime(e.start.year, e.start.month, e.start.day);
-        return !day.isBefore(today);
+        return !lastInclusiveDay(e).isBefore(today);
       }
-      // Fenêtre « en cours » ~2 h après le début (comme la page Agenda).
-      final end = e.start.add(const Duration(hours: 2));
+      // En cours jusqu’à DTEND, sinon ~2 h après le début.
+      final end = e.end ?? e.start.add(const Duration(hours: 2));
       return !end.isBefore(grace);
     }).toList()
       ..sort((a, b) => a.start.compareTo(b.start));
@@ -104,7 +129,16 @@ class AgendaHelpers {
     final day = _capitalize(
       DateFormat('EEEE d MMM', 'fr_FR').format(event.start),
     );
-    if (event.allDay) return '$day · journée';
+    if (event.allDay) {
+      if (isMultiDay(event)) {
+        final last = lastInclusiveDay(event);
+        final endDay = _capitalize(
+          DateFormat('EEEE d MMM', 'fr_FR').format(last),
+        );
+        return '$day → $endDay · journée';
+      }
+      return '$day · journée';
+    }
     final time = DateFormat('HH:mm').format(event.start);
     final end = event.end;
     if (end != null && !end.isAtSameMomentAs(event.start) && !event.allDay) {

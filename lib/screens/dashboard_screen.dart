@@ -2143,10 +2143,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   List<CalendarEvent> _todayEvents(List<CalendarEvent> events, DateTime now) {
     final today = DateTime(now.year, now.month, now.day);
-    final list = events.where((e) {
-      final d = DateTime(e.start.year, e.start.month, e.start.day);
-      return d == today || (e.allDay && !e.start.isBefore(today));
-    }).toList()
+    final list = events.where((e) => AgendaHelpers.occursOn(e, today)).toList()
       ..sort((a, b) => a.start.compareTo(b.start));
     return list;
   }

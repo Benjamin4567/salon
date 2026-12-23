@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:salon/models.dart';
+import 'package:salon/services/agenda_helpers.dart';
 import 'package:salon/services/calendar_service.dart';
 
 void main() {
@@ -42,5 +44,47 @@ END:VCALENDAR
       titles.map((e) => e.start.weekday).toSet(),
       containsAll([DateTime.monday, DateTime.wednesday]),
     );
+  });
+
+  test('parse un séjour all-day sur plusieurs jours (DTEND exclusif)', () {
+    const ics = '''
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+DTSTART;VALUE=DATE:20261226
+DTEND;VALUE=DATE:20261230
+SUMMARY:Chalet Chippis
+END:VEVENT
+END:VCALENDAR
+''';
+    final now = DateTime(2026, 12, 23, 11);
+    final events = CalendarService.parseIcs(ics, now);
+    expect(events, hasLength(1));
+    final e = events.single;
+    expect(e.title, 'Chalet Chippis');
+    expect(e.allDay, isTrue);
+    expect(e.start, DateTime(2026, 12, 26));
+    expect(e.end, DateTime(2026, 12, 30));
+    expect(AgendaHelpers.occursOn(e, DateTime(2026, 12, 25)), isFalse);
+    expect(AgendaHelpers.occursOn(e, DateTime(2026, 12, 26)), isTrue);
+    expect(AgendaHelpers.occursOn(e, DateTime(2026, 12, 27)), isTrue);
+    expect(AgendaHelpers.occursOn(e, DateTime(2026, 12, 28)), isTrue);
+    expect(AgendaHelpers.occursOn(e, DateTime(2026, 12, 29)), isTrue);
+    expect(AgendaHelpers.occursOn(e, DateTime(2026, 12, 30)), isFalse);
+  });
+
+  test('un séjour en cours reste dans les prochains événements', () {
+    final e = CalendarEvent(
+      start: DateTime(2026, 12, 26),
+      end: DateTime(2026, 12, 30),
+      title: 'Chalet Chippis',
+      allDay: true,
+    );
+    final upcoming = AgendaHelpers.upcomingEvents(
+      [e],
+      DateTime(2026, 12, 27, 18),
+    );
+    expect(upcoming, hasLength(1));
+    expect(AgendaHelpers.nextEvent([e], DateTime(2026, 12, 27, 18))?.title,
+        'Chalet Chippis');
   });
 }

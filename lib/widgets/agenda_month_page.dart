@@ -111,11 +111,7 @@ class _AgendaPageState extends State<AgendaPage> {
       List.generate(7, (i) => _weekStart.add(Duration(days: i)));
 
   List<CalendarEvent> _eventsOn(DateTime day) {
-    final d = DateTime(day.year, day.month, day.day);
-    return _filtered.where((e) {
-      final s = DateTime(e.start.year, e.start.month, e.start.day);
-      return s == d;
-    }).toList()
+    return _filtered.where((e) => AgendaHelpers.occursOn(e, day)).toList()
       ..sort((a, b) {
         if (a.allDay != b.allDay) return a.allDay ? -1 : 1;
         return a.start.compareTo(b.start);
@@ -461,11 +457,7 @@ class _WeekDayColumn extends StatelessWidget {
                                   const Duration(minutes: 1),
                                 ));
                             final pastAllDay = e.allDay &&
-                                DateTime(
-                                  e.start.year,
-                                  e.start.month,
-                                  e.start.day,
-                                ).isBefore(
+                                AgendaHelpers.lastInclusiveDay(e).isBefore(
                                   DateTime(now.year, now.month, now.day),
                                 );
                             return _EventTile(
@@ -571,9 +563,14 @@ class _UpcomingList extends StatelessWidget {
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (context, i) {
         final e = events[i];
-        final dayLabel = DateFormat('EEEE d MMMM', 'fr_FR').format(e.start);
-        final time = e.allDay ? 'Journée' : DateFormat('HH:mm').format(e.start);
-        final past = e.start.isBefore(now);
+        final past = e.allDay
+            ? AgendaHelpers.lastInclusiveDay(e).isBefore(
+                DateTime(now.year, now.month, now.day),
+              )
+            : e.start.isBefore(now);
+        final when = e.allDay
+            ? AgendaHelpers.scheduleLabel(e)
+            : '${DateFormat('EEEE d MMMM', 'fr_FR').format(e.start)} · ${DateFormat('HH:mm').format(e.start)}';
         return Material(
           color: Colors.white.withValues(alpha: 0.05),
           borderRadius: BorderRadius.circular(12),
@@ -611,7 +608,7 @@ class _UpcomingList extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '$dayLabel · $time'
+                          '$when'
                           '${past ? '' : ' · ${AgendaHelpers.countdownLabel(e, now)}'}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -656,7 +653,9 @@ class _EventTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final time = event.allDay ? 'Jour' : DateFormat('H:mm').format(event.start);
+    final time = event.allDay
+        ? (AgendaHelpers.isMultiDay(event) ? 'Séjour' : 'Jour')
+        : DateFormat('H:mm').format(event.start);
     return Material(
       color: color.withValues(alpha: past ? 0.22 : 0.75),
       borderRadius: BorderRadius.circular(8),
