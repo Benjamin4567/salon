@@ -18,6 +18,7 @@ enum DashPage {
   nala,
   announce,
   services,
+  printer,
 }
 
 extension DashPageX on DashPage {
@@ -30,6 +31,7 @@ extension DashPageX on DashPage {
         DashPage.nala => 'Nala',
         DashPage.announce => 'Annonces',
         DashPage.services => 'Services',
+        DashPage.printer => 'Imprimante 3D',
       };
 }
 

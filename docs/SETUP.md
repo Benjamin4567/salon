@@ -50,6 +50,7 @@ Sur le même Pi (Docker) : voir [HOME-ASSISTANT.md](HOME-ASSISTANT.md).
 - Carte Roomba sur l’accueil (entre LS et Fribourg) ; aussi sur la page **Services**
 - Nest hors Spotify Connect : token HA dans `/etc/salon/ha.env` (`media_player.salon`)
 - Page **Services** : Canon MF650C + Synology SRM
+- Page **Imprimante 3D** : Prusa MK4 (PrusaLink / Home Assistant)
 
 ## 6. Chauffage / PDF
 

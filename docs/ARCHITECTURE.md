@@ -7,9 +7,9 @@ Salon est une app **Flutter** qui tourne en kiosque sur le Pi via **flutter-pi**
 - **:8080** — portail HTML / API derrière nginx (login **Active Directory**)
 - **:18080** — même API en local (Home Assistant, scripts) sans 401
 
-À côté : **Home Assistant** Docker (`:8123`) pour Roomba, Nest, Canon, SRM et automations maison. Zigbee2MQTT + Mosquitto tournent aussi en Docker.
+À côté : **Home Assistant** Docker (`:8123`) pour Roomba, Nest, Canon, SRM, Prusa MK4 et automations maison. Zigbee2MQTT + Mosquitto tournent aussi en Docker.
 
-Version actuelle : **0.4.59**.
+Version actuelle : **0.4.60**.
 
 ## Couches principales (`lib/`)
 
@@ -17,7 +17,7 @@ Version actuelle : **0.4.59**.
 |--------|------|
 | `screens/dashboard_screen.dart` | Tableau + pages + idle → veille ; réveil → **accueil** |
 | `screens/rest_classic_screen.dart` | Veille (horloge, météo, agenda, musique, matchs) |
-| `widgets/dash_pages.dart` | Pages Accueil, Agenda, Météo, Musique, Sports, Nala, Annonces, Services |
+| `widgets/dash_pages.dart` | Pages Accueil, Agenda, Météo, Musique, Sports, Nala, Annonces, Services, Imprimante 3D |
 | `services/home_service.dart` | Lumières Tuya LAN |
 | `services/nest_music_service.dart` | Spotify Connect + Nest (HA d’abord, Cast en secours) |
 | `services/calendar_service.dart` | Agendas iCal (année en cours + horizon, sans couper les rendez-vous actuels) |
@@ -27,6 +27,7 @@ Version actuelle : **0.4.59**.
 | `services/salon_notify.dart` | Modèle notifications murales |
 | `services/roomba_status.dart` / `roomba_cache.dart` | État aspirateur + cache disque |
 | `services/ha_lan_devices.dart` | Canon + Synology SRM via HA |
+| `services/ha_3d_printer.dart` | Prusa MK4 via HA / PrusaLink |
 | `services/nala_feed_store.dart` | Planning repas Nala |
 | `services/ntfy_inbox_service.dart` | Écoute ntfy (optionnel) |
 | `widgets/roomba_strip.dart` | Carte accueil (entre LS et Fribourg) |
@@ -48,7 +49,7 @@ Version actuelle : **0.4.59**.
 [ Lausanne ] [ Roomba ] [ Fribourg ]
 ```
 
-- Menu pages : Accueil, Agenda, Météo, Musique, Sports, Nala, Annonces, Services.
+- Menu pages : Accueil, Agenda, Météo, Musique, Sports, Nala, Annonces, Services, Imprimante 3D.
 - Long-clic tuile lumière → popup **Maison** (Smart Life + appareils écran).
 - Météo accueil : **4 prochains jours**.
 - Fiche événement : itinéraire + carte zoomable.

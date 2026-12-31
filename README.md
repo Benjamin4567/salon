@@ -4,7 +4,7 @@
 
 ![Flutter](https://img.shields.io/badge/Flutter-3.47-02569B?logo=flutter&logoColor=white)
 ![Raspberry Pi](https://img.shields.io/badge/Raspberry%20Pi-5-C51A4A?logo=raspberrypi&logoColor=white)
-![Version](https://img.shields.io/badge/Version-0.4.59-0A7A3E)
+![Version](https://img.shields.io/badge/Version-0.4.60-0A7A3E)
 ![Licence](https://img.shields.io/badge/Licence-MIT-green)
 
 **Salon**, c’est un tableau tactile mural : heure, météo, agenda, lumières, musique Nest, sports, Nala, services maison, et veille photo.  
@@ -12,7 +12,7 @@ Pilotage depuis le **mur**, le **téléphone**, ou le **navigateur**.
 
 Dépôt public : [github.com/Benjamin4567/salon](https://github.com/Benjamin4567/salon)
 
-Version actuelle du dépôt : **0.4.59** (mural Pi aligné).
+Version actuelle du dépôt : **0.4.60** (mural Pi aligné).
 
 ---
 
@@ -21,11 +21,12 @@ Version actuelle du dépôt : **0.4.59** (mural Pi aligné).
 | Zone | Ce que ça fait |
 |------|----------------|
 | **Accueil** | Horloge, météo (4 j), agenda, lumières, musique, prochains matchs LS / Fribourg, carte Roomba |
-| **Pages** | Accueil, Agenda, Météo, Musique, Sports, Nala, Annonces, Services, Veille |
+| **Pages** | Accueil, Agenda, Météo, Musique, Sports, Nala, Annonces, Services, Imprimante 3D, Veille |
 | **Maison** | Long-clic lumière → commander les appareils Smart Life |
 | **Sports** | LS (Super League), Fribourg (NL / CHL), ski alpin, Nati en direct, ticker live, overlays GOAL |
 | **Nala** | Planning repas (eau / croquettes / pâtée) + rappels 8h / 18h |
 | **Services** | Moniteur LAN, Canon, Synology SRM, Roomba |
+| **Imprimante 3D** | Prusa MK4 via Home Assistant : état, températures, progression, commandes |
 | **Veille** | Horloge / météo / agenda / matchs ; menus fermés ; réveil → accueil |
 | **Sonnette** | Overlay aperçu live (test portail, Reolink ensuite) |
 | **Agenda** | Fiche événement avec itinéraire routier, carte déplaçable et zoomable |
@@ -108,7 +109,7 @@ Portail : `http://<ton-pi>:8080` (login Active Directory)
 | [docs/SETUP.md](docs/SETUP.md) | Installation complète (Pi, Flutter) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture technique |
 | [docs/PORTAIL.md](docs/PORTAIL.md) | Guide du portail web |
-| [docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md) | HA Docker, Roomba, Nest, Canon / SRM |
+| [docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md) | HA Docker, Roomba, Nest, Canon / SRM, Prusa MK4 |
 | [SECURITY.md](SECURITY.md) | Secrets & bonnes pratiques |
 | [FLASH.md](FLASH.md) | Image SD complète (pi-gen) |
 

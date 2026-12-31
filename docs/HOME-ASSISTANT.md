@@ -111,6 +111,18 @@ Script `/opt/salon/ha_lan_devices.py` lit :
 
 Affiché en cartes en haut de la page **Services** du mural.
 
+## Page Imprimante 3D — Prusa MK4
+
+Intégration HA **PrusaLink** (`prusa-mk4`). Toutes les entités de l’imprimante sont activées (y compris températures, axes, ventilateurs, MMU).
+
+Script `/opt/salon/ha_3d_printer.py` :
+- lit les 25 entités PrusaLink
+- réactive une entité si elle redevient désactivée
+- enregistre l’aperçu caméra dans `/var/lib/salon/prusa_preview.jpg` quand il est dispo
+- envoie pause / reprise / annuler via les boutons HA
+
+Page mural dédiée, icône imprimante dans le rail.
+
 ## API Salon utiles
 
 | Méthode | URL | Corps |

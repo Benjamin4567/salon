@@ -33,6 +33,7 @@ class DashSideRail extends StatelessWidget {
         'nala' => Icons.pets_rounded,
         'announce' => Icons.campaign_rounded,
         'services' => Icons.monitor_heart_rounded,
+        'printer' => Icons.print_rounded,
         _ => Icons.circle_outlined,
       };
 
@@ -45,6 +46,7 @@ class DashSideRail extends StatelessWidget {
         'nala' => DashPage.nala,
         'announce' => DashPage.announce,
         'services' => DashPage.services,
+        'printer' => DashPage.printer,
         _ => null,
       };
 

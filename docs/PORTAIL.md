@@ -33,6 +33,7 @@ Header rouge, navigation horizontale, cartes claires — aligné sur Scan to mai
 | **Appareils** | Mapping écran / capteurs |
 | **Annonces** | Presets Nest |
 | **Services** | Moniteur LAN (URLs sondées par le mural) |
+| **Imprimante 3D** | Page mural Prusa MK4 (visibilité dans Affichage) |
 | **Fond d’écran** | Galerie photos / uploads |
 | **Écran & lieu** | GPS météo, luminosité, blackout |
 | **Affichage** | Pages visibles + veille |

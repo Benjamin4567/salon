@@ -895,6 +895,7 @@ class AppConfig {
     MenuPageEntry(id: 'nala', enabled: true),
     MenuPageEntry(id: 'announce', enabled: true),
     MenuPageEntry(id: 'services', enabled: true),
+    MenuPageEntry(id: 'printer', enabled: true),
   ];
 
   static List<MenuPageEntry> _parseMenuPages(dynamic raw) {
@@ -942,6 +943,7 @@ class MenuPageEntry {
       'nala',
       'announce',
       'services',
+      'printer',
     };
     if (!allowed.contains(id)) return null;
     return MenuPageEntry(
@@ -961,6 +963,7 @@ class MenuPageEntry {
         'nala' => 'Nala',
         'announce' => 'Annonces',
         'services' => 'Services',
+        'printer' => 'Imprimante 3D',
         _ => id,
       };
 }
