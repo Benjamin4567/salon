@@ -8,6 +8,7 @@ import '../models.dart';
 import '../theme.dart';
 import 'dash_pages.dart';
 import 'photo_backdrop.dart';
+import 'printer_3d_icon.dart';
 
 /// Rail gauche — navigation entre pages (ordre / on-off = portail).
 class DashSideRail extends StatelessWidget {
@@ -76,6 +77,13 @@ class DashSideRail extends StatelessWidget {
               for (final e in entries)
                 _RailIcon(
                   icon: iconFor(e.$1.id),
+                  glyph: e.$1.id == 'printer'
+                      ? Printer3dIcon(
+                          color: page == e.$2
+                              ? const Color(0xFFB3D0FF)
+                              : Colors.white.withValues(alpha: 0.75),
+                        )
+                      : null,
                   selected: page == e.$2,
                   onTap: () => onSelect(e.$2),
                 ),
@@ -95,11 +103,13 @@ class DashSideRail extends StatelessWidget {
 class _RailIcon extends StatelessWidget {
   const _RailIcon({
     required this.icon,
+    this.glyph,
     this.selected = false,
     this.onTap,
   });
 
   final IconData icon;
+  final Widget? glyph;
   final bool selected;
   final VoidCallback? onTap;
 
@@ -118,12 +128,15 @@ class _RailIcon extends StatelessWidget {
           child: SizedBox(
             width: 52,
             height: 52,
-            child: Icon(
-              icon,
-              size: 26,
-              color: selected
-                  ? const Color(0xFFB3D0FF)
-                  : Colors.white.withValues(alpha: 0.75),
+            child: Center(
+              child: glyph ??
+                  Icon(
+                    icon,
+                    size: 26,
+                    color: selected
+                        ? const Color(0xFFB3D0FF)
+                        : Colors.white.withValues(alpha: 0.75),
+                  ),
             ),
           ),
         ),

@@ -121,7 +121,7 @@ Script `/opt/salon/ha_3d_printer.py` :
 - enregistre l’aperçu caméra dans `/var/lib/salon/prusa_preview.jpg` quand il est dispo
 - envoie pause / reprise / annuler via les boutons HA
 
-Page mural dédiée, icône imprimante dans le rail.
+Page mural dédiée, icône d’imprimante 3D (cadre + tête + plateau) dans le rail.
 
 ## API Salon utiles
 

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../services/ha_3d_printer.dart';
 import '../theme.dart';
 import 'chrome.dart';
+import 'printer_3d_icon.dart';
 
 /// Page mural dédiée à l'imprimante 3D Prusa MK4 (Home Assistant).
 class PrinterPage extends StatefulWidget {
@@ -162,7 +163,7 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(Icons.print_rounded, color: accent, size: 28),
+        Printer3dIcon(color: accent, size: 28),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
