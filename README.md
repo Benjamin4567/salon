@@ -4,7 +4,7 @@
 
 ![Flutter](https://img.shields.io/badge/Flutter-3.47-02569B?logo=flutter&logoColor=white)
 ![Raspberry Pi](https://img.shields.io/badge/Raspberry%20Pi-5-C51A4A?logo=raspberrypi&logoColor=white)
-![Version](https://img.shields.io/badge/Version-0.4.61-0A7A3E)
+![Version](https://img.shields.io/badge/Version-0.4.62-0A7A3E)
 ![Licence](https://img.shields.io/badge/Licence-MIT-green)
 
 **Salon**, c’est un tableau tactile mural : heure, météo, agenda, lumières, musique Nest, sports, Nala, services maison, et veille photo.  
@@ -12,7 +12,7 @@ Pilotage depuis le **mur**, le **téléphone**, ou le **navigateur**.
 
 Dépôt public : [github.com/Benjamin4567/salon](https://github.com/Benjamin4567/salon)
 
-Version actuelle du dépôt : **0.4.61** (mural Pi aligné).
+Version actuelle du dépôt : **0.4.62** (mural Pi aligné).
 
 ---
 
@@ -26,7 +26,7 @@ Version actuelle du dépôt : **0.4.61** (mural Pi aligné).
 | **Sports** | LS (Super League), Fribourg (NL / CHL), ski alpin, Nati en direct, ticker live, overlays GOAL |
 | **Nala** | Planning repas (eau / croquettes / pâtée) + rappels 8h / 18h |
 | **Services** | Moniteur LAN, Canon, Synology SRM, Roomba |
-| **Imprimante 3D** | Prusa MK4 via Home Assistant : état, températures, progression, commandes |
+| **Imprimante 3D** | Prusa MK4 via Home Assistant : état, températures, progression, commandes avec confirmation |
 | **Veille** | Horloge / météo / agenda / matchs ; menus fermés ; réveil → accueil |
 | **Sonnette** | Overlay aperçu live (test portail, Reolink ensuite) |
 | **Agenda** | Fiche événement avec itinéraire routier, carte déplaçable et zoomable |

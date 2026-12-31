@@ -119,7 +119,7 @@ Script `/opt/salon/ha_3d_printer.py` :
 - lit les 25 entités PrusaLink
 - réactive une entité si elle redevient désactivée
 - enregistre l’aperçu caméra dans `/var/lib/salon/prusa_preview.jpg` quand il est dispo
-- envoie pause / reprise / annuler via les boutons HA
+- envoie pause / reprise / annuler via les boutons HA, toujours après une popup de confirmation
 
 Page mural dédiée, icône d’imprimante 3D (cadre + tête + plateau) dans le rail.
 

@@ -9,7 +9,7 @@ Salon est une app **Flutter** qui tourne en kiosque sur le Pi via **flutter-pi**
 
 À côté : **Home Assistant** Docker (`:8123`) pour Roomba, Nest, Canon, SRM, Prusa MK4 et automations maison. Zigbee2MQTT + Mosquitto tournent aussi en Docker.
 
-Version actuelle : **0.4.61**.
+Version actuelle : **0.4.62**.
 
 ## Couches principales (`lib/`)
 

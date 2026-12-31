@@ -53,30 +53,8 @@ class _PrinterPageState extends State<PrinterPage> {
 
   Future<void> _press(Ha3dPrinterButton button) async {
     if (_busy || !button.available) return;
-    final cancel = button.id.contains('annuler');
-    if (cancel) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: SalonTheme.bgElevated,
-          title: const Text('Annuler l’impression ?'),
-          content: const Text(
-            'La tâche en cours sur la Prusa MK4 sera arrêtée.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Non'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Oui, annuler'),
-            ),
-          ],
-        ),
-      );
-      if (ok != true) return;
-    }
+    final ok = await _confirmPrinterAction(button);
+    if (ok != true || !mounted) return;
     setState(() {
       _busy = true;
       _actionError = null;
@@ -88,6 +66,90 @@ class _PrinterPageState extends State<PrinterPage> {
       _snap = snap.hasData ? snap : _snap;
       _actionError = snap.error;
     });
+  }
+
+  Future<bool> _confirmPrinterAction(Ha3dPrinterButton button) async {
+    final copy = _confirmCopy(button);
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: SalonTheme.bgElevated,
+        title: Text(
+          copy.title,
+          style: const TextStyle(
+            color: SalonTheme.text,
+            fontFamily: SalonTheme.uiFont,
+          ),
+        ),
+        content: Text(
+          copy.body,
+          style: const TextStyle(
+            color: SalonTheme.muted,
+            fontFamily: SalonTheme.uiFont,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Non'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: copy.danger ? SalonTheme.danger : SalonTheme.accent,
+              foregroundColor: Colors.white,
+            ),
+            child: Text(copy.confirm),
+          ),
+        ],
+      ),
+    );
+    return result == true;
+  }
+
+  ({String title, String body, String confirm, bool danger}) _confirmCopy(
+    Ha3dPrinterButton button,
+  ) {
+    final id = button.id.toLowerCase();
+    if (id.contains('annuler')) {
+      return (
+        title: 'Annuler l’impression ?',
+        body: 'La tâche en cours sur la Prusa MK4 sera arrêtée.',
+        confirm: 'Oui, annuler',
+        danger: true,
+      );
+    }
+    if (id.contains('pause')) {
+      return (
+        title: 'Mettre en pause ?',
+        body: 'L’impression en cours sur la Prusa MK4 sera mise en pause.',
+        confirm: 'Oui, pause',
+        danger: false,
+      );
+    }
+    if (id.endsWith('_2') || id.contains('continue')) {
+      return (
+        title: 'Continuer l’impression ?',
+        body: 'La Prusa MK4 reprendra la tâche après l’attente en cours.',
+        confirm: 'Oui, continuer',
+        danger: false,
+      );
+    }
+    if (id.contains('reprendre')) {
+      return (
+        title: 'Reprendre l’impression ?',
+        body: 'La Prusa MK4 reprendra l’impression en pause.',
+        confirm: 'Oui, reprendre',
+        danger: false,
+      );
+    }
+    return (
+      title: '${button.name} ?',
+      body: 'Cette action sera envoyée directement à la Prusa MK4.',
+      confirm: 'Oui, confirmer',
+      danger: false,
+    );
   }
 
   Color get _accent {
